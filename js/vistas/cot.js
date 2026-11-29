@@ -36,7 +36,7 @@
       .eq('tipo_desarrollo_id', tipo).eq('activo', true).order('orden');
     if (r.error) throw new Error(r.error.message);
     C.cat[tipo] = r.data.map(function (m) { return { id: m.id, padre: m.padre || '', bloque: m.bloque_comercial || 'Otros', pregunta: m.pregunta || '', nombre: m.nombre || '',
-      horas: Number(m.horas_base) || 0, factor: Number(m.factor) || 1, instancia: !!m.es_por_instancia, replicable: !!m.es_replicable, efecto: m.efecto || '', nivel: m.nivel || '',
+      horas: Number(m.horas_base) || 0, factor: 1, instancia: !!m.es_por_instancia, replicable: !!m.es_replicable, efecto: m.efecto || '', nivel: m.nivel || '',
       sugerido: !!m.sugerido, etapa: m.etapa || '' }; });
   }
 
@@ -175,7 +175,7 @@
       return '<div class="ui-linea"><span class="ui-f1">' + esc(u ? u.nombre : m) + '</span>' + uiIb('cerrar', 'Quitar', '', 'data-cot="ow-quitar" data-i="' + i + '"') + '</div>'; }).join('');
     var cliente = '<div class="g2 cot-ed-g"><div class="fg"><label class="fl" for="cot-emp">Empresa <span class="req">*</span></label><select class="fc" id="cot-emp"><option value="">— Empresa —</option>' +
         C.ini.empresas.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === CN.empresa ? ' selected' : '') + '>' + esc(x.nombre) + '</option>'; }).join('') + '</select>' +
-        (e ? '<div class="u-s11-mt">' + uiTier(e.tier) + ' × <span class="ui-num">' + String(e.mult).replace('.', ',') + '</span></div>' : '') + '</div>' +
+        (e ? '<div class="u-s11-mt">' + uiTier(e.tier) + '</div>' : '') + '</div>' +
       '<div class="fg"><label class="fl" for="cot-nom">Título del proyecto <span class="req">*</span></label><input class="fc" id="cot-nom" value="' + esc(CN.nombre) + '"></div>' +
       '<div class="fg"><label class="fl" for="cot-cierre">Cierre probable de la negociación</label><input class="fc" type="date" id="cot-cierre" value="' + esc(CN.fecha_cierre || '') + '"></div>' +
       '<div class="fg"><label class="fl" for="cot-sp">Sponsors</label><select class="fc" id="cot-sp"><option value="">' + (CN.empresa ? '+ Agregar sponsor' : 'Elegí la empresa') + '</option>' +
@@ -313,7 +313,6 @@
     var e = v.est; if (!e) return tit + '<div class="ui-nota-t">Calculando…</div>';
     var kv = function (l, x, cls) { return '<div class="ui-kv"><span>' + l + '</span><span class="ui-num' + (cls ? ' ' + cls : '') + '">' + x + '</span></div>'; };
     var V = C.ini.valores || {}, r = v.ref, h = tit;
-    if (!CN.empresa) h += '<div class="ui-nota-t">Sin cliente el precio va sin Tier (×1). Elegí la empresa.</div>';
     if (r) { var pct = r.cobrado ? Math.round((total(v) / r.cobrado - 1) * 1000) / 10 : 0;
       h += '<div class="ui-nota-t u-mb6">Parecido a lo que ya cotizaste: ' + esc(r.cliente || '') + ' · ' + esc(r.que || '') + ' · cobrado <span class="ui-num">' + fmt(r.cobrado) + '</span>. Éste va <span class="ui-num">' +
         String(Math.abs(pct)).replace('.', ',') + ' %</span> ' + (pct >= 0 ? 'por encima.' : 'por debajo.') + '</div>'; }
@@ -324,22 +323,13 @@
       '<div class="cot-sec">' + kv('Sugerido · <span class="cot-n">' + h1(e.horas) + '</span> h', fmt(sugerido(v))) + '</div>';
     // Análisis del abono
     // Meta que paga GIWA es costo (19/11/2026): la absorbe GIWA, va sólo en el costo por mes
-    var ab = propio(v) ? v.mant.abono || 0 : 0, cMes = Math.round((propio(v) ? v.mant.hs : 0) * (V.costo || 0) + extMes(v, 'GIWA'));
-    var mMes = ab - cMes, m12 = total(v) - (e.costo_ars || 0) + 12 * mMes, falta = (e.costo_ars || 0) - total(v);
+    var ab = propio(v) ? v.mant.abono || 0 : 0;
     h += '<div class="ui-lat-h u-mt10">Análisis del abono</div>';
     if (!propio(v)) h += '<div class="ui-nota-t">' + (v.mant.on ? 'El mantenimiento es compartido con otro desarrollo.' : 'Sin mantenimiento: no hay abono mensual.') + '</div>';
     else h += kv('Abono · <span class="cot-n">' + h1(v.mant.hs) + '</span> h por mes', fmt(ab), 'ui-p-abono');
     h += kv('Relación a <span class="cot-n">12</span> meses', fmt(total(v) + 12 * ab));
     if (CN.devs.filter(function (d) { return d.tipo; }).length > 1) h += kv('Total del proyecto', fmt(CN.devs.reduce(function (s, d) { return s + (d.tipo ? total(d) : 0); }, 0)), 'ui-p-contratado');
-    // Análisis interno, en gris
-    var pctH = V.giwa ? Math.round((1 - (V.costo || 0) / V.giwa) * 100) : 0;
-    h += '<div class="cot-int"><div class="ui-lat-h u-mt10">Análisis interno</div>' +
-      '<div class="ui-kv"><span>Valor interno de la hora<span class="cot-sub"><span class="cot-n">' + pctH + ' %</span> menos que la hora de venta (<span class="cot-n">' + fmt(V.giwa) + '</span>)</span></span><span class="ui-num">' + fmt(V.costo) + '</span></div>' +
-      kv('Costo interno · <span class="cot-n">' + h1(e.horas) + '</span> h', fmt(e.costo_ars)) +      kv('Costo por mes' + (propio(v) ? ' · <span class="cot-n">' + h1(v.mant.hs) + '</span> h' : ''), fmt(cMes)) +
-      kv('Margen a <span class="cot-n">12</span> meses', fmt(m12), m12 >= 0 ? 'ui-e-finalizado' : 'ui-p-error') +
-      '<div class="ui-kv"><span>Recupero del costo</span><span class="' + (falta <= 0 || mMes > 0 ? 'ui-e-finalizado' : 'ui-p-error') + '">' +
-        (falta <= 0 ? 'con la implementación' : mMes > 0 ? 'en <span class="cot-n">' + Math.ceil(falta / mMes) + '</span> meses' : 'no se recupera') + '</span></div>' +
-      '<div class="ui-kv"><span>Dificultad</span><span>' + esc(e.dificultad || '—') + '</span></div></div>';
+    // Sin análisis interno (Política de precios, 26/11/2026): no hay costo ni margen hasta tener el costo real de la hora
     // Etapa futura: posibles ventas del proyecto, no suman al precio de hoy
     var fut = mods(v).filter(function (m) { return si(v, m.id) && v.etapa[m.id] === 'futura' && !madreFut(v, m.id); });
     h += '<div class="ui-lat-h u-mt10 cot-t-vi">Etapa futura</div><div class="ui-nota-t">Posibles ventas del proyecto · no suman al precio de hoy</div>' +
