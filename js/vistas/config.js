@@ -117,9 +117,7 @@
       '<input class="fc ui-num" type="number" min="0" id="' + id + '"' + (monto ? ' data-monto' : '') + ' value="' + esc(val || '') + '">'; };
     var h = '<div class="gauto">';
     h += '<div class="ui-tarjeta"><div class="ui-lat-h">Valor hora</div>' +
-      num('vh-giwa', 'Venta GIWA (ARS)', 'Lo que cobramos cada hora de desarrollo. Se multiplica por el Tier del cliente.', C.cfg.vh_giwa_ars, true) +
-      num('vh-costo', 'Costo interno (ARS)', 'Lo que nos cuesta cada hora. Sirve para ver el margen en el Cotizador.', C.cfg.vh_costo_ars, true) +
-      num('vh-merc', 'Mercado (ARS)', 'Lo que cobra el mercado por una hora de desarrollo (Honorarios del CPCIPC, Córdoba). Es la referencia del análisis del Cotizador.', C.cfg.vh_mercado_ars, true) +
+      '<div class="ui-nota-t">El valor hora de desarrollo está en Herramientas › Política económica.</div>' +
       num('cf-hs-ars', 'Soporte (ARS)', 'Lo que se cobra cada hora de soporte. Arma el abono mensual.', C.cfg.valor_hora_soporte_ars, true) +
       num('cf-hs-usd', 'Soporte (USD)', 'Si lo dejás vacío se calcula solo al TC del día.', C.cfg.valor_hora_soporte_usd, false) +
       num('vh-hm', 'Horas por mes', 'Con cuántas horas por mes se calcula el plazo de un desarrollo.', C.vh.horas_mes, false) +
@@ -483,9 +481,7 @@
         if (!usd && ars && C.tc > 0) usd = Math.round(ars / C.tc * 100) / 100;
         if (gv('vh-hm')) { var rh = await db().rpc('guardar_params_cotizacion', { p: { horas_mes: Number(gv('vh-hm')) } }); if (rh.error) return toast(rh.error.message, 'err'); }
         var cv = { valor_hora_soporte_ars: ars ? String(ars) : '', valor_hora_soporte_usd: usd ? String(usd) : '' };
-        // sólo se mandan si cambiaron (venta y costo interno se habilitan con la migración 20261116120000)
-        [['vh-giwa', 'vh_giwa_ars'], ['vh-costo', 'vh_costo_ars'], ['vh-merc', 'vh_mercado_ars']].forEach(function (x) {
-          var nv = nCfg(gv(x[0])); if (nv && nv !== nCfg(C.cfg[x[1]])) cv[x[1]] = nv; });   // vacío no borra
+        // El valor hora de desarrollo pasó a Herramientas › Política económica (30/11/2026)
         return guardar('guardar_config', { cambios: cv }, 'Valor hora guardado');
       }
       if (a === 'tg-ref') return tgPintar();

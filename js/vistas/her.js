@@ -18,15 +18,17 @@
 
      Valores de mercado (04/11/2026) = v_mercado_referencias. Filtro por tipo;
                                Actualizar (sólo Victoria) guarda con admin_editar.
+                               Desde el 30/11/2026 es una sección de Política económica.
+     Política económica (30/11/2026) = vistas/pol.js · sólo Sebas y Victoria.
      Solicitudes de mejoras (05/11/2026) = pedidos y feedback sobre el CRM
                                (solicitudes_crm); avisa por Telegram a Administración.
      Análisis (04/11/2026)   = «Evaluar costos» del Cotizador suelto
                                (cot_herramientas): no guarda nada.
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
-  var SUBS = [['meta', 'Simulador Costos Meta'], ['nda', 'NDA'], ['mercado', 'Valores de mercado'], ['analisis', 'Análisis'], ['mejoras', 'Solicitudes de mejoras'], ['fun', 'Funcionalidades']];
+  var SUBS = [['meta', 'Simulador Costos Meta'], ['nda', 'NDA'], ['pol', 'Política económica'], ['analisis', 'Análisis'], ['mejoras', 'Solicitudes de mejoras'], ['fun', 'Funcionalidades']];
   var MJ = { filas: null }, MK = { filas: null, tipo: '' }, EV = { categoria: 'Hosting', backend: true, db: true, evitar_tarjeta: false, presupuesto: 'Bajo', complejidad: 'Baja', costo_max: '' };
-  function subValida(s) { return SUBS.some(function (x) { return x[0] === s; }) ? s : 'meta'; }
+  function subValida(s) { if (s === 'mercado') s = 'pol'; return SUBS.some(function (x) { return x[0] === s; }) ? s : 'meta'; }
   var S = { sub: 'meta' };
 
   async function cargar() {
@@ -147,21 +149,18 @@
   }
 
   // ── Valores de mercado ──
-  async function pintarMercado(el) {
-    marcarSub('mercado');
+  // La tabla, como sección de Política económica (30/11/2026)
+  async function mercadoHtml() {
     if (!MK.filas) {
-      el.innerHTML = '<div class="loading"><div class="spin"></div> Cargando valores…</div>';
       var r = await db().from('v_mercado_referencias').select('*').order('rol');
-      if (r.error) { el.innerHTML = '<div class="card">No pude cargar los datos: ' + esc(r.error.message) + '</div>'; return; }
+      if (r.error) return '<div class="ui-nota-t">No pude cargar los valores: ' + esc(r.error.message) + '</div>';
       MK.filas = r.data;
-      if (_montado !== 'her' || S.sub !== 'mercado') return;
     }
     var tipos = {}; MK.filas.forEach(function (x) { if (x.tipo) tipos[x.tipo] = 1; });
     var L = MK.filas.filter(function (x) { return !MK.tipo || x.tipo === MK.tipo; });
     var duena = String((CRM_USUARIO && CRM_USUARIO.mail) || '').toLowerCase() === 'v.gagey@giwa-ia.com';   // la base lo vuelve a verificar (es_duena)
     var usd = function (n) { return '<td class="m u-tr u-nw">' + (n == null ? '—' : fmt(Math.round(n), 'USD')) + '</td>'; };
-    el.innerHTML = uiHd('Valores de mercado', 'Referencias en USD por hora.',
-        Object.keys(tipos).length > 1 ? '<select class="fc u-wauto" id="mk-tipo" aria-label="Tipo"><option value="">Todos los tipos</option>' + Object.keys(tipos).sort().map(function (t) { return '<option value="' + esc(t) + '"' + (t === MK.tipo ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>' : '') +
+    return (Object.keys(tipos).length > 1 ? '<select class="fc u-wauto" id="mk-tipo" aria-label="Tipo"><option value="">Todos los tipos</option>' + Object.keys(tipos).sort().map(function (t) { return '<option value="' + esc(t) + '"' + (t === MK.tipo ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>' : '') +
       (!L.length ? '<div class="empty">Sin valores para este tipo.</div>' :
       '<div class="u-ovx"><table class="tbl"><thead><tr><th>Rol</th><th>Fuente</th><th class="u-tr">Mínimo</th><th class="u-tr">Referencia</th><th class="u-tr">Máximo</th><th class="u-tr">Fecha</th><th></th></tr></thead><tbody>' +
       L.map(function (x) {
@@ -169,6 +168,12 @@
           '<td class="m u-nw u-tr' + (x.estado === 'Vigente' ? '' : ' ui-p-pendiente') + '">' + esc(x.fecha ? ff(x.fecha) : '—') + '</td>' +
           '<td class="u-tr u-nw">' + (duena ? '<button class="btn bg xs" data-mk-act="' + esc(x.id) + '">Actualizar</button>' : '') + '</td></tr>'; }).join('') +
       '</tbody></table></div>');
+  }
+  async function pintarPol(el) {
+    marcarSub('pol');
+    var mk = await mercadoHtml();
+    if (_montado !== 'her' || S.sub !== 'pol') return;
+    await POL.pintar(el, mk);
   }
   // ── Solicitudes de mejoras al CRM ──
   async function pintarMejoras(el) {
@@ -240,7 +245,7 @@
       this.disabled = true;
       var r = await db().rpc('admin_editar', { tabla: 'mercado_referencias', rid: id, cambios: { valor_min: val('min'), valor_ref: val('ref'), valor_max: val('max'), fecha: g('fecha') }, motivo: 'Actualización de valor de mercado' });
       if (r.error) { this.disabled = false; return toast(r.error.message, 'err'); }
-      closeM('m-mk'); toast('Valor actualizado', 'ok'); MK.filas = null; pintarMercado(el);
+      closeM('m-mk'); toast('Valor actualizado', 'ok'); MK.filas = null; pintar(el);
     };
     openM('m-mk');
   }
@@ -268,7 +273,7 @@
   function pintar(el) {
     if (_montado !== 'her') return;
     if (S.sub === 'nda') return pintarNda(el);
-    if (S.sub === 'mercado') return pintarMercado(el);
+    if (S.sub === 'pol') return pintarPol(el);   // vistas/pol.js (30/11/2026)
     if (S.sub === 'analisis') return pintarAnalisis(el);
     if (S.sub === 'mejoras') return pintarMejoras(el);
     if (S.sub === 'fun') return FUN.pintar(el);   // vistas/fun.js (20/11/2026)
@@ -285,11 +290,13 @@
       cargado: function () { return SIM.tcActual() > 0; }, firma: function () { return String(SIM.tcActual()); }, pintar: function () { pintar(el); } });
     el.oninput = function (ev) {
       if (_montado !== 'her') return;
+      if (S.sub === 'pol' && POL.entrada(ev)) return;
       SIM.entrada(ev);
     };
     el.onchange = function (ev) {
       var id = ev.target.id;
       if (id === 'mk-tipo') { MK.tipo = ev.target.value; return pintar(el); }
+      if (S.sub === 'pol' && ev.target.hasAttribute('data-pol-tipo')) return POL.cambio(ev, el, function () { pintar(el); });
       SIM.cambio(ev);
       if (id === 'nd-emp') elegirEmp(ev.target.value);
       if (id === 'nd-cont') elegirCont(ev.target.value);
@@ -301,6 +308,7 @@
       if (ev.target.closest('[data-her-ev]')) return evaluarHer(el);
       var mj = ev.target.closest('[data-mj]'); if (mj) return accionMejoras(el, mj);
       var mk = ev.target.closest('[data-mk-act]'); if (mk) return actualizarMk(el, mk.getAttribute('data-mk-act'));
+      if (S.sub === 'pol' && ev.target.closest('[data-pol]')) return POL.clic(ev, el, function () { pintar(el); });
       SIM.clic(ev, el);
     };
   };
