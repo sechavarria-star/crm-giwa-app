@@ -115,9 +115,13 @@
     if (p.detenido) return 'Detenido: queda en pausa hasta que lo reanudes';
     if (can === 'activo') {
       var v = vivosDe(p); if (!v.length) return 'Activo, pero ningún desarrollo está en curso';
-      return 'Activo porque ' + v.map(function (it) { return nom(it) + (_canonSol(it.estado) === 'garantia' ? ' está en garantía' : ' está en curso'); }).join(' y ');
+      // 01/12/2026: sin repetir «Activo» (ya está en el estado); los desarrollos por su nombre y el MMR como «el MMR»
+      var y = function (L) { return L.length > 1 ? L.slice(0, -1).join(', ') + ' y ' + L[L.length - 1] : L[0]; };
+      var grupo = function (g) { var L = v.filter(function (it) { return (_canonSol(it.estado) === 'garantia') === g; }), n = L.filter(function (it) { return !esMant(it); }).map(nom);
+        if (L.some(esMant)) n.push('el MMR'); return n.length ? (g ? 'En garantía: ' : 'En curso: ') + y(n) : ''; };
+      return [grupo(false), grupo(true)].filter(Boolean).join(' · ');
     }
-    if (can === 'negociacion') { var f = _pd(p.fecha_propuesta); return f ? 'Negociación: la propuesta se envió el ' + ff(f) : 'Negociación'; }
+    if (can === 'negociacion') { var f = _pd(p.fecha_envio || (P.f && P.f.pd || {}).fecha_propuesta_enviada);   /* la fecha de envío, la misma de la regla (01/12/2026) */ return f ? 'Negociación: la propuesta se envió el ' + ff(f) : 'Negociación'; }
     if (can === 'prospecto') return 'Prospecto porque todavía no se envió la propuesta';
     if (can === 'aprobado') { var a = (p.items || []).filter(function (it) { return _canonSol(it.estado) === 'aprobada'; }).map(nom); return a.length ? 'Aprobado: falta arrancar ' + a.join(', ') : 'Aprobado'; }
     if (can === 'finalizado') return 'Finalizado: todos los desarrollos están cerrados';
@@ -240,16 +244,16 @@
         uiEstado(it.estado || '—') + (pd ? uiMarcaDet(p.detenido ? 'Detenido por el proyecto' : 'Pausado') : '') + '</div>';
       if (esGanado(it.estado)) {
         if (!mant) { var tot = Number(it.total_ars) || 0, cob = Number(it.facturado) || 0;
-          if (tot > 0) m = '<span>Contratado <span class="ui-num ui-p-contratado">' + fmt(tot) + '</span></span><span>Cobrado <span class="ui-num ui-p-cobrado">' + fmt(cob) + '</span> (<span class="ui-num">' + Math.round(cob / tot * 100) + ' %</span>)</span>'; }
+          if (tot > 0) m = '<span>Contratado <span class="ui-num ui-p-contratado">' + fmt(tot) + '</span></span><span>Facturado <span class="ui-num ui-p-neutro">' + fmt(cob) + '</span> (<span class="ui-num">' + Math.round(cob / tot * 100) + ' %</span>)</span>'; }
         else { var cu = Number(it.cuota_act) || Number(it.valor_cuota) || 0, d = Number(it.duracion) || 0, cf = Number(it.cuotas_facturadas) || 0;
-          if (cu > 0) m = '<span>Abono <span class="ui-num ui-p-abono">' + fmt(cu) + '/mes</span></span>' + (d ? '<span>Cuotas restantes <span class="ui-num">' + Math.max(0, d - cf) + '</span> de <span class="ui-num">' + d + '</span></span>' : ''); }
+          if (cu > 0) m = '<span>MMR <span class="ui-num ui-p-abono">' + fmt(cu) + '/mes</span></span>' + (d ? '<span>Cuotas restantes <span class="ui-num">' + Math.max(0, d - cf) + '</span> de <span class="ui-num">' + d + '</span></span>' : ''); }
       }
       return l + (m ? '<div class="ui-linea-sub ui-tarjeta-plata">' + m + '</div>' : '');
     }).join('');
     var sec = desp(p, 'des', { th: 'Desarrollos', n: its.length }, dv || '<div class="ui-nota-t">Sin desarrollos.</div>');
     // b · Contactos de la empresa (C16)
     var cs = P.cons.filter(function (c) { return c.empresa_id && c.empresa_id === p.empresa_id; });
-    sec += desp(p, 'con', { th: 'Contactos', n: cs.length, v: add('contacto', 'Nuevo contacto', 'data-pm="seg-contacto" data-id="' + pid + '"') },
+    sec += desp(p, 'con', { th: 'Contactos', n: cs.length, v: add('contacto', '+ Contacto', 'data-pm="seg-contacto" data-id="' + pid + '"') },
       cs.length ? uiContactos(cs.map(function (c) { return { nombre: ((c.nombre || '') + ' ' + (c.apellido || '')).trim(), puesto: c.puesto || c.area_trabajo, tel: c.telefono, mail: c.email }; }))
         : '<div class="ui-nota-t">Sin contactos cargados.</div>');
     // c · Tareas, con la forma de HOY (js/tareas.js)
@@ -257,11 +261,11 @@
     var nv = ta.filter(function (t) { return t.overdue; }).length;
     sec += desp(p, 'tar', { th: 'Tareas', n: ta.length + (nv ? ' · ' : ''),
         v: (nv ? '<span class="ui-p-error ui-num">' + nv + ' vencida' + (nv > 1 ? 's' : '') + '</span> ' : '') +
-           '<span class="ui-fila-ic">' + add('tarea', 'Nueva tarea', 'data-pm="nueva-tarea" data-id="' + pid + '"') + '</span>' },
+           '<span class="ui-fila-ic">' + add('tarea', '+ Tarea', 'data-pm="nueva-tarea" data-id="' + pid + '"') + '</span>' },
       ta.length ? TareasUI.html(ta, P.tst, usuarios()) : '<div class="ui-nota-t">Sin tareas pendientes.</div>');
     // d · Otros comentarios: los últimos 3 que no están debajo de una tarea
     var otros = (p.comentarios || []).filter(function (c) { return !c.tarea_id; }).slice(0, 3);
-    sec += desp(p, 'otros', { th: 'Otros comentarios', n: otros.length, v: '<span class="ui-fila-ic">' + add('chat', 'Nuevo comentario', 'data-pm="nota-foco" data-id="' + pid + '"') + '</span>' }, otros.length ? otros.map(comLinea).join('') : '<div class="ui-nota-t">Sin comentarios.</div>');
+    sec += desp(p, 'otros', { th: 'Otros comentarios', n: otros.length, v: '<span class="ui-fila-ic">' + add('chat', '+ Comentario', 'data-pm="nota-foco" data-id="' + pid + '"') + '</span>' }, otros.length ? otros.map(comLinea).join('') : '<div class="ui-nota-t">Sin comentarios.</div>');
     h += '<div class="ui-rapido">' + sec + '</div>';
     h += '<input class="ui-campo ui-rapido" data-segnota="' + pid + '" placeholder="Comentario rápido y Enter…" aria-label="Comentario rápido">';
     h += '<div class="ui-tarjeta-pie">' + uiIb('revisado', rev ? 'Volver a su lugar' : 'Ya lo revisé', '', 'data-pm="rev" data-id="' + pid + '"').replace('class="ui-ib', 'class="ui-ib' + (rev ? ' on' : '')) + '</div>';
@@ -304,7 +308,7 @@
       uiKpi('Activos', String(activos.length), 'e-curso', 'aprobados y en curso') +
       uiKpi('Detenidos', String(detenidos.length), detenidos.length ? 'e-detenido' : '', 'para recotizar') +
       uiKpi('Contratado', fmt(contratado), 'p-contratado', finaliz.length + ' finalizado' + (finaliz.length === 1 ? '' : 's')) +
-      uiKpi('Abono mensual', fmt(abono), 'p-abono', 'no suma al contratado') +
+      uiKpi('MMR', fmt(abono), 'p-abono', 'por mes · no suma al contratado') +
       uiKpiDoble('Proyectado', [['Desarrollos', fmt(pDev), 'p-neutro'], ['Mantenimiento', fmt(pMant) + '/mes', 'p-abono']], '', pipe.length + ' proyecto' + (pipe.length === 1 ? '' : 's') + ' en Prospecto o Negociación') +
     '</div>';
   }
@@ -490,7 +494,7 @@
   // Alta del abono mensual (MMR) del proyecto (18/11/2026): cuota, meses, ajuste e inicio; uno solo activo
   function altaAbono(el, p) {
     var devs = (p.items || []).filter(function (it) { return !esMant(it) && _canonSol(it.estado) !== 'rechazada'; });
-    armarModal('m-abono', 'Abono mensual · ' + (p.nombre || ''),
+    armarModal('m-abono', 'MMR · ' + (p.nombre || ''),
       '<div class="fg"><label class="fl" for="ab-padre">Mantiene</label><select class="fc" id="ab-padre">' + devs.map(function (d) { return '<option value="' + esc(d.id) + '">' + esc(d.titulo || d.id) + '</option>'; }).join('') + '</select></div>' +
       '<div class="g2"><div class="fg"><label class="fl" for="ab-cuota">Cuota mensual</label><input class="fc u-tr" type="number" min="0" id="ab-cuota" data-monto></div>' +
       '<div class="fg"><label class="fl" for="ab-meses">Meses</label><input class="fc u-tr ui-num" type="number" min="1" id="ab-meses" value="12"></div></div>' +
@@ -501,7 +505,7 @@
       var r = await db().rpc('alta_abono', { pid: p.id, padre: document.getElementById('ab-padre').value, cuota: Number(document.getElementById('ab-cuota').value), meses: Number(document.getElementById('ab-meses').value),
         ajuste: document.getElementById('ab-aj').value === '1', inicio: document.getElementById('ab-ini').value || null });
       if (r.error) return toast(r.error.message, 'err');
-      closeM('m-abono'); toast('Abono creado', 'ok'); await cargar(); await cargarFicha(P.f.id); pintar(el);
+      closeM('m-abono'); toast('MMR creado', 'ok'); await cargar(); await cargarFicha(P.f.id); pintar(el);
     };
     openM('m-abono');
   }
@@ -571,18 +575,23 @@
   }
   // Cada desarrollo se abre debajo de su fila (C3): ícono de tipo, nombre y estado, sin montos; los datos al abrir
   // Desarrollos y, en su propia sección, el mantenimiento (mmr)
-  function tabDesarrollos(p, mmr) {
+  // 30/11/2026: una sola sección; MMR, mejora y soporte debajo de su desarrollo, con sangría y siempre a la vista
+  function tabDesarrollos(p) {
     var ord = { curso: 0, garantia: 1, aprobada: 2, nueva: 3, finalizada: 4, rechazada: 5 };
     var k = function (it) { return it.detenido ? 3.5 : (ord[_canonSol(it.estado)] === undefined ? 3 : ord[_canonSol(it.estado)]); };
-    var lista = (p.items || []).filter(function (it) { return !!esMant(it) === !!mmr; }).sort(function (a, b) { return k(a) - k(b); });
+    var lista = (p.items || []).slice().sort(function (a, b) { return k(a) - k(b); });
     // Mejora o soporte: una sola acción del PROYECTO; el modal pregunta cuál y de qué desarrollo depende
     var bases = basesAlta(p);
     var hayMmr = (p.items || []).some(function (it) { return esMant(it) && ['finalizada', 'rechazada'].indexOf(_canonSol(it.estado)) < 0; });
-    var alta = !bases.length || (mmr && hayMmr) ? '' : '<div class="ui-barra ui-der u-mt10">' + (mmr ? uiBtn('Abono mensual', 'mas', 's', 'data-pm="alta-abono" data-id="' + esc(p.id) + '"')   // un único MMR (18/11/2026)
-      : uiBtn('Desarrollo', 'mas', 's', 'data-pm="alta-des" data-id="' + esc(p.id) + '"')) + '</div>';
-    if (!lista.length) return alta + '<div class="ui-nota-t">' + (mmr ? 'Sin mantenimiento mensual.' : 'Sin desarrollos.') + '</div>';
-    // «+ Desarrollo» abajo de todos los desarrollos (16/11/2026)
-    return lista.map(function (it) {
+    // «+ Desarrollo» y «+ MMR» juntos, abajo (un único MMR, 18/11/2026)
+    var alta = !bases.length ? '' : '<div class="ui-barra ui-der u-mt10">' + uiBtn('Desarrollo', 'mas', 's', 'data-pm="alta-des" data-id="' + esc(p.id) + '"') +
+      (hayMmr ? '' : uiBtn('MMR', 'mas', 's', 'data-pm="alta-abono" data-id="' + esc(p.id) + '"')) + '</div>';
+    if (!lista.length) return alta + '<div class="ui-nota-t">Sin desarrollos.</div>';
+    var padres = function (it) { var ids = (it.mant_de_ids || []).slice(); if (it.bloque) ids.push('D-' + String(it.bloque).padStart(4, '0')); return ids; };
+    var raices = lista.filter(function (it) { return !depende(it); }), esRaiz = {}; raices.forEach(function (r) { esRaiz[r.id] = true; });
+    var hijos = {}, sueltos = [];   // cada dependiente va una sola vez: bajo el primer desarrollo que cubre; sin ninguno, al final
+    lista.filter(depende).forEach(function (it) { var pa = padres(it).filter(function (x) { return esRaiz[x]; })[0]; if (pa) (hijos[pa] = hijos[pa] || []).push(it); else sueltos.push(it); });
+    var fila = function (it) {
       var rec = esMant(it), det = !!it.detenido || !!p.detenido, can = _canonSol(it.estado);
       var cuota = Number(it.cuota_act) || Number(it.valor_cuota) || 0;
       var sub = [it.tipo_nombre || it.tipo, it.modelo_nombre || it.modelo].filter(Boolean).join(' · ');
@@ -593,12 +602,13 @@
         (puedeRenovar(it) ? uiBtn('Renovar', 'repetir', 's', 'data-pm="ren-mant" data-id="' + esc(it.id) + '"') : '') +
         (det ? '' : botonesDes(it, false));
       var plata = '', tot = Number(it.total_ars) || 0, cob = Number(it.facturado) || 0;
-      if (rec) { if (cuota) plata = '<span>Abono <span class="ui-num ui-p-abono">' + fmt(cuota) + '/mes</span></span>' + cuotasTxt(it); }
-      else if (esGanado(it.estado) && tot > 0) plata = '<span>Contratado <span class="ui-num ui-p-contratado">' + fmt(tot) + '</span></span><span>Cobrado <span class="ui-num ui-p-cobrado">' + fmt(cob) + '</span> (<span class="ui-num">' + Math.round(cob / tot * 100) + ' %</span>)</span>';
+      if (rec) { if (cuota) plata = '<span>MMR <span class="ui-num ui-p-abono">' + fmt(cuota) + '/mes</span></span>' + cuotasTxt(it); }
+      else if (esGanado(it.estado) && tot > 0) plata = '<span>Contratado <span class="ui-num ui-p-contratado">' + fmt(tot) + '</span></span><span>Facturado <span class="ui-num ui-p-neutro">' + fmt(cob) + '</span> (<span class="ui-num">' + Math.round(cob / tot * 100) + ' %</span>)</span>';
       else if (tot > 0) plata = '<span>Cotizado <span class="ui-num ui-p-neutro">' + fmt(tot) + '</span></span>';
       var h = '<div class="ui-dev' + (abierto ? ' open' : '') + '" data-des="' + esc(it.id) + '">' +
         '<span class="ui-dev-barra ui-e-' + uiClaveEst(it.estado) + '"></span><span class="ui-ch">' + uiIco('derecha') + '</span>' + uiTipo(it, it.estado, det) +
-        '<div><div class="ui-dev-n">' + esc(it.titulo || it.descripcion || '—') + '</div></div>' +   // sólo el nombre (17/11/2026)
+        '<div><div class="ui-dev-n">' + esc(it.titulo || it.descripcion || '—') + '</div>' +   // sólo el nombre (17/11/2026)
+        (rec && (it.mant_de_ids || []).length > 1 ? '<div class="ui-li-sub">Cubre: ' + esc(it.mant_de_ids.map(function (x) { var y = (p.items || []).find(function (z) { return z.id === x; }); return y ? (y.titulo || y.id) : ''; }).filter(Boolean).join(', ')) + '</div>' : '') + '</div>' +
         '<div class="ui-dev-der"><span>' + uiEstado(it.estado || '—') + (det ? uiMarcaDet(p.detenido ? 'Detenido por el proyecto' : 'Pausado') : '') + '</span>' +
         '</div></div><div class="ui-devc">';   // las acciones van debajo del cronograma, con su nombre (18/11/2026)
       // Contratado, cobrado y pendiente van sólo en el lateral: acá no se repiten (29/10/2026)
@@ -620,9 +630,9 @@
       var tcU = !gan0 && !rec && it.moneda === 'USD' && Number(it.total_usd) > 0 ? tot0 / Number(it.total_usd) : 0;   // cotizado en USD: en dólares, con el TC guardado (24/11/2026)
       var num0 = function (v, c) { return v ? '<span class="ui-num ui-p-' + (c || 'neutro') + '">' + (tcU ? fmt(v / tcU, 'USD') : fmt(v)) + '</span>' : '—'; };   // los mismos colores que los recuadros de arriba
       var desc = it.descripcion && it.descripcion !== it.titulo ? esc(it.descripcion) : '<span class="ui-nota-t">Sin descripción: se carga en el Alcance de la cotización.</span>';
-      var inf = '<div class="ui-g3">' +
+      var inf = dd('Descripción', desc) + '<div class="ui-g3">' +   // la descripción en el mismo bloque, antes de Forma de pago (30/11/2026)
         dd('Forma de pago', esc(it.modelo_nombre || it.modelo || '—')) +
-        dd(rec ? 'Abono' : 'Cuotas', nc0 ? '<span class="ui-num">' + nc0 + '</span> × ' + num0(vc0, rec ? 'abono' : gan0 ? 'contratado' : 'neutro') + (rec ? ' por mes' : '') : '—') +
+        dd(rec ? 'MMR' : 'Cuotas', nc0 ? '<span class="ui-num">' + nc0 + '</span> × ' + num0(vc0, rec ? 'abono' : gan0 ? 'contratado' : 'neutro') + (rec ? ' por mes' : '') : '—') +
         dd('Ajuste por IPC', (/sin/i.test(it.inflacion || '') || !it.inflacion ? 'No' : 'Sí') + (!gan0 && can !== 'rechazada' ? ' ' + uiIb('editar', 'Cambiar el ajuste por IPC', '', 'data-pm="ajuste-des" data-id="' + esc(it.id) + '" data-si="' + (/sin/i.test(it.inflacion || '') || !it.inflacion ? '1' : '0') + '"') : '')) +
         (rec ? '' : dd('Cotizado', num0(cot0))) + dd(gan0 ? 'Contratado' : 'Cotizado hoy', num0(tot0, !gan0 ? 'neutro' : rec ? 'abono' : 'contratado') + (tcU ? ' <span class="u-s10-mt ui-num">' + fmt(tot0) + '</span>' : '')) +
         dd('Cobrado', num0(cobrado0, 'cobrado')) + dd('Pendiente', gan0 ? num0(Math.max(0, tot0 - cobrado0), 'pendiente') : '—') +
@@ -641,18 +651,20 @@
       var mh = (P.f.horas || []).filter(function (r) { return r.desarrollo_id === it.id; }).reduce(function (a, r) { return a + (Number(r.horas_est) || 0); }, 0), btn = econDes(it).btn;
       P.dsec = P.dsec || {};
       var ds = function (k, t, cuerpo, n, v) { return uiDesp({ t: t, open: !!P.dsec[it.id + k], n: n, v: v, attrs: 'data-dsec="' + esc(it.id + k) + '"' }, cuerpo); };
-      h += inf + ds('desc', 'Descripción', desc) + (rec && !mh ? '' : ds('mods', 'Módulos', modulosDe(it.id), mh ? Math.round(mh) + ' h' : '')) +
+      h += inf + (rec && !mh ? '' : ds('mods', 'Módulos', modulosDe(it.id), mh ? Math.round(mh) + ' h' : '')) +
         ds('crono', 'Cronograma', '<div class="dev-riel">' + fechasHTML(p, it.id) + '</div>' + (mueve ? '<div class="ui-linea-sub">' + mueve + '</div>' : ''), '',
           uiIb('editar', 'Editar las fechas', '', 'data-pm="fechas-des" data-id="' + esc(it.id) + '"')) +
         (btn || iconos ? '<div class="ui-acc-der dev-acc">' + btn + iconos + '</div>' : '');
       return h + '</div>';
-    }).join('') + alta;
+    };
+    var sangria = function (L) { return L.length ? '<div style="padding-left:var(--e5)">' + L.map(fila).join('') + '</div>' : ''; };
+    return raices.map(function (r) { return fila(r) + sangria(hijos[r.id] || []); }).join('') + sueltos.map(fila).join('') + alta;
   }
   // Tareas y comentarios con la forma de HOY (js/tareas.js)
   function tabTareas(p) {
     var F = P.f, pid = esc(p.id);
-    // Título arriba, en la misma línea que «+ Nueva tarea», y en ámbar (pendientes) para identificarlas (16/11/2026)
-    var h = '<div class="ui-tabs pm-tar-hd"><span class="ui-tab on">Tareas</span><span class="u-f1"></span>' + uiBtn('Nueva tarea', 'mas', 's', 'data-pm="nueva-tarea" data-id="' + pid + '"') + '</div>';
+    // Título arriba, en la misma línea que «+ Tarea», y en ámbar (pendientes) para identificarlas (16/11/2026)
+    var h = '<div class="ui-tabs pm-tar-hd"><span class="ui-tab on">Tareas</span><span class="u-f1"></span>' + uiBtn('Tarea', 'mas', 's', 'data-pm="nueva-tarea" data-id="' + pid + '"') + '</div>';
     var ab = F.tareas.filter(function (t) { return !t.closed; }).sort(function (a, b) { return String(a.due || '9999').localeCompare(String(b.due || '9999')); });
     var tid = {}; F.tareas.forEach(function (t) { tid[t.id] = t; });
     h += ab.length ? TareasUI.html(ab, P.tst, usuarios()) : '<div class="ui-nota-t">Sin tareas pendientes.</div>';
@@ -689,15 +701,16 @@
   }
   function tabDocs(p, plano) {
     var drv = p.carpeta || '', emp = (P.emps[p.empresa] || {}).drive_interno || '';
-    var lnk = function (u, t) { return '<a class="ui-lnk ui-azul" href="' + esc(u) + '" target="_blank" rel="noopener">' + uiIco('carpeta') + t + '</a>'; };
+    // Sin «/u/0/»: ese tramo fuerza la primera cuenta de Google del navegador y, si no es la de GIWA, Drive niega el acceso (30/11/2026)
+    var lnk = function (u, t) { return '<a class="ui-lnk ui-azul" href="' + esc(String(u).replace(/(drive\.google\.com\/drive)\/u\/\d+\//, '$1/')) + '" target="_blank" rel="noopener">' + uiIco('carpeta') + t + '</a>'; };
     var h = '<div class="ui-barra">' + (drv ? lnk(drv, 'Carpeta del proyecto') : '') + (emp && emp !== drv ? lnk(emp, 'Drive de ' + esc(p.empresa || 'la empresa')) : '') + '</div>';
     if (!drv && !emp) h = uiAviso('Este proyecto no tiene carpeta de Drive cargada, ni su empresa.', 'adv');
     // Mockups y propuestas: tabla entregables, accesos = [{ tipo, nombre, url }]. Se abren en otra pestaña.
-    // Mismo formato que Contactos (16/11/2026): desplegable con título, cantidad y «+ Mockup o propuesta»
+    // Mismo formato que Contactos (16/11/2026): desplegable con título, cantidad y «+ Entregable»
     var ents = P.f.entregables || [];
     // Documentos, Drive, mockups y propuestas en un solo desplegable (17/11/2026)
     var arma = plano ? function (o, c) { return '<div class="ui-barra ui-der">' + o.v + '</div>' + c; } : uiDesp;
-    return arma({ t: 'Documentos, Drive y propuestas', n: ents.length, v: uiBtn('Mockup o propuesta', 'mas', 's', 'data-pm="ent-nuevo" data-id="' + esc(p.id) + '"') }, h + (ents.length ? ents.map(function (e) {
+    return arma({ t: 'Documentos, Drive y propuestas', n: ents.length, v: uiBtn('Entregable', 'mas', 's', 'data-pm="ent-nuevo" data-id="' + esc(p.id) + '"') }, h + (ents.length ? ents.map(function (e) {
       var ac = (e.accesos || [])[0] || {}, u = String(ac.url || ''), web = /^https?:\/\//i.test(u);
       return '<div class="ui-linea"><span class="ui-f1">' + esc(e.titulo || ac.nombre || 'Sin título') + ' <span class="ui-nota-t">· ' + esc(e.tipo || '') + '</span></span>' +
         (web ? '<a class="ui-ib" href="' + esc(u) + '" target="_blank" rel="noopener" data-tip="Abrir" aria-label="Abrir ' + esc(e.titulo || '') + '">' + uiIco('abrir') + '</a>' : '<span class="ui-nota-t">' + esc(u) + '</span>') + '</div>'; }).join('')
@@ -734,17 +747,25 @@
   function lateral(p) {
     var usd = function (ars) { return ars && _tc() > 0 ? fmt(ars / _tc(), 'USD') : ''; };
     var tcD = _tcUsd((p.items || []).filter(function (x) { return !esMant(x) && _canonSol(x.estado) !== 'rechazada'; })), usdD = function (ars) { return ars && tcD > 0 ? fmt(ars / tcD, 'USD') : ''; };
-    var tot = mTotal(p), cob = mCobradoDev(p), sal = mSaldo(p);
+    var tot = mTotal(p), fac = mCobradoDev(p);   // la vista trae lo facturado (01/12/2026)
+    // Cobrado = sólo lo depositado (cobros con fecha de depósito), igual que el bloque de cada desarrollo; Pendiente = contratado − cobrado
+    var depo = function (pred) { var ids = {}; (p.items || []).filter(pred).forEach(function (x) { ids[x.id] = 1; });
+      return (P.f.cobros || []).filter(function (c) { return ids[c.desarrollo_id] && c.deposito_fecha; }).reduce(function (a, c) { return a + (Number(c.monto_ars) || 0); }, 0); };
+    var cob = depo(function (x) { return !esMant(x); }), sal = Math.max(0, tot - cob);
     var nDev = (p.items || []).filter(function (x) { return !esMant(x) && esGanado(x.estado); }).length, nDevT = (p.items || []).filter(function (x) { return !esMant(x); }).length;
-    var h = '<div id="pm-lat"><div class="ui-lat-h">Desarrollos · ' + nDev + (nDevT > nDev ? ' de ' + nDevT : '') + ' contratado' + (nDev === 1 ? '' : 's') + '</div><div class="ui-lat-g ui-lat-g3">' +
-      uiKpi('Contratado', fmt(tot), 'p-contratado', '', usdD(tot)) + uiKpi('Cobrado', fmt(cob), 'p-cobrado', '', usdD(cob)) + uiKpi('Pendiente', fmt(sal), 'p-pendiente', '', usdD(sal)) + '</div>';
+    // Cotizado (30/11/2026): la suma de lo cotizado de cada desarrollo (P.f.cotizado, el mismo dato del desarrollo); no se recalcula
+    var cotT = (p.items || []).filter(function (x) { return !esMant(x) && _canonSol(x.estado) !== 'rechazada'; }).reduce(function (a, x) { return a + (Number((P.f.cotizado || {})[x.id]) || 0); }, 0);
+    var h = '<div id="pm-lat"><div class="ui-lat-h">Desarrollos · ' + nDev + (nDevT > nDev ? ' de ' + nDevT : '') + ' contratado' + (nDev === 1 ? '' : 's') + '</div><div class="ui-lat-g ui-lat-fila">' +
+      uiKpi('Cotizado', cotT ? fmt(cotT) : '—', 'p-neutro', '', usdD(cotT)) + uiKpi('Contratado', fmt(tot), 'p-contratado', '', usdD(tot)) + uiKpi('Facturado', fmt(fac), 'p-neutro', '', usdD(fac)) + uiKpi('Cobrado', fmt(cob), 'p-cobrado', '', usdD(cob)) + uiKpi('Pendiente', fmt(sal), 'p-pendiente', '', usdD(sal)) + '</div>';
     var rec = mRecurrente(p), sm = mSaldoMant(p);
     if (rec > 0 || sm > 0) {
       var fm = mFinMant(p);
-      h += '<div class="ui-lat-h">Mantenimiento y soporte</div><div class="ui-lat-g ui-lat-g3">' +
-        uiKpi('Abono mensual', fmt(rec), 'p-abono', (p.mant_vivos || 0) + ' en curso', usd(rec)) +
-        uiKpi('Ya cobrado', fmt(mCobradoMant(p)), 'p-cobrado', fm.cobradas + ' de ' + fm.totales + ' cuotas cobradas', usd(mCobradoMant(p))) +
-        uiKpi('Por cobrar', fmt(sm), 'p-pendiente', '', usd(sm)) + '</div><div class="ui-nota-t">No suma al contratado: se factura por cuota.</div><br>';
+      var cobM = depo(esMant);
+      h += '<div class="ui-lat-h">MMR</div><div class="ui-lat-g ui-lat-fila">' +
+        uiKpi('Por mes', fmt(rec), 'p-abono', (p.mant_vivos || 0) + ' en curso', usd(rec)) +
+        uiKpi('Facturado', fmt(mCobradoMant(p)), 'p-neutro', fm.cobradas + ' de ' + fm.totales + ' cuotas facturadas', usd(mCobradoMant(p))) +
+        uiKpi('Cobrado', fmt(cobM), 'p-cobrado', '', usd(cobM)) +
+        uiKpi('Por facturar', fmt(sm), 'p-pendiente', '', usd(sm)) + '</div><div class="ui-nota-t">No suma al contratado: se factura por cuota.</div><br>';
     }
     var hs = sum(p.items, 'horas');
     if (false && hs) h += '<div class="ui-lat-h">Del contrato</div><div class="ui-lat-g">' + uiKpi('Horas vendidas', Math.round(hs) + ' h', 'p-neutro') + '</div>';
@@ -769,13 +790,13 @@
     var h = '<div class="ui-lat-g ui-lat-fila">';   // sin repetir el nombre del desarrollo: va dentro de «Económico"   // todos en una línea (16/11/2026)
     if (esMant(it)) {
       var cu = Number(it.cuota_act) || Number(it.valor_cuota) || 0, d = Number(it.duracion) || 0, cf = Number(it.cuotas_facturadas) || 0;
-      h += uiKpi('Abono mensual', fmt(cu), 'p-abono', '', usd(cu)) +
-        uiKpi('Ya cobrado', fmt(cob), 'p-cobrado', d ? cf + ' de ' + d + ' cuotas cobradas' : '', usd(cob)) +
-        (d ? uiKpi('Por cobrar', fmt(Math.max(0, d - cf) * cu), 'p-pendiente', '', usd(Math.max(0, d - cf) * cu)) : '');
+      h += uiKpi('MMR', fmt(cu), 'p-abono', '', usd(cu)) +
+        uiKpi('Cobrado', fmt(cob), 'p-cobrado', d ? cf + ' de ' + d + ' cuotas facturadas' : '', usd(cob)) +
+        (d ? uiKpi('Por facturar', fmt(Math.max(0, d - cf) * cu), 'p-pendiente', '', usd(Math.max(0, d - cf) * cu)) : '');
     } else {
       var tot = Number(it.total_ars) || 0, fac = Number(it.facturado) || 0;
       h += uiKpi(esGanado(it.estado) ? 'Contratado' : 'Cotizado', fmt(tot), esGanado(it.estado) ? 'p-contratado' : 'p-neutro', '', usd(tot)) +
-        (esGanado(it.estado) ? uiKpi('Cobrado', fmt(fac), 'p-cobrado', '', usd(fac)) + uiKpi('Pendiente', fmt(Math.max(0, tot - fac)), 'p-pendiente', '', usd(Math.max(0, tot - fac))) : '');
+        (esGanado(it.estado) ? uiKpi('Facturado', fmt(fac), 'p-neutro', '', usd(fac)) + uiKpi('Cobrado', fmt(cob), 'p-cobrado', '', usd(cob)) + uiKpi('Pendiente', fmt(Math.max(0, tot - cob)), 'p-pendiente', '', usd(Math.max(0, tot - cob))) : '');
     }
     if (it.horas) h += uiKpi('Horas vendidas', Math.round(it.horas) + ' h', 'p-neutro');
     return h + '</div>';
@@ -810,29 +831,35 @@
     var sps = crmLista(d.sponsors).length ? crmLista(d.sponsors) : (d.sponsor_id ? [d.sponsor_id] : []);
     var enProy = crmLista(p.contactos), mio = function (c) { return enProy.indexOf(String(c.id)) >= 0; };
     var rsp = (min.responsables && min.responsables.length ? min.responsables : [p.owner]).filter(Boolean);
-    var contactos = '<div class="ui-cols3">' +
-      '<div><div class="ui-li-sub">SPONSORS</div>' + (sps.length ? sps.map(function (id) { var c = F.cons.filter(function (x) { return x.id === id; })[0] || { nombre: id };
-          return '<div class="ui-li"><span class="ui-f1">' + esc(nomC(c)) + (c.puesto ? '<div class="ui-li-sub">' + esc(c.puesto) + '</div>' : '') + '</span>' + linC(c) + '</div>'; }).join('') : '<div class="ui-nota-t">—</div>') + '</div>' +
-      '<div><div class="ui-li-sub">CONTACTOS DEL CLIENTE</div>' + (F.cons.length ? F.cons.slice().sort(function (a, b) { return (mio(b) ? 1 : 0) - (mio(a) ? 1 : 0); }).map(function (c) {
+    // Lead (30/11/2026): el sponsor del cliente y el owner de GIWA, en Resumen del proyecto; el resto de los contactos, en Información del cliente
+    var otrosRsp = rsp.filter(function (m) { return m !== p.owner; });
+    var leads = dato('Probabilidad de aprobación', '<span class="ui-num">' + (p.probabilidad || 0) + ' %</span>') +
+      '<div class="fg"><span class="fl">Sponsor cliente</span>' + (sps.length ? sps.map(function (id) { var c = F.cons.filter(function (x) { return x.id === id; })[0] || { nombre: id };
+          return '<div class="ui-li"><span class="ui-f1">' + esc(nomC(c)) + (c.puesto ? '<div class="ui-li-sub">' + esc(c.puesto) + '</div>' : '') + '</span>' + linC(c) + '</div>'; }).join('') : '<div>—</div>') + '</div>' +
+      '<div class="fg"><span class="fl">Sponsor GIWA</span><div>' + esc(p.owner ? nombre(p.owner) : '—') + '</div>' +
+        (otrosRsp.length ? '<div class="ui-li-sub">Responsables: ' + esc(otrosRsp.map(nombre).join(', ')) + '</div>' : '') + '</div>';
+    var otrosC = F.cons.filter(function (c) { return sps.indexOf(c.id) < 0; });
+    var contactos = '<div class="u-mb10">' +
+      '<div><div class="ui-li-sub">OTROS CONTACTOS</div>' + (otrosC.length ? otrosC.slice().sort(function (a, b) { return (mio(b) ? 1 : 0) - (mio(a) ? 1 : 0); }).map(function (c) {
           var tip = mio(c) ? 'Sacar del proyecto' : 'Marcar como contacto de este proyecto';
           return '<div class="ui-li"><button type="button" class="ui-ib' + (mio(c) ? ' on' : '') + '" data-pm="estrella" data-id="' + esc(c.id) + '" data-tip="' + tip + '" aria-label="' + tip + '">' + (mio(c) ? '★' : '☆') + '</button>' +
-            '<span class="ui-f1">' + esc(nomC(c)) + (c.puesto || c.area_trabajo ? '<div class="ui-li-sub">' + esc(c.puesto || c.area_trabajo) + '</div>' : '') + '</span>' + linC(c) + '</div>'; }).join('') : '<div class="ui-nota-t">Sin contactos cargados.</div>') +
-        (can === 'rechazado' ? '' : '<button type="button" class="ui-lnk ui-azul u-mt6" data-pm="contacto">+ Contacto nuevo</button>') + '</div>' +
-      '<div><div class="ui-li-sub">RESPONSABLES</div>' + rsp.map(function (m) { return '<div class="ui-li"><span class="ui-f1">' + esc(nombre(m)) + '</span></div>'; }).join('') + '</div></div>';
+            '<span class="ui-f1">' + esc(nomC(c)) + (c.puesto || c.area_trabajo ? '<div class="ui-li-sub">' + esc(c.puesto || c.area_trabajo) + '</div>' : '') + '</span>' + linC(c) + '</div>'; }).join('') : '<div class="ui-nota-t">Sin otros contactos cargados.</div>') +
+        (can === 'rechazado' ? '' : '<button type="button" class="ui-lnk ui-azul u-mt6" data-pm="contacto">+ Contacto</button>') + '</div></div>';
     var acc = accionesEstado(p, false);
+    // Cinco secciones (30/11/2026): Resumen del proyecto · Información del cliente · Desarrollos (con su MMR) · Tickets · Historial.
+    // Las fechas sueltas salieron: están en el riel del cronograma.
     var cuerpoSecs =
-      sec('proy', 'Proyecto',
-        '<div class="ui-g3">' + dato('Creado', d.creado ? '<span class="ui-num">' + ff(String(d.creado).slice(0, 10)) + '</span>' : '—') +
-          dato(can === 'rechazado' ? 'No aceptado el' : 'Aprobado el', d.fecha_aprobacion ? '<span class="ui-num">' + ff(d.fecha_aprobacion) + '</span>' : '—') +   // al rechazar se guarda en el mismo campo
-          dato('Fecha probable de aprobación', F.cierreProb ? '<span class="ui-num">' + ff(F.cierreProb) + '</span>' : '— ' + uiIb('calendario', 'Cargar la fecha', '', 'data-pm="cierre-prob" data-id="' + esc(p.id) + '"')) +
-          dato('Probabilidad de aprobación', '<span class="ui-num">' + (p.probabilidad || 0) + ' %</span>') +
-          (can === 'rechazado' ? '<label class="u-row6" style="align-items:center"><input type="checkbox" data-frecon="' + esc(p.id) + '"' + (d.recontactar ? ' checked' : '') + '> Se puede recontactar</label>' : '<div></div>') + '</div>' +
+      sec('proy', 'Resumen del proyecto',
+        // 01/12/2026: títulos con la misma etiqueta que el resto de los campos (y su aire); Probabilidad y sponsors en una línea, antes del cronograma
+        dato('Resumen ejecutivo', esc(p.descripcion || '—')) +
+        '<div class="ui-g3">' + leads + '</div>' +
+        (can === 'rechazado' ? '<div class="fg"><label class="u-row6" style="align-items:center"><input type="checkbox" data-frecon="' + esc(p.id) + '"' + (d.recontactar ? ' checked' : '') + '> Se puede recontactar</label>' +
+          '<div class="ui-nota-t">Suma a la proyección de Finanzas («¿Dónde podríamos estar?»).</div></div>' : '') +
+        dato('Cronograma', rielCiclo(p, Object.assign({ fecha_cierre_probable: F.cierreProb }, d), F.hist, false) + (acc ? '<div class="ui-acc-der">' + acc + '</div>' : '')) +
         lateral(p)) +
-      sec('res', 'Resumen ejecutivo', '<div class="u-mb10">' + esc(p.descripcion || '—') + '</div>' + tabDocs(p, true), String((F.entregables || []).length)) +
-      sec('con', 'Contactos', contactos, String(sps.length + enProy.length + rsp.length)) +
-      sec('est', 'Estado y cronograma', rielCiclo(p, Object.assign({ fecha_cierre_probable: F.cierreProb }, d), F.hist, false) + (acc ? '<div class="ui-acc-der">' + acc + '</div>' : ''), '', uiEstado(e, { detenido: p.detenido })) +
-      sec('devs', 'Desarrollos', tabDesarrollos(p), String((p.items || []).filter(function (it) { return !esMant(it); }).length)) +
-      sec('mmr', 'Mantenimiento mensual · MMR', tabDesarrollos(p, true), '', mRecurrente(p) > 0 ? '<span class="ui-num ui-p-abono">' + fmt(mRecurrente(p)) + '/mes</span>' : '') +
+      sec('cli', 'Información del cliente', contactos + tabDocs(p, true), String(otrosC.length + (F.entregables || []).length)) +
+      sec('devs', 'Desarrollos', tabDesarrollos(p), String((p.items || []).filter(function (it) { return !esMant(it); }).length),
+        mRecurrente(p) > 0 ? '<span class="ui-num ui-p-abono">' + fmt(mRecurrente(p)) + '/mes</span>' : '') +
       sec('tick', 'Tickets', tabTickets(p)) +
       sec('hist', 'Historial', histHTML(F.hist), String((F.hist || []).length));
     var cuerpo = cab + '<div class="ui-cols ui-cols-ficha"><div class="ficha-secs">' + cuerpoSecs + '</div><div>' + tabTareas(p) + novedadesProy() + '</div></div>';
@@ -882,8 +909,8 @@
     var can = _canonProy(p.estado_proyecto), devs = (p.items || []).filter(function (it) { return _canonSol(it.estado) !== 'rechazada' && !esMant(it); });
     var fIni = devs.map(function (it) { return it.fecha_est || it.fecha_ini; }).filter(Boolean).sort()[0], fFin = devs.map(function (it) { return it.fecha_fin; }).filter(Boolean).sort().reverse()[0];
     var ultimo = function (ev) { var x = (hist || []).filter(function (h) { return h.evento === ev; })[0]; return x && x.fecha; };
-    var paso = function (cls, color, f, nom, est, ed) { return '<div class="ui-cr-p ' + cls + ' ui-e-' + color + '"><div class="ui-cr-f">' + (f ? ff(f).slice(0, 5) : '—') +
-      (edit && ed ? uiIb('editar', 'Cambiar la fecha prevista', '', 'data-ep="' + ed + '"') : '') + '</div><div class="ui-cr-n">' + nom + '</div><div class="ui-cr-e">' + est + '</div></div>'; };
+    var paso = function (cls, color, f, nom, est, ed) { return '<div class="ui-cr-p ' + cls + ' ui-e-' + color + '"><div class="ui-cr-e">' + (est || '&nbsp;') + '</div><div class="ui-cr-f">' + (f ? ff(f).slice(0, 5) : '—') +
+      (edit && ed ? uiIb('editar', 'Cambiar la fecha prevista', '', 'data-ep="' + ed + '"') : '') + '</div><div class="ui-cr-n">' + nom + '</div></div>'; };   // el estado arriba del recuadro (01/12/2026)
     var rech = can === 'rechazado', fApr = rech ? null : d.fecha_aprobacion;   // nunca se aprobó: esa fecha es la del rechazo
     var arrancado = !!d.fecha_inicio || can === 'activo' || can === 'finalizado';
     return '<div class="ui-cr-l"><span><i></i>Ocurrió</span><span><i class="d"></i>Previsto' + (edit ? ' · se puede cambiar' : '') + '</span></div><div class="ui-cr">' +
@@ -952,12 +979,13 @@
       sec('Proyecto', true,
         '<div class="ui-g3">' +
           (alta ? '<div class="fg"><label class="fl" for="ep-emp">Empresa <span class="req">*</span></label><select class="fc" id="ep-emp"><option value="">Elegí la empresa</option>' +
-                    emps.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nombre) + '</option>'; }).join('') + '</select><div id="ep-tier"></div></div>' +
+                    emps.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nombre) + '</option>'; }).join('') + '</select><div id="ep-tier"></div>' +
+                    '<button type="button" class="ui-lnk ui-azul u-mt6" data-ep="emp-nueva">+ Empresa</button></div>' +
                   '<div class="fg ui-s2"><label class="fl" for="ep-nom">Título del proyecto <span class="req">*</span></label><input class="fc" id="ep-nom"></div>'
                 : dato('', 'Empresa', esc(p.empresa || '') + tier()) + dato('ui-s2', 'Título del proyecto', esc(p.nombre || ''))) +
-          (alta ? '' : dato('', 'Creado', d.creado ? '<span class="ui-num">' + ff(String(d.creado).slice(0, 10)) + '</span>' : '—') + dato('', 'Creado por', '—') +
-                       dato('', 'Aprobado el', d.fecha_aprobacion ? '<span class="ui-num">' + ff(d.fecha_aprobacion) + '</span>' : '—')) +
-          '<div class="fg"><label class="fl" for="ep-cierre">Fecha probable de aprobación <span class="req">*</span></label><input class="fc" type="date" id="ep-cierre" value="' + esc(d.fecha_cierre_probable || '') + '"></div>' +
+          // Editar (01/12/2026): las fechas sólo en el cronograma, como en la ficha; el lápiz de «Aprobación prevista» la cambia
+          (alta ? '<div class="fg"><label class="fl" for="ep-cierre">Fecha probable de aprobación <span class="req">*</span></label><input class="fc" type="date" id="ep-cierre" value="' + esc(d.fecha_cierre_probable || '') + '"></div>'
+                : '<input type="hidden" id="ep-cierre" value="' + esc(d.fecha_cierre_probable || '') + '">') +
           '<div class="fg"><label class="fl" for="ep-prob">Probabilidad de aprobación (%)</label><input class="fc u-tr ui-num" style="width:80px" type="number" min="0" max="100" id="ep-prob" value="' + esc(p.probabilidad || 50) + '"' + (fijo ? ' disabled' : '') + '></div><div></div>' +
         '</div><div id="ep-imp" class="ui-g4"></div>', '', '', 'proy') +
       sec('Resumen ejecutivo', false,
@@ -972,7 +1000,7 @@
         '', '', 'con') +
       (alta ? '' : sec('Estado y cronograma', false, '<div id="ep-estado"></div>', '', '<span id="ep-v-est"></span>', 'est')) +
       sec('Desarrollos', false, '<div id="ep-devs"></div>', '', '<span id="ep-v-devm"></span>', 'devs') +
-      sec('Mantenimiento mensual · MMR', false, '<div id="ep-mmr"></div>', '', '<span id="ep-v-mmr"></span>', 'mmr') +
+      sec('MMR', false, '<div id="ep-mmr"></div>', '', '<span id="ep-v-mmr"></span>', 'mmr') +
       (alta ? '' : sec('Historial', false, '<div id="ep-hist"></div>', String(hist.length), '', 'hist')),
       '<button class="btn bg" data-cerrar="m-eproy">Cancelar</button><button class="btn bp" id="ep-ok">' + (alta ? 'Crear proyecto' : 'Guardar') + '</button>', 'ep-md');
     lista();
@@ -1145,7 +1173,7 @@
     var elegirContacto = async function (k, tit) {   // k: 'sps' (sponsors) o 'con' (contactos del cliente)
       if (!p.empresa_id) return say('Primero elegí la empresa.', tit);
       var v = await elegirVarios(tit + ' · ' + (p.empresa || ''), cons.map(function (c) { return { v: c.id, t: nomC(c), sub: c.puesto || c.area_trabajo || '' }; }),
-        { ya: E[k], nuevo: { txt: 'Nuevo contacto', fn: function () {
+        { ya: E[k], nuevo: { txt: '+ Contacto', fn: function () {
           window.abrirContacto(null, { empresa: p.empresa_id, onSave: async function () {
             var c = await db().from('contactos').select('id,nombre,apellido,puesto,area_trabajo,email,telefono').eq('empresa_id', p.empresa_id || '-').order('nombre');
             if (!c.error) cons = c.data || []; elegirContacto(k, tit); } }); } } });
@@ -1202,7 +1230,20 @@
         else await P.acc.estado(p, q);
         return recargar();
       }
-      if (a === 'ed-cierre') { var dp = m.querySelector('[data-sec="proy"]'); if (dp && !dp.classList.contains('open')) dp.click(); return $e('ep-cierre').focus(); }
+      if (a === 'ed-cierre') {
+        var fc = await pedir('Fecha prevista de aprobación (dd/mm/aaaa).', $e('ep-cierre').value ? ff($e('ep-cierre').value) : '', 'Aprobación prevista');
+        if (fc === null) return; var isoC = _uiDmyAIso(fc); if (!isoC) return toast('Fecha inválida: usá dd/mm/aaaa', 'err');
+        $e('ep-cierre').value = isoC; d.fecha_cierre_probable = isoC; m.dataset.sucio = '1'; return estado();
+      }
+      if (a === 'emp-nueva') {   // la misma ventana «Nueva empresa» de Clientes; al guardar queda elegida
+        var antes = emps.map(function (x) { return x.id; });
+        return abrirFichaEmpresa('', { onSave: async function () {
+          var re = await db().from('empresas').select('id,nombre,tier_id').order('nombre'); if (re.error) return toast(re.error.message, 'err');
+          emps = re.data || []; var nueva = emps.filter(function (x) { return antes.indexOf(x.id) < 0; })[0], sel = $e('ep-emp');
+          sel.innerHTML = '<option value="">Elegí la empresa</option>' + emps.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nombre) + '</option>'; }).join('');
+          if (nueva) { sel.value = nueva.id; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+        } });
+      }
       if (a === 'ed-fechas') { var d1 = (p.items || []).find(function (x) { return vivo(x) && !esMant(x) && !desCerrado(x); }); if (d1) return fechasDes(document.getElementById('vista'), d1); return; }
       if (a === 'cotizar') { closeM('m-eproy'); location.hash = '#/cot'; return; }
       if (a === 'minuta') {   // la misma búsqueda de minutas del Cotizador (cot_minutas)
@@ -1326,7 +1367,7 @@
       seg: 'Proyectos en marcha y en negociación, para revisar.',
       proy: 'Todos los proyectos, con sus desarrollos y su estado.',
       demo: 'Portfolio de muestras de GIWA, con sus links y su valor de referencia.'
-    }[P.sub] || 'Seguimiento y estado de cada proyecto.', uiBtn('Nueva cotización', 'lista', 's', 'data-pm="nueva-cot"') + uiBtn('Nuevo proyecto', 'mas', 'p', 'data-pm="nv-abrir"'));
+    }[P.sub] || 'Seguimiento y estado de cada proyecto.', uiBtn('Nueva cotización', 'lista', 's', 'data-pm="nueva-cot"') + uiBtn('Proyecto', 'mas', 'p', 'data-pm="nv-abrir"'));
     if (P.sub === 'ficha') { el.innerHTML = htmlFicha(); return; }
     var tabs = uiTabs([['proy', 'Proyectos', 'data-pm="sub" data-s="proy"'], ['seg', 'Seguimiento', 'data-pm="sub" data-s="seg"'], ['demo', 'Mockups y demostraciones', 'data-pm="sub" data-s="demo"']], P.sub);
     if (P.sub === 'seg') el.innerHTML = cab + tabs + '<div id="seg-c">' + htmlSeg() + '</div>';
@@ -1486,7 +1527,7 @@
     };
     // Mockup o propuesta: una fila en entregables, con su URL
     var altaEnt = async function (id) {
-      var okE = await modal('Mockup o propuesta · ' + ((proy(id) || (P.demos || []).find(function (x) { return x.id === id; }) || {}).nombre || id),
+      var okE = await modal('Entregable · ' + ((proy(id) || (P.demos || []).find(function (x) { return x.id === id; }) || {}).nombre || id),
         '<div class="fg"><label class="fl" for="en-tipo">Tipo</label><select class="fc" id="en-tipo"><option>Mockup</option><option>Propuesta comercial</option><option>Demo</option><option>Aplicación</option></select></div>' +
         '<div class="fg"><label class="fl" for="en-tit">Título <span class="req">*</span></label><input class="fc" id="en-tit"></div>' +
         '<div class="fg"><label class="fl" for="en-url">URL <span class="req">*</span></label><input class="fc" id="en-url" placeholder="https://…"></div>', 'Guardar',
@@ -1656,7 +1697,7 @@
         if (k2 >= 0) l.splice(k2, 1); else l.push(id);
         return hacer('contactos_proyecto', { pid: pe.id, lista: l.join(',') }, k2 >= 0 ? 'Sacado del proyecto' : 'Agregado al proyecto');
       }
-      if (a === 'contacto') { var pp = P.proys.find(function (x) { return x.id === P.f.id; }); return abrirFichaEmpresa(pp.empresa_id, { nuevoContacto: true, onSave: refrescar }); }
+      if (a === 'contacto') { var pp = P.proys.find(function (x) { return x.id === P.f.id; }); return abrirContacto(null, { empresa: pp.empresa_id, onSave: refrescar }); }   // el mismo modal que el resto del CRM (01/12/2026)
       if (a === 'segfil') { P.seg.fil = togFil(P.seg.fil, b.getAttribute('data-f')); return pintar(el); }
       if (a === 'rev') {
         var i = P.seg.rev.indexOf(id);

@@ -56,9 +56,9 @@
     var tot = N(d.cobrado), dev = N(d.cobrado_dev), mant = N(d.cobrado_mant), mrr = N(d.contratado_mant_mes || d.recurrente_mensual);
     var k = [
       ['Facturado total', fmt(tot), N(d.cant_ganados) + ' proyectos · MRR ' + fmt(mrr), 'k-neutro'],
-      ['Cobrado desarrollos', fmt(dev), pct(dev, tot), 'k-cobrado'],
-      ['Cobrado abonos', fmt(mant), pct(mant, tot), 'k-abono'],
-      ['Cobrado este mes', fmt(F.d.caja), 'caja del mes', 'k-cobrado'],
+      ['Facturado desarrollos', fmt(dev), pct(dev, tot), 'k-cobrado'],
+      ['Facturado abonos', fmt(mant), pct(mant, tot), 'k-abono'],
+      ['Facturado este mes', fmt(F.d.caja), 'caja del mes', 'k-cobrado'],
       ['Contratado mant. / mes', fmt(mrr), 'suma de las cuotas por mes', 'k-abono'],
       ['Detenido', fmt(N(d.detenido)), 'contratado, pero frenado', 'k-neutro'],
       ['Negociación', fmt(N(d.monto_negociacion)), N(d.cant_negociacion) + ' proyectos · ' + N(d.dev_negociacion) + ' desarrollos', 'k-negociacion']
@@ -95,8 +95,8 @@
     var interno = function (n) { return /^giwa/i.test(n || ''); };   // Giwa-IA no es un cliente
     var E = F.d.emp.filter(function (x) { return !interno(x.empresa); }), A = clientesVigentes().filter(function (c) { return !interno(c.nombre); });
     if (!E.length && !A.length) return '<div class="empty">Sin datos.</div>';
-    var h = '<div class="u-ovx"><table class="tbl fin-an"><thead><tr><th>Cliente / Proyecto</th><th class="u-tr">Contratado</th><th class="u-tr">Cobrado</th>' +
-      '<th class="u-tr">Saldo</th><th class="u-tr">Abono / mes</th><th class="u-tr">Cobrado abono</th>' +
+    var h = '<div class="u-ovx"><table class="tbl fin-an"><thead><tr><th>Cliente / Proyecto</th><th class="u-tr">Contratado</th><th class="u-tr">Facturado</th>' +
+      '<th class="u-tr">Saldo</th><th class="u-tr">Abono / mes</th><th class="u-tr">Facturado abono</th>' +
       '<th class="u-tr">Proyección anual de abono (12m)</th><th class="u-tr">Referencia mercado</th><th>Estatus de viabilidad</th></tr></thead><tbody>';
     var t = { c: 0, k: 0, b: 0, s: 0, m: 0, cm: 0 }, usados = {};
     var deCliente = function (nom) { var c = A.find(function (a) { return a.nombre === nom; }); if (c) usados[nom] = 1; return c; };
@@ -283,7 +283,7 @@
               ['abo', 'Abonos en curso', abonos], ['neg', 'Negocios a seguir', negocios]];
   function pintar(el) {
     if (_montado !== 'fin') return;
-    el.innerHTML = uiHd('Estado financiero', 'Cómo está parado el negocio: lo cobrado, lo contratado y lo que viene.') +
+    el.innerHTML = uiHd('Estado financiero', 'Cómo está parado el negocio: lo facturado, lo contratado y lo que viene.') +
       '<div class="kpi-grid u-mb12">' + kpis() + '</div>' +
       uiTabs(TABS.map(function (t) { return [t[0], t[1], 'data-ftab="' + t[0] + '"']; }), F.tab) +
       (TABS.find(function (t) { return t[0] === F.tab; }) || TABS[0])[2]();

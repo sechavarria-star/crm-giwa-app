@@ -94,7 +94,7 @@ body.ui-base { margin: 0; background: var(--fondo); color: var(--texto); font-fa
 .ui-lat-h { font-size: var(--t-xs); letter-spacing: var(--espaciado); text-transform: uppercase; color: var(--texto2); margin: var(--e1) 0 6px; }
 .ui-lat-g { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e2); margin-bottom: var(--e3); }
 .ui-lat-g.ui-lat-g3 { grid-template-columns: repeat(3, 1fr); }
-.ui-lat-g.ui-lat-fila { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }   /* los recuadros del desarrollo, en una línea */   /* Contratado · Cobrado · Pendiente en una fila (16/11/2026) */
+.ui-lat-g.ui-lat-fila { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }   /* 01/12/2026: en una línea si entran; en pantallas chicas bajan a la siguiente */   /* los recuadros del desarrollo, en una línea */   /* Contratado · Cobrado · Pendiente en una fila (16/11/2026) */
 .ui-lat-g .ui-kpi { padding: var(--e2) var(--e3); }
 .ui-lat-g .ui-kpi-v { font-size: var(--t-xl); margin-top: 6px; }
 .ui-kv { display: flex; justify-content: space-between; align-items: baseline; padding: var(--e2) 0; border-bottom: 1px solid var(--marco); font-size: var(--t-m); color: var(--texto2); }
