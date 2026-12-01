@@ -155,6 +155,7 @@ var FUN = (function () {
       kv('Referencia · <span class="ui-num">' + h1.format(Number(r.horas || 0)) + '</span> h × <span class="ui-num">' + fmt(r.vh || 0) + '</span>', fmt(r.referencia || 0));
     if (Number(r.bonif_items) > 0) h += kv('Marcado «Se bonifica» · <span class="ui-num">' + h1.format(Number(r.horas_bonif)) + '</span> h', fmt(r.bonif_items));
     h += kv(r.aprobado ? 'Vendido' : 'Cotizado', vend ? fmt(vend) : '—', 'ui-p-contratado');
+    if (!(Number(r.horas) > 0)) aj = null;   // sin nada tildado no hay bonificación ni recargo que mostrar (01/12/2026)
     if (vend && aj != null && aj < 0) h += kv('Bonificación implícita · <span class="ui-num">' + String(pct).replace('.', ',') + ' %</span><span class="ui-sub-t">tope ' + (r.tier ? esc(r.tier) + ': <span class="ui-num">' + h1.format(Number(r.tope || 0)) + ' %</span>' : 'sin Tier') + '</span>',
       '− ' + fmt(-aj), pasa ? 'ui-p-pendiente' : '');
     if (vend && aj > 0) h += kv('Recargo', '+ ' + fmt(aj));

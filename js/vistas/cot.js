@@ -334,7 +334,7 @@
       h += '<div class="ui-nota-t u-mb6">Parecido a lo que ya cotizaste: ' + esc(r.cliente || '') + ' · ' + esc(r.que || '') + ' · cobrado <span class="ui-num">' + fmt(r.cobrado) + '</span>. Éste va <span class="ui-num">' +
         String(Math.abs(pct)).replace('.', ',') + ' %</span> ' + (pct >= 0 ? 'por encima.' : 'por debajo.') + '</div>'; }
     // Política de precios (30/11/2026): referencia − bonificación + recargo = precio final; hora efectiva siempre a la vista
-    var ref = referencia(v), fin = total(v), aj = fin - ref, bon = aj < 0 ? -aj : 0, rec = aj > 0 ? aj : 0,
+    var ref = referencia(v), fin = total(v), aj = e.horas > 0 ? fin - ref : 0, bon = aj < 0 ? -aj : 0, rec = aj > 0 ? aj : 0,
         pctB = ref > 0 ? Math.round(bon / ref * 1000) / 10 : 0, tope = e.tope_bonif != null ? Number(e.tope_bonif) : null, pasa = e.tier && tope != null && pctB > tope;
     h += '<div class="cot-sec">' + kv('Referencia · <span class="cot-n">' + h1(e.horas) + '</span> h × <span class="cot-n">' + fmt(Math.round(vh(v))) + '</span>', fmt(ref));
     if (bon) h += kv('Bonificación · <span class="cot-n">' + String(pctB).replace('.', ',') + ' %</span><span class="cot-sub">tope ' + (e.tier ? esc(e.tier) + ': <span class="cot-n">' + String(tope || 0).replace('.', ',') + ' %</span>' : 'sin Tier: elegí la empresa') + '</span>',
