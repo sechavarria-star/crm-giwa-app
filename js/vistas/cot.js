@@ -142,7 +142,7 @@
       if (!arr.length) return '<div class="ui-nota-t">' + vacioTxt + '</div>';
       return '<table class="ui-tbl"><thead><tr><th>Proyecto</th><th>Empresa</th><th>Estado</th><th class="ui-r">Creado</th><th class="ui-r">Implementación</th><th></th></tr></thead><tbody>' +
         arr.map(function (p) { var id = esc(p.id);
-          return '<tr><td>' + esc(p.nombre) + ' <span class="ui-nota-t ui-num">' + id + '</span></td><td>' + esc(p.empresa || '') + '</td><td>' + uiEstado(p.estado) + '</td>' +
+          return '<tr><td>' + esc(p.nombre) + ' <span class="ui-nota-t ui-num">' + id + '</span></td><td>' + esc(p.empresa || '') + '</td><td>' + uiEstado(p.estado, { detenido: p.detenido }) + '</td>' +
             '<td class="ui-num ui-r">' + (ff(p.fecha) || '') + '</td><td class="ui-r">' + fmt(p.total) + '</td>' +
             '<td><span class="ui-fila-ic">' + uiIb('ficha', 'Ver', '', 'data-cot="ver" data-id="' + id + '"') + uiAcc('editar', 'data-cot="editar" data-id="' + id + '"') +
               uiIb('borrar', p.borrador ? 'Descartar el borrador' : 'Borrar', 'bor', 'data-cot="borrar" data-id="' + id + '"') + '</span></td></tr>'; }).join('') + '</tbody></table>';
@@ -791,7 +791,7 @@
     var min = MIN.filter(function (k) { return M[k[0]]; }).map(function (k) { return dato(k[1], esc(M[k[0]])); }).join('');
     var fp = function (id) { var f = (C.ini.modelos || []).filter(function (y) { return y.id === id; })[0]; return f ? esc(f.nombre) : '—'; };
     return '<div class="ui-ficha ui-ficha-sola"><div class="ui-ficha-hd">' + uiLogo(v.empresa_nombre || '', '') + '<div><div class="ui-pro">' + esc(v.nombre) + '</div><div class="ui-emp">' + esc(v.empresa_nombre || '') + '</div></div>' +
-      '<span>' + uiEstado(v.estado) + '</span><span class="u-f1"></span>' +
+      '<span>' + uiEstado(v.estado, { detenido: v.detenido }) + '</span><span class="u-f1"></span>' +
         uiBtn('Imprimir minuta', 'documento', 's', 'data-cot="ver-imprimir"') + (v.editable ? uiBtn('Editar cotización', 'editar', 's', 'data-cot="editar" data-id="' + esc(v.pid) + '"') : '') +
         (v.estado === 'Borrador' ? uiBtn('Crear proyecto', 'check', 'p', 'data-cot="ver-crear"') : uiBtn('Ver proyecto', 'abrir', 'p', 'data-cot="ver-pm"')) + '</div><div class="ficha-secs">' +
       sec('Proyecto', true, '<div class="ui-g4">' + dato('Creado', fecha(v.fecha)) + dato('Fecha probable de aprobación', fecha(v.fecha_cierre)) +
