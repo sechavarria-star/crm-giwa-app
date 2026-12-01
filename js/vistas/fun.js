@@ -5,12 +5,15 @@
    Por cada desarrollo se tilda lo que tiene, con el catálogo del Cotizador
    de su tipo. Secciones plegables; la pregunta (sin horas) no se tilda: se
    tildan sus respuestas, y una respuesta tildada abre las suyas.
-   Guarda en fun_marcas al cambiar. La plata (hora efectiva y valor a
-   Córdoba, Buenos Aires y Upwork) la calcula fun_resumen() en SQL.
+   Guarda en fun_marcas al cambiar. La plata la calcula fun_resumen() en SQL
+   con la Política de precios (30/11/2026): estado por funcionalidad como en
+   el Cotizador, valor hora USD × TC de la venta, referencia, bonificación
+   implícita con el tope del Tier, hora efectiva contra el mercado.
    Las horas por sección son sólo para mostrar: suman lo tildado.
    ══════════════════════════════════════════════════════════════════════ */
 var FUN = (function () {
-  var F = { lista: null, filtro: 'cli', resp: '', sel: '', cat: {}, marcas: {}, res: null, abiertas: {}, agregar: false };
+  var F = { lista: null, filtro: 'cli', resp: '', sel: '', cat: {}, marcas: {}, res: null, abiertas: {}, agregar: false, q: '', solo: false };
+  var ESTADOS = [['', 'Suma'], ['simple', 'Se simplifica'], ['bonif', 'Se bonifica'], ['reuso', 'Se reutiliza'], ['futura', 'Fase 2']];
   var YO = { s: 's.echavarria@giwa-ia.com', v: 'v.gagey@giwa-ia.com' };
   var h1 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
   function $(id) { return document.getElementById(id); }
@@ -61,7 +64,7 @@ var FUN = (function () {
     lista.forEach(function (c) {
       var m = marca(c.id);
       if (esPregunta(c, T)) { t += sumar(T.hijos[c.id], T); return; }
-      if (m.tiene) t += horasDe(c, m) + sumar(T.hijos[c.id], T);
+      if (m.tiene) t += (m.estado === 'futura' ? 0 : horasDe(c, m)) + sumar(T.hijos[c.id], T);
     });
     return t;
   }
@@ -89,9 +92,19 @@ var FUN = (function () {
     var h = '<div class="fu-f' + (n2 ? ' n2' : '') + (m.tiene ? '' : ' off') + '"><label><input type="checkbox" data-fu-k="' + esc(c.id) + '"' + (m.tiene ? ' checked' : '') + '><span>' + esc(c.nombre) + '</span></label>' +
       '<div class="fu-h">' + (c.es_por_instancia ? '<input class="ui-num m-input" data-fu-q="' + esc(c.id) + '" value="' + (m.cantidad || 1) + '" aria-label="Cantidad"><span class="ui-nota-t">×</span>' : '') +
       '<input class="ui-num m-input' + (cambio ? ' cambio' : '') + '" data-fu-h="' + esc(c.id) + '" value="' + h1.format(m.horas != null ? Number(m.horas) : hc) + '" aria-label="Horas"><span class="ui-nota-t">h' + (cambio ? ' · <span class="ui-num">' + h1.format(hc) + '</span>' : '') + '</span></div>' +
-      origen(c.id, m) + '<input class="fu-nota" data-fu-n="' + esc(c.id) + '" value="' + esc(m.nota || '') + '" placeholder="Nota" aria-label="Nota"></div>';
-    if (m.tiene) T.hijos[c.id].forEach(function (x) { h += nodo(x, T, true); });
+      origen(c.id, m) + '<input class="fu-nota" data-fu-n="' + esc(c.id) + '" value="' + esc(m.nota || '') + '" placeholder="Nota" aria-label="Nota"></div>' + estado(c.id, m);
+    if (m.tiene && !F.q) T.hijos[c.id].forEach(function (x) { h += nodo(x, T, true); });
     return h;
+  }
+  // Estado como en el Cotizador; «Se simplifica» usa las horas corregidas de la fila
+  function estado(k, m) {
+    if (!m.tiene) return '';
+    var h = '<div class="fu-est"><select data-fu-e="' + esc(k) + '" aria-label="Estado">' + ESTADOS.map(function (o) {
+      return '<option value="' + o[0] + '"' + ((m.estado || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
+    if (m.estado === 'simple') h += '<span class="ui-nota-t">Corregí las horas con las de la versión reducida.</span>';
+    if (m.estado === 'reuso') h += '<span class="ui-nota-t">Viene de</span><select data-fu-rd="' + esc(k) + '" aria-label="De dónde viene"><option value="otro"' + (m.reu_de !== 'cliente' ? ' selected' : '') + '>otro cliente o GIWA</option><option value="cliente"' + (m.reu_de === 'cliente' ? ' selected' : '') + '>este cliente</option></select>' +
+      '<span class="ui-nota-t">horas reales</span><input class="ui-num m-input" data-fu-rh="' + esc(k) + '" value="' + (m.horas_reales != null ? h1.format(Number(m.horas_reales)) : '') + '" aria-label="Horas reales de adaptación">';
+    return h + '</div>';
   }
   function origen(k, m) {
     return '<select data-fu-o="' + esc(k) + '" aria-label="Origen"><option value="">Origen</option>' +
@@ -99,17 +112,25 @@ var FUN = (function () {
         return '<option value="' + o[0] + '"' + (m.origen === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
   }
   function nodo(c, T, n2) {
+    if (F.solo && !esPregunta(c, T) && !marca(c.id).tiene) return '';
     if (esPregunta(c, T)) return '<div class="fu-q">' + esc(c.nombre) + '</div>' + T.hijos[c.id].map(function (x) { return nodo(x, T, n2); }).join('');
     return fila(c, T, n2);
   }
   function filaAgregada(k, m) {
     return '<div class="fu-f' + (m.tiene ? '' : ' off') + '"><label><input type="checkbox" data-fu-k="' + k + '"' + (m.tiene ? ' checked' : '') + '><span>' + esc(m.nombre) + '</span></label>' +
       '<div class="fu-h"><input class="ui-num m-input" data-fu-h="' + k + '" value="' + h1.format(Number(m.horas || 0)) + '" aria-label="Horas"><span class="ui-nota-t">h</span></div>' +
-      origen(k, m) + '<input class="fu-nota" data-fu-n="' + k + '" value="' + esc(m.nota || '') + '" placeholder="Nota" aria-label="Nota"></div>';
+      origen(k, m) + '<input class="fu-nota" data-fu-n="' + k + '" value="' + esc(m.nota || '') + '" placeholder="Nota" aria-label="Nota"></div>' + estado(k, m);
   }
   function pintarSecciones() {
-    var p = actual(), T = F.cat[p.tipo_id], html = '';
+    var p = actual(), T = F.cat[p.tipo_id], html = '', q = F.q.toLowerCase();
+    // Con búsqueda: la lista plana de lo que coincide. «Sólo lo tildado»: lo que no está tildado no se muestra.
+    if (q) {
+      var L = Object.keys(T.por).map(function (k) { return T.por[k]; }).filter(function (c) { return !esPregunta(c, T) && String(c.nombre || '').toLowerCase().indexOf(q) >= 0 && (!F.solo || marca(c.id).tiene); });
+      $('fu-secs').innerHTML = L.length ? '<div class="desp open"><div>' + L.map(function (c) { return fila(c, T); }).join('') + '</div></div>' : '<div class="ui-nota-t">Nada coincide con «' + esc(F.q) + '».</div>';
+      return;
+    }
     T.secs.forEach(function (s) {
+      if (F.solo && !(sumar(s.raices, T) > 0 || s.raices.some(function (c) { return marca(c.id).tiene; }))) return;
       var h = sumar(s.raices, T), abierta = F.abiertas[F.sel + '|' + s.t];
       html += '<details class="desp" data-fu-s="' + esc(s.t) + '"' + (abierta ? ' open' : '') + '><summary>' + esc(s.t) +
         '<span class="ui-num">' + (h ? h1.format(h) + ' h' : '—') + '</span></summary><div>' + s.raices.map(function (c) { return nodo(c, T); }).join('') + '</div></details>';
@@ -126,18 +147,27 @@ var FUN = (function () {
     $('fu-secs').innerHTML = html;
     if (F.agregar && $('fu-nn')) $('fu-nn').focus();
   }
+  // Política de precios: referencia − bonificación + recargo = lo vendido; hora efectiva contra el mercado
   function pintarResumen() {
-    var r = F.res || {}, refs = r.referencias || [], vend = r.vendido;
-    $('fu-res').innerHTML = '<div class="ui-flt-t">Resumen</div>' +
-      '<div class="fu-frase">Tiene <span class="ui-num">' + h1.format(Number(r.horas || 0)) + '</span> h. ' +
-      (vend ? 'Se vendió en <span class="ui-num ui-p-contratado">' + fmt(vend) + '</span>' + (r.hora_efectiva ? ', o sea <span class="ui-num">' + fmt(r.hora_efectiva) + '</span> la hora.' : '.') : 'Todavía no tiene precio.') + '</div>' +
-      '<div class="ui-flt-t">Cuánto valdrían esas horas</div><div>' + refs.map(function (x) {
-        var d = x.diferencia;
-        return '<div class="ui-kv"><span>' + esc(x.fuente) + '<span class="ui-sub-t">' + esc(x.detalle) + ' · <span class="ui-num">' + fmt(x.hora) + '</span>/h</span></span>' +
-          '<span class="ui-num">' + fmt(x.valor) + (d != null && Number(r.horas) > 0 ? '<small class="' + (d < 0 ? 'ui-p-error' : 'ui-p-cobrado') + '">' + (d < 0 ? 'falta ' : 'sobra ') + fmt(Math.abs(d)) + '</small>' : '') + '</span></div>';
-      }).join('') + '</div>' +
-      '<div class="ui-nota-t">' + (r.aprobado ? 'Valores a la fecha de aprobación (<span class="ui-num">' + ff(r.fecha) + '</span>)' : 'Sin aprobar: valores de hoy') +
-      ': Córdoba y Buenos Aires por IPC; Upwork con el TC <span class="ui-num">' + h1.format(Number(r.tc || 0)) + '</span>.</div>';
+    var r = F.res || {}, vend = r.vendido, aj = r.ajuste, kv = function (l, x, cls) { return '<div class="ui-kv"><span>' + l + '</span><span class="ui-num' + (cls ? ' ' + cls : '') + '">' + x + '</span></div>'; };
+    var pct = r.pct != null ? Number(r.pct) : null, pasa = pct != null && pct > 0 && r.tope != null && pct > Number(r.tope), M = r.mercado;
+    var h = '<div class="ui-flt-t">Resumen</div>' +
+      kv('Referencia · <span class="ui-num">' + h1.format(Number(r.horas || 0)) + '</span> h × <span class="ui-num">' + fmt(r.vh || 0) + '</span>', fmt(r.referencia || 0));
+    if (Number(r.bonif_items) > 0) h += kv('Marcado «Se bonifica» · <span class="ui-num">' + h1.format(Number(r.horas_bonif)) + '</span> h', fmt(r.bonif_items));
+    h += kv(r.aprobado ? 'Vendido' : 'Cotizado', vend ? fmt(vend) : '—', 'ui-p-contratado');
+    if (vend && aj != null && aj < 0) h += kv('Bonificación implícita · <span class="ui-num">' + String(pct).replace('.', ',') + ' %</span><span class="ui-sub-t">tope ' + (r.tier ? esc(r.tier) + ': <span class="ui-num">' + h1.format(Number(r.tope || 0)) + ' %</span>' : 'sin Tier') + '</span>',
+      '− ' + fmt(-aj), pasa ? 'ui-p-pendiente' : '');
+    if (vend && aj > 0) h += kv('Recargo', '+ ' + fmt(aj));
+    if (r.hora_efectiva) h += kv('Hora efectiva', fmt(r.hora_efectiva) + ' · ' + fmt(r.hora_efectiva / (r.tc || 1), 'USD'));
+    // Mercado (01/12/2026): Córdoba, Buenos Aires y Upwork, de Valores de mercado, a la fecha (IPC o TC) × las horas
+    var cmp = r.comparaciones || [];
+    if (cmp.length && Number(r.horas) > 0) h += '<div class="ui-flt-t">Contra el mercado</div>' + cmp.map(function (x) { var d = x.diferencia;
+      return '<div class="ui-kv"><span>' + esc(x.fuente) + '<span class="ui-sub-t">' + esc(x.rol || '') + ' · <span class="ui-num">' + fmt(x.hora) + '</span>/h</span></span>' +
+        '<span class="ui-num">' + fmt(x.valor) + (d != null ? '<small class="' + (d < 0 ? 'ui-p-error' : 'ui-p-cobrado') + '">' + (d < 0 ? 'falta ' : 'sobra ') + fmt(Math.abs(d)) + '</small>' : '') + '</span></div>'; }).join('');
+    if (Number(r.ganancia_reuso_h) || r.reuso_sin_horas) h += '<div class="ui-flt-t">Sólo GIWA</div>' + kv('Ganancia por reutilizar · <span class="ui-num">' + h1.format(Number(r.ganancia_reuso_h || 0)) + '</span> h', fmt(Math.round(Number(r.ganancia_reuso_h || 0) * (r.vh || 0)))) +
+      (r.reuso_sin_horas ? '<div class="ui-nota-t">Faltan las horas reales de <span class="ui-num">' + r.reuso_sin_horas + '</span>.</div>' : '');
+    if (Number(r.horas_fase2) > 0) h += '<div class="ui-flt-t">Fase 2 · no suma</div>' + kv('<span class="ui-num">' + h1.format(Number(r.horas_fase2)) + '</span> h', fmt(r.fase2));
+    $('fu-res').innerHTML = h + '<div class="ui-nota-t">Valor hora: USD × TC ' + (r.aprobado ? 'de la venta' : 'de hoy') + ' (<span class="ui-num">' + h1.format(Number(r.tc || 0)) + '</span>).</div>';
   }
   function pintarCabecera() {
     var p = actual();
@@ -203,13 +233,18 @@ var FUN = (function () {
         if (a === 'ok') return agregarNueva();
       }
     });
-    root.addEventListener('input', function (ev) { ev.stopPropagation(); });
+    root.addEventListener('input', function (ev) { ev.stopPropagation(); if (ev.target.id === 'fu-q') { F.q = ev.target.value.trim(); pintarSecciones(); } });
     root.addEventListener('toggle', function (ev) { var d = ev.target; if (d.dataset && d.dataset.fuS) F.abiertas[F.sel + '|' + d.dataset.fuS] = d.open; }, true);
     root.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && (ev.target.id === 'fu-nn' || ev.target.id === 'fu-nh')) agregarNueva(); });
     root.addEventListener('change', async function (ev) {
       ev.stopPropagation();
       var t = ev.target, d = t.dataset;
       if (t.id === 'fu-sel') return elegir(t.value);
+      if (t.id === 'fu-solo') { F.solo = t.checked; return pintarSecciones(); }
+      if (d.fuE) { var ce = { estado: t.value }; if (t.value !== 'reuso') { ce.reu_de = null; ce.horas_reales = null; } else ce.reu_de = 'otro';
+        if (await guardar(d.fuE, ce)) { pintarSecciones(); refrescarResumen(); } return; }
+      if (d.fuRd) return guardar(d.fuRd, { reu_de: t.value }).then(function (ok) { if (ok) refrescarResumen(); });
+      if (d.fuRh) { if (await guardar(d.fuRh, { horas_reales: num(t.value) })) refrescarResumen(); return; }
       if (d.fuK) return tildar(d.fuK, t.checked);
       if (d.fuH) {
         var v = num(t.value), c = F.cat[actual().tipo_id].por[d.fuH];
@@ -239,7 +274,8 @@ var FUN = (function () {
       '<aside class="fu-lat"><div class="page-h"><div><h2>Funcionalidades</h2><div class="page-s">Lo que tiene cada proyecto, tildado sobre el catálogo</div></div></div>' +
       '<div id="fu-flt"></div><select class="ui-campo fu-sel" id="fu-sel" aria-label="Proyecto"></select><div class="fu-lista" id="fu-lista"></div></aside>' +
       '<div class="fu-main"><div class="fu-col"><div class="page-h" id="fu-cab"></div>' +
-      '<div class="ui-nota-t">Tildá lo que el proyecto tiene. Las horas se pueden corregir; queda a la vista el valor del catálogo.</div>' +
+      '<div class="ui-nota-t">Tildá lo que el proyecto tiene y elegí su estado. Las horas se pueden corregir; queda a la vista el valor del catálogo.</div>' +
+      '<div class="fu-tools"><input class="ui-campo" id="fu-q" placeholder="Buscar funcionalidad" aria-label="Buscar funcionalidad"><label class="ui-nota-t"><input type="checkbox" id="fu-solo"> Ver sólo lo tildado</label></div>' +
       '<div id="fu-secs" class="fu-col"><div class="loading"><div class="spin"></div> Cargando…</div></div></div><div class="fu-res" id="fu-res"></div></div></div>';
     eventos($('fu-root'));
     try { await cargarLista(); } catch (e) { $('fu-secs').innerHTML = '<div class="ui-p-error">' + esc(e.message || e) + '</div>'; return; }

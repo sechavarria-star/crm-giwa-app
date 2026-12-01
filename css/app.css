@@ -700,3 +700,8 @@ a[href^="mailto:"].btn-ico, a[href^="mailto:"] .ico { color: var(--principal); }
   .fu-sel { display: block; }
   .fu-nueva { grid-template-columns: minmax(0, 1fr) 80px; }
 }
+
+/* Funcionalidades con la Política de precios (30/11/2026) */
+.fu-est { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 8px 28px; }
+.fu-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 8px 0; }
+.fu-tools .ui-campo { flex: 1; min-width: 180px; }
