@@ -64,7 +64,7 @@
       db().from('soporte_reportes').select('id,empresa_id,desarrollo_id,periodo,tipo,titulo,estado,publicado,enviado_a,actualizado').order('periodo', { ascending: false, nullsFirst: false }).order('creado', { ascending: false }),
       db().from('soporte_empresas').select('*'),
       db().from('soporte_accesos').select('*').order('mail'),
-      db().from('v_soporte_desarrollos').select('empresa_id,cupo_horas,es_mantenimiento,vigente').eq('ganado', true)
+      db().from('v_soporte_desarrollos').select('empresa_id,estado_id,cupo_horas,es_mantenimiento,vigente').eq('ganado', true)
     ]);
     var err = r.find(function (x) { return x.error; }); if (err) throw new Error(err.error.message);
     S.d = { tk: r[0].data, emps: r[1].data, usu: r[2].data.filter(function (u) { return u.activo !== false; }), cons: r[3].data,
@@ -118,11 +118,13 @@
   }
 
   // ── Clientes (pantalla 4 aprobada, 06/11/2026): todos, con o sin mantenimiento ──
-  // Clientes = habilitados en el portal, con tickets o con algún desarrollo ganado (17/11: faltaban Prodigy y URBA).
+  // Clientes = con el portal activo, con tickets abiertos o con algún desarrollo en Aprobado, En Curso o En Garantía
+  // (25/11/2026: sólo con finalizados no alcanza).
   // Abiertos, horas a facturar del mes y horas del mantenimiento contra las contratadas. Sin mantenimiento, todo se factura.
   function htmlClientes() {
     var mes = _hoyLocal().slice(0, 7), ids = [];
-    S.d.se.map(function (x) { return x.empresa_id; }).concat(S.d.tk.map(function (t) { return t.empresa_id; })).concat(S.d.gan.map(function (x) { return x.empresa_id; })).forEach(function (id) { if (id && ids.indexOf(id) < 0) ids.push(id); });
+    S.d.se.filter(function (x) { return x.activo; }).concat(S.d.tk.filter(function (t) { return !t.cerrado; }), S.d.gan.filter(function (x) { return _canonSol(x.estado_id) !== 'finalizada'; }))
+      .map(function (x) { return x.empresa_id; }).forEach(function (id) { if (id && ids.indexOf(id) < 0) ids.push(id); });
     var E = ids.map(function (id) { return S.d.emps.find(function (e) { return e.id === id; }) || { id: id, nombre: id }; })
       .sort(function (a, b) { return a.nombre.localeCompare(b.nombre); });
     if (!E.length) return '<div class="empty">Todavía no hay clientes en el portal.</div>';
