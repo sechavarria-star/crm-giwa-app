@@ -31,7 +31,7 @@ y abrir `http://localhost:5173`. Usa la base real: lo que se guarde, se guarda.
 
 ## Publicar
 
-`git push` a `main`. GitHub Pages publica en un par de minutos.
+`python3 tools/versionar.py` y `git push` a `main`. GitHub Pages publica en un par de minutos.
 
 ## Login
 
