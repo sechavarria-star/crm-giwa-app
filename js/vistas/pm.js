@@ -696,7 +696,8 @@
   }
   // Documentos y Drive (02/11/2026): la carpeta que ya existe (la del proyecto o, si no, la de la empresa)
   // y los comprobantes con su archivo. No crea carpetas ni copia archivos.
-  // Tickets de soporte del proyecto (17/11/2026): sólo lectura; se gestionan en Soporte
+  // Tickets de soporte del proyecto (17/11/2026): sólo lectura; se gestionan en Soporte.
+  // 02/12/2026: los abiertos en el encabezado y cada ticket se abre en Soporte.
   function tabTickets(p) {
     setTimeout(async function () {
       var c = document.getElementById('pm-tk'); if (!c) return;
@@ -704,8 +705,12 @@
       if (r.error) { c.innerHTML = '<div class="ui-nota-t">' + esc(r.error.message) + '</div>'; return; }
       c.innerHTML = r.data.length ? r.data.map(function (t) {
         return '<div class="ui-linea"><span class="ui-num ui-nota-t">' + esc(t.id) + '</span><span class="ui-f1">' + esc(t.titulo || '—') + '</span>' +
-          '<span class="ui-nota-t">' + esc(t.prioridad || '') + '</span><span>' + uiEstado(t.estado || '—') + '</span><span class="ui-num ui-nota-t">' + esc(ff(t.creado)) + '</span></div>'; }).join('')
+          '<span class="ui-nota-t">' + esc(t.prioridad || '') + '</span><span>' + sopEstado(t.estado || '') + '</span><span class="ui-num ui-nota-t">' + esc(ff(t.creado)) + '</span>' +
+          uiIb('abrir', 'Abrir en Soporte', '', 'data-abrtk="' + esc(t.id) + '"') + '</div>'; }).join('')
         : '<div class="ui-nota-t">Este proyecto no tiene tickets de soporte.</div>';
+      var ab = r.data.filter(function (t) { return t.estado !== 'Cerrado'; }).length;
+      var cu = c.closest('.ui-cuerpo'), hd = cu && cu.previousElementSibling, n = hd && hd.querySelector('.ui-d-n');
+      if (n) n.textContent = ab ? String(ab) : '';
     }, 0);
     return '<div id="pm-tk"><div class="loading"><div class="spin"></div></div></div>';
   }

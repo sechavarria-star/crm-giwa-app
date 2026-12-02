@@ -31,6 +31,8 @@
   var FILTROS = [['abiertos', 'Abiertos'], ['Nuevo', 'Nuevos'], ['En proceso', 'En proceso'], ['Esperando cliente', 'Esperando cliente'], ['Cerrado', 'Cerrados'], ['todos', 'Todos']];
   // Estado del ticket → color (Nuevo pide acción; Esperando cliente es seguimiento; Cerrado, resultado)
   var COL_EST = { 'Nuevo': 'ui-p-pendiente', 'En proceso': 'ui-e-curso', 'Esperando cliente': 'ui-e-detenido', 'Cerrado': 'ui-e-finalizado' };
+  // El estado del ticket con el mismo color en todas las pantallas (Hoy, ficha del proyecto, Soporte) · 02/12/2026
+  window.sopEstado = function (e) { return chip(e, COL_EST); };
   var COL_CLA = { 'Garantía': 'ui-e-garantia', 'Mantenimiento mensual': 'ui-p-abono', 'Facturable': 'ui-p-pendiente', 'A cotizar': 'ui-e-negociacion', 'Sin clasificar': 'ui-p-neutro' };
   function $(id) { return document.getElementById(id); }
   function v(id) { return String(($(id) || {}).value || '').trim(); }
@@ -489,6 +491,16 @@
       '<div class="mb2" id="sopn-cuerpo"></div>' +
       '<div class="mf"><button class="btn bg" data-cerrar="m-sopn">Cancelar</button><button class="btn bp" id="sopn-ok">Crear ticket</button></div>' +
     '</div></div>';
+  // Abrir un ticket desde cualquier pantalla (Hoy, ficha del proyecto): va a Soporte › Tickets y abre su ficha · 02/12/2026
+  window.abrirTicket = function (id) {
+    document.querySelectorAll('.mo.open').forEach(function (m) { closeM(m.id); });
+    S.sub = 'tickets';
+    if (_montado === 'soporte') { pintar($('vista')); return verTicket(id); }
+    S.abrir = id; location.hash = '#/soporte/tickets';
+  };
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-abrtk]'); if (b) abrirTicket(b.getAttribute('data-abrtk'));
+  });
   document.addEventListener('DOMContentLoaded', function () {
     var d = document.createElement('div'); d.innerHTML = HTML;
     while (d.firstChild) document.body.appendChild(d.firstChild);
@@ -686,6 +698,7 @@
     var sp = subPedida(); if (SUBS.indexOf(sp) >= 0) S.sub = sp;
     if (S.d && !(op && op.forzar)) { pintar(el); var antes = JSON.stringify(S.d); cargar().then(function () { if (JSON.stringify(S.d) !== antes) pintar(el); }).catch(function () {}); }
     else { await cargar(); pintar(el); }
+    if (S.abrir) { var abrir = S.abrir; S.abrir = null; verTicket(abrir); }
     el.onclick = function (ev) {
       var b = ev.target.closest('[data-srevok],[data-srevno],[data-sfil],[data-sver],[data-semp],[data-sfac],[data-sdesfac],[data-srep],[data-sahab],[data-saav],[data-saotro],[data-sainv],[data-sareenv],[data-sacopia],[data-saclave],[data-sareint],#sop-nuevo'); if (!b) return;
       if (b.matches('[data-sahab],[data-saav],[data-saotro],[data-sainv],[data-sareenv],[data-sacopia],[data-saclave],[data-sareint]')) return accionAccesos(b, el);

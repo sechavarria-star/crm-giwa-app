@@ -41,10 +41,11 @@
       db().from('usuarios').select('mail,nombre').eq('es_giwa', true).eq('activo', true).order('orden'),
       db().from('v_mis_menciones').select('*').order('creado', { ascending: false }).limit(30),
       db().from('entregables').select('id,titulo,tipo,accesos,proyecto_id,creado').not('proyecto_id', 'is', null).gte('creado', isoMas(-14)).order('creado', { ascending: false }).limit(20),
-      db().from('proyectos').select('id,nombre')
+      db().from('proyectos').select('id,nombre'),
+      db().from('v_soporte_tickets').select('id,empresa_nombre,desarrollo_titulo,titulo,estado,responsable,creado').eq('cerrado', false)
     ]);
     var err = r.find(function (x) { return x.error; }); if (err) throw new Error(err.error.message);
-    H.tareas = r[0].data; H.menc = r[6].data;
+    H.tareas = r[0].data; H.menc = r[6].data; H.tk = r[9].data;
     var nomP = {}; r[8].data.forEach(function (p) { nomP[p.id] = p.nombre; });
     H.nov = r[7].data.map(function (e) { var a = (e.accesos || [])[0] || {}; return { proy: nomP[e.proyecto_id] || e.proyecto_id, tipo: e.tipo || '', titulo: e.titulo || a.nombre || '', url: String(a.url || ''), creado: e.creado }; });
     H.users = r[5].data.map(function (u) { return { mail: String(u.mail || '').trim().toLowerCase(), name: u.nombre || u.mail }; });
@@ -123,6 +124,31 @@
         '<span class="m u-nw">' + esc(ff(d)) + ' ' + hora + '</span></span><span class="hoy-men-t">' + resaltarMenciones(esc(m.texto)) + '</span></button>'; }).join('');
   }
 
+  // Tickets abiertos (02/12/2026): por empresa y desarrollo, los Nuevos primero. Se gestionan en Soporte.
+  function tickets() {
+    var L = (H.tk || []).slice().sort(function (a, b) {
+      return String(a.empresa_nombre || '').localeCompare(String(b.empresa_nombre || ''), 'es') ||
+        String(a.desarrollo_titulo || '').localeCompare(String(b.desarrollo_titulo || ''), 'es') ||
+        ((a.estado === 'Nuevo' ? 0 : 1) - (b.estado === 'Nuevo' ? 0 : 1)) || String(a.creado).localeCompare(String(b.creado));
+    });
+    if (!L.length) return '<div class="hoy-vacio">Ningún ticket abierto.</div>';
+    var h = '', emp = null, des = null;
+    L.forEach(function (t) {
+      if (t.empresa_nombre !== emp) {
+        emp = t.empresa_nombre; des = null;
+        var n = L.filter(function (x) { return x.empresa_nombre === emp; }).length;
+        h += '<div class="hoy-row"><span class="u-s12">' + esc(emp || 'Sin empresa') + '</span><span class="m u-s11-mt">' + n + '</span></div>';
+      }
+      if (t.desarrollo_titulo !== des) { des = t.desarrollo_titulo; h += '<div class="hoy-row u-s11-mt">' + esc(String(des || 'Sin desarrollo').toUpperCase()) + '</div>'; }
+      h += '<div class="hoy-row"><span class="m u-s11-mt u-nw">' + esc(t.id) + '</span>' +
+        '<div class="hoy-main"><div class="hoy-t" title="' + esc(t.titulo) + '" data-abrtk="' + esc(t.id) + '">' + esc(t.titulo) + '</div>' +
+        '<div class="hoy-t2">' + esc(t.responsable ? nombreDe(t.responsable) : 'Sin responsable') + '</div></div>' +
+        sopEstado(t.estado) + '<span class="hoy-due m">' + esc(corto(t.creado)) + '</span>' +
+        '<span class="hoy-acc">' + uiIb('abrir', 'Abrir en Soporte', '', 'data-abrtk="' + esc(t.id) + '"') + '</span></div>';
+    });
+    return h;
+  }
+
   function pintar(el) {
     if (_montado !== 'hoy') return;               // se terminó de leer con otro módulo en pantalla
     var hoy = isoMas(0), sem = isoMas(7), me = yo();
@@ -185,6 +211,7 @@
         sec('semana', 'lista', 'Esta semana', semana.length, lista(semana, 'Semana libre.')) +
         sec('despues', 'derecha', 'Más adelante', despues.length, lista(despues, 'Nada más adelante.'), '', '', !(H.q || H.cli || H.who || H.tipo)) +
         (H.fin ? sec('fin', 'check', 'Finalizadas', cerradas.length, lista(cerradas, 'Ninguna.')) : '')) +
+      sec('tickets', 'chat', 'Tickets', (H.tk || []).length, tickets(), '<a class="hoy-go" href="#/soporte/tickets">Soporte</a>', '', !(H.tk || []).length) +
       '</div><div>' +
       sec('novedades', 'documento', 'Novedades', (H.nov || []).length, novedades(), '', '', !(H.nov || []).length) +
       sec('menciones', 'chat', 'Menciones', sinLeer, menciones(), '', '', !sinLeer) +
@@ -212,7 +239,7 @@
     var refrescar = async function () { await cargar(); pintar(el); };
     var alGuardar = { onSave: refrescar };
     await abrirModulo(el, { id: 'hoy', texto: 'Armando el día…', forzar: op && op.forzar, cargar: cargar,
-      cargado: function () { return H.ok; }, firma: function () { return JSON.stringify([H.tareas, H.plata, H.menc, H.nov]); }, pintar: function () { pintar(el); } });
+      cargado: function () { return H.ok; }, firma: function () { return JSON.stringify([H.tareas, H.plata, H.menc, H.nov, H.tk]); }, pintar: function () { pintar(el); } });
     if (!el._hoySec) {                            // recordar qué bloque quedó plegado
       el._hoySec = true;
       el.addEventListener('toggle', function (ev) { var d = ev.target; if (_montado === 'hoy' && d.matches && d.matches('details[data-hsec]')) H.cerr[d.getAttribute('data-hsec')] = !d.open; }, true);
