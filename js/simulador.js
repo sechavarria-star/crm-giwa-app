@@ -8,7 +8,19 @@
 var SIM = (function () {
   var PUBLICO = false;
   var TABS = [['calc', 'Escalabilidad y calculadora de impacto'], ['vivo', 'Probalo en vivo'], ['mrr', 'Análisis de MRR y conveniencia IA'], ['tg', 'Comparativa con Telegram']];
-  var MSJ_CONS = 3, META_USD = 0.026, UTIL_USD = 0.026, FRANQ = 1000, SEM = 4.33, ESCALA = [2, 5, 10, 20, 40, 80, 120];
+  var MSJ_CONS = 3, SEM = 4.33, ESCALA = [2, 5, 10, 20, 40, 80, 120];
+  // Tarifas editables en pantalla (Tarifas y costos). v = valor; mon y per = moneda y periodicidad; cant = cantidad por mes que se carga al lado.
+  var T = {
+    meta_srv:   { canal: 'WhatsApp', n: 'Mensaje de servicio excedente', v: 0.026, mon: 'USD', per: 'por mensaje' },
+    meta_util:  { canal: 'WhatsApp', n: 'Plantilla de utilidad', v: 0.026, mon: 'USD', per: 'por mensaje (siempre se cobra)' },
+    franq:      { canal: 'WhatsApp', n: 'Mensajes de servicio gratis', v: 1000, mon: 'mensajes', per: 'por mes y por número' },
+    tg_bot:     { canal: 'Telegram', n: 'Mensaje del bot (Bot API)', v: 0, mon: 'USD', per: 'por mensaje' },
+    tg_masivo:  { canal: 'Telegram', n: 'Envío masivo, más de 30 por segundo (opcional)', v: 0.1, mon: 'Stars', per: 'por mensaje', cant: 'Mensajes masivos por mes' },
+    star_usd:   { canal: 'Telegram', n: 'Valor de la Star', v: 0.013, mon: 'USD', per: 'por Star' },
+    tg_codigo:  { canal: 'Telegram', n: 'Código de verificación, Gateway (opcional)', v: 0.01, mon: 'USD', per: 'por código entregado', cant: 'Códigos por mes' },
+    tg_premium: { canal: 'Telegram', n: 'Premium, incluye Business (opcional, a confirmar)', v: 4.99, mon: 'USD', per: 'por cuenta y por mes', cant: 'Cuentas' }
+  };
+  var CANT = { tg_masivo: 0, tg_codigo: 0, tg_premium: 0 };
 
   // Sectores: escenarios rápidos y mix de contactos (% del total, plantillas y servicio que manda el agente por contacto)
   var SECT = {
@@ -126,8 +138,8 @@ var SIM = (function () {
     }
   };
 
-  var S = { tab: 'calc', tc: 0, sector: 'odontologia', mix: [], preset: 0, dia: 6, sem: 3, cons: 0, infra: 0, canal: 'wa',
-            franq: true, impacto: 20000, graf: 'usd', mrr: 680000, modo: 'A', paso: 0, ult: null };
+  var S = { tab: 'calc', tc: 0, sector: 'odontologia', mix: [], preset: 0, dia: 6, sem: 3, cons: 0, infra: 0, ia: 0, canal: 'wa',
+            franq: true, impacto: 20000, graf: 'usd', mrr: 680000, propio: 0, modo: 'A', paso: 0, ult: null };
 
   function $(id) { return document.getElementById(id); }
   function put(id, h) { var e = $(id); if (e) e.innerHTML = h; }
@@ -146,8 +158,15 @@ var SIM = (function () {
   function meta(dia, sem) {
     var mes = dia * sem * SEM, tpc = 0, spc = 0;
     S.mix.forEach(function (r) { tpc += r.share / 100 * r.tpl; spc += r.share / 100 * r.srv; });
-    var lim = S.franq ? FRANQ : 0, tpl = mes * tpc, srv = mes * spc + S.cons * MSJ_CONS, fact = Math.max(0, srv - lim), mu = tpl * UTIL_USD + fact * META_USD;
+    var lim = S.franq ? T.franq.v : 0, tpl = mes * tpc, srv = mes * spc + S.cons * MSJ_CONS, fact = Math.max(0, srv - lim), mu = tpl * T.meta_util.v + fact * T.meta_srv.v;
     return { mes: mes, srv: srv, spc: spc, lim: lim, tpl: tpl, exc: fact, mu: mu, total: tpl + srv, fact: tpl + fact, usd: mu, ars: mu * S.tc };
+  }
+
+  // Costo mensual de cada canal en USD. Servidor, n8n e IA los paga el cliente y son iguales en los dos.
+  function costos(r) {
+    var infra = S.infra + S.ia,
+        tgm = r.total * T.tg_bot.v + CANT.tg_masivo * T.tg_masivo.v * T.star_usd.v + CANT.tg_codigo * T.tg_codigo.v + CANT.tg_premium * T.tg_premium.v;
+    return { infra: infra, waMsj: r.usd, tgMsj: tgm, wa: r.usd + infra, tg: tgm + infra };
   }
 
   function aviso(t, tipo) { return '<div class="ui-aviso ui-' + (tipo || 'info') + '">' + uiIco(tipo === 'adv' ? 'alerta' : 'info') + '<span>' + dig(t) + '</span></div>'; }
@@ -203,9 +222,9 @@ var SIM = (function () {
         '<div class="hint u-mt10">Automatizar turnos no es sólo responder mensajes: es diseñar conversaciones eficientes y controlar el costo por atención.</div>');
   }
   function calcular() {
-    var C = SECT[S.sector], r = meta(S.dia, S.sem), n = Math.max(1, Math.round(r.mes)), exc = Math.max(0, S.impacto - FRANQ);
+    var C = SECT[S.sector], r = meta(S.dia, S.sem), n = Math.max(1, Math.round(r.mes)), exc = Math.max(0, S.impacto - T.franq.v);
     S.ult = { usd: r.usd, ars: r.ars, n: n, total: r.total, unidad: C.unidad };
-    put('sm-imp-v', ent(S.impacto)); put('sm-imp-exc', ent(exc)); put('sm-imp-usd', usd(exc * META_USD)); put('sm-imp-usds', ars(exc * META_USD * S.tc));
+    put('sm-imp-v', ent(S.impacto)); put('sm-imp-exc', ent(exc)); put('sm-imp-usd', usd(exc * T.meta_srv.v)); put('sm-imp-usds', ars(exc * T.meta_srv.v * S.tc));
     var tot = S.mix.reduce(function (a, x) { return a + x.share; }, 0);
     put('sm-mix-av', Math.round(tot) === 100 ? '' : 'Los porcentajes suman ' + ent(tot) + '%. Deberían sumar 100%.');
     var fq = !r.lim ? 'Sin franquicia aplicada' : r.srv > r.lim ? 'Se agotan el día ' + ent(Math.ceil(r.lim / r.srv * 30)) + ' del mes'
@@ -216,7 +235,7 @@ var SIM = (function () {
       fila('Costo estimado por ' + C.unidad, ars(r.ars / n) + ' (' + usd(r.usd / n) + ')') +
       fila('Total facturación (USD)', usd(r.usd), 'sim-tot') + fila('Total facturación (ARS)', ars(r.ars), 'sim-tot'));
     // barra de consumo
-    var tope = Math.max(r.srv, FRANQ) || 1, ok = Math.min(r.srv, r.lim), mas = Math.max(0, r.srv - r.lim);
+    var tope = Math.max(r.srv, T.franq.v) || 1, ok = Math.min(r.srv, r.lim), mas = Math.max(0, r.srv - r.lim);
     put('sm-b-srv', ent(r.srv)); put('sm-b-lim', r.lim ? ent(r.lim) + ' gratis en Meta' : 'Sin franquicia');
     put('sm-b-mas', mas ? '+' + ent(mas) + ' excedentes' : '');
     var bo = $('sm-b-ok'), be = $('sm-b-exc');
@@ -225,14 +244,14 @@ var SIM = (function () {
     var libre = r.lim - S.cons * MSJ_CONS, nro = Math.floor(libre / r.spc) + 1;
     put('sm-b-txt', !r.lim ? 'Sin franquicia: se factura desde el primer mensaje.' : !(r.spc > 0) ? 'Con este tipo de contacto no se usan mensajes de servicio.' :
       libre <= 0 ? 'Las consultas informativas ya agotan la franquicia: pagás desde la primera operación.' :
-      'Con esta configuración, empezás a pagar en Meta a partir de la operación <span class="ui-num">N.º ' + ent(nro) + '</span> del mes. Costo por mensaje extra: <span class="ui-num">USD 0,026</span>.');
+      'Con esta configuración, empezás a pagar en Meta a partir de la operación <span class="ui-num">N.º ' + ent(nro) + '</span> del mes. Costo por mensaje extra: <span class="ui-num">USD ' + dec2(T.meta_srv.v) + '</span>.');
     // WhatsApp y Telegram
-    var wa = r.usd + S.infra, tg = S.infra, tgm = 0;
+    var k = costos(r), wa = k.wa, tg = k.tg;
     S.ult.wa = wa; S.ult.tg = tg; S.ult.aho = r.ars;
-    put('sm-w-bon', ent(r.lim)); put('sm-w-exc', ent(r.fact)); put('sm-w-men', usd(r.usd)); put('sm-w-inf', usd(S.infra)); put('sm-w-tot', usd(wa)); put('sm-w-ars', ars(wa * S.tc)); put('sm-w-uni', ars(wa * S.tc / n));
-    put('sm-t-exc', ent(0)); put('sm-t-men', usd(tgm)); put('sm-t-inf', usd(S.infra)); put('sm-t-tot', usd(tg)); put('sm-t-ars', ars(tg * S.tc)); put('sm-t-aho', ars(r.ars));
+    put('sm-w-bon', ent(r.lim)); put('sm-w-exc', ent(r.fact)); put('sm-w-men', usd(r.usd)); put('sm-w-inf', usd(k.infra)); put('sm-w-tot', usd(wa)); put('sm-w-ars', ars(wa * S.tc)); put('sm-w-uni', ars(wa * S.tc / n));
+    put('sm-t-exc', ent(0)); put('sm-t-men', usd(k.tgMsj)); put('sm-t-inf', usd(k.infra)); put('sm-t-tot', usd(tg)); put('sm-t-ars', ars(tg * S.tc)); var dif = (k.waMsj - k.tgMsj) * S.tc; put('sm-t-aho', dif >= 0 ? ars(dif) : ars(-dif) + ' más, por los opcionales');
     var spd = S.sem * SEM * r.spc;
-    put('sm-umbral', spd > 0 ? 'Desde ' + ent(Math.ceil(FRANQ / spd)) + ' ' + esc(C.lead.toLowerCase()) + ' se agotan los ' + dig('1.000') + ' mensajes de servicio gratis del mes. Se renuevan el ' + dig('1') + '° de cada mes, por número de WhatsApp.'
+    put('sm-umbral', spd > 0 ? 'Desde ' + ent(Math.ceil(T.franq.v / spd)) + ' ' + esc(C.lead.toLowerCase()) + ' se agotan los ' + dig('1.000') + ' mensajes de servicio gratis del mes. Se renuevan el ' + dig('1') + '° de cada mes, por número de WhatsApp.'
       : 'Con este mix no se usan mensajes de servicio.');
     put('sm-graf', grafico());
     calcMrr();
@@ -302,7 +321,13 @@ var SIM = (function () {
         '<div class="hint">Definí tu abono mensual (MRR) para contrastarlo con el costo proyectado de WhatsApp y ver exactamente cómo le quedaría la inversión final al cliente.</div>' +
         '<div class="g3 u-mt10"><div><label class="ui-lbl" for="sm-mrr">Definí tu abono mensual (MRR en ARS)</label><input class="ui-campo sim-num" type="number" min="0" step="10000" id="sm-mrr" data-monto value="' + S.mrr + '">' +
         '<div class="hint u-mt4" id="sm-mrr-eq"></div></div></div>' +
-        '<div class="ui-kpis u-mt10">' + kpi('Mi abono MRR (GIWA {IA})', 'sm-k1', 'p-abono') + kpi('Costo WhatsApp (Meta)', 'sm-k2', 'p-pendiente') + kpi('Total inversión cliente', 'sm-k3', 'p-contratado') + kpi('Costo total por ' + SECT[S.sector].unidad, 'sm-k4', 'p-neutro') + '</div>') +
+        '<div class="ui-kpis u-mt10">' + kpi('Costo WhatsApp (Meta)', 'sm-k2', 'p-pendiente') + kpi('Total cliente con WhatsApp', 'sm-k3', 'p-contratado') + kpi('Total cliente con Telegram', 'sm-k5', 'p-contratado') + kpi('Costo total por ' + SECT[S.sector].unidad, 'sm-k4', 'p-neutro') + '</div>' +
+        '<div class="hint u-mt6">Total cliente = abono + mensajería + servidor, n8n e IA (se cargan en Comparativa con Telegram). El costo por ' + esc(SECT[S.sector].unidad) + ' es con WhatsApp.</div>') +
+      secc('Rentabilidad GIWA', 'plata',
+        '<div class="g3"><div><label class="ui-lbl" for="sm-propio">Costo propio de GIWA por mes (ARS)</label><input class="ui-campo sim-num" type="number" min="0" step="10000" id="sm-propio" data-monto value="' + S.propio + '">' +
+        '<div class="hint u-mt4">Horas de soporte y mantenimiento que pone GIWA.</div></div></div>' +
+        '<div class="ui-kpis u-mt10">' + kpi('Mi abono MRR (GIWA {IA})', 'sm-k1', 'p-abono') + kpi('Costo propio de GIWA', 'sm-k6', 'p-neutro') + kpi('Margen GIWA', 'sm-k7', 'p-neutro') + '</div>' +
+        '<div class="hint u-mt6">El margen es el mismo con WhatsApp o con Telegram: la mensajería, el servidor y la IA los paga el cliente.</div>') +
       secc('Comparativa de conveniencia: ¿hacerlo con n8n o con la IA de Meta?', 'tablero',
         '<div class="hint u-mb10">Evaluación técnica y económica de qué arquitectura le resulta más conveniente al cliente.</div>' +
         '<div class="sim-dos"><div><div class="u-row8"><div class="u-f1"><div class="ui-lbl">Esquema con n8n + LLM externo</div><div class="hint">Arquitectura GIWA {IA}</div></div><span class="u-c-ok u-s11">Más conveniente</span></div>' +
@@ -320,10 +345,14 @@ var SIM = (function () {
   }
   function calcMrr() {
     if (!S.ult || !$('sm-mrr')) return;
-    var mu = S.tc > 0 ? S.mrr / S.tc : 0, ta = S.mrr + S.ult.ars, tu = mu + S.ult.usd, n = S.ult.n;
+    var mu = S.tc > 0 ? S.mrr / S.tc : 0, ta = S.mrr + S.ult.wa * S.tc, tu = mu + S.ult.wa, n = S.ult.n,
+        tga = S.mrr + S.ult.tg * S.tc, mg = S.mrr - S.propio, pu = S.tc > 0 ? S.propio / S.tc : 0;
     put('sm-mrr-eq', 'Equivale a ' + usd(mu) + ' al TC de hoy');
     put('sm-k1', ars(S.mrr)); put('sm-k1s', usd(mu)); put('sm-k2', ars(S.ult.ars)); put('sm-k2s', usd(S.ult.usd));
     put('sm-k3', ars(ta)); put('sm-k3s', usd(tu)); put('sm-k4', ars(n ? ta / n : 0)); put('sm-k4s', usd(n ? tu / n : 0));
+    put('sm-k5', ars(tga)); put('sm-k5s', usd(mu + S.ult.tg));
+    put('sm-k6', ars(S.propio)); put('sm-k6s', usd(pu));
+    put('sm-k7', ars(mg)); put('sm-k7s', S.mrr > 0 ? '<span class="m">' + dec2(mg / S.mrr * 100) + ' %</span> del abono' : '');
   }
 
   // ── pestaña 4 · Telegram ─────────────────────────────────────
@@ -333,31 +362,48 @@ var SIM = (function () {
     var M = [['Costo de mensajería oficial', '1.000 msgs gratis. Luego USD 0,026 por mensaje excedente.', 'USD 0,00 (ilimitado y gratuito).', 'Motor agnóstico conectado a Sheets o CRM.'],
       ['Botones e interactividad', 'Hasta 3 botones de respuesta rápida o listas desplegables.', 'Botones inline ilimitados, grillas y menús.', 'Respuestas idénticas renderizadas según cada canal.'],
       ['Penetración en clientes', 'Extrema (&gt;98% de la población).', 'Alta en soporte técnico, logística, talleres y empresas.', 'Soporte multicanal unificado en un solo panel.'],
-      ['Ventana de conversación', 'Sesiones de 24 hs por ventana de servicio de Meta.', 'Sin restricciones de tiempo.', 'Manejo de memoria contextual con Supabase / Postgres.'],
-      ['Integración operativa', 'Requiere Meta Cloud API y verificación de negocio.', 'Inmediata (token instantáneo con @BotFather).', 'Webhooks en n8n + Google Apps Script nativo.']];
+      ['Ventana de conversación', 'Sesiones de 24 hs por ventana de servicio de Meta.', 'Sin restricciones de tiempo para el bot propio.', 'Manejo de memoria contextual con Supabase / Postgres.'],
+      ['Integración operativa', 'Requiere Meta Cloud API y verificación de negocio.', 'Inmediata (token instantáneo con @BotFather).', 'Webhooks en n8n + Google Apps Script nativo.'],
+      ['Cuenta de empresa', 'Perfil de empresa en la cuenta oficial de WhatsApp Business.', 'Telegram Business, con Premium (USD 4,99 por cuenta y por mes, a confirmar): horario, ubicación, respuestas rápidas, mensajes de bienvenida y de ausencia. Un bot conectado responde desde la cuenta, sólo en chats con mensajes de las últimas 24 hs.', 'El mismo agente responde en los dos canales.']];
     var C = SECT[S.sector];
     return secc('WhatsApp y Telegram, lado a lado', 'chat',
-        '<div class="g3 u-mb10"><div><label class="ui-lbl" for="sm-infra">Servidor y n8n (USD por mes)</label><input class="ui-campo sim-num" type="number" min="0" step="1" id="sm-infra" data-monto value="' + S.infra + '">' +
-          '<div class="hint u-mt4">Se paga igual en los dos canales. Telegram no es costo cero.</div></div></div>' +
+        '<div class="g3 u-mb10"><div><label class="ui-lbl" for="sm-infra">Servidor y n8n (USD por mes)</label><input class="ui-campo sim-num" type="number" min="0" step="1" id="sm-infra" data-monto value="' + S.infra + '"></div>' +
+          '<div><label class="ui-lbl" for="sm-ia">IA: tokens del modelo (USD por mes)</label><input class="ui-campo sim-num" type="number" min="0" step="1" id="sm-ia" data-monto value="' + S.ia + '"></div></div>' +
+          '<div class="hint u-mb10">Los paga el cliente y son iguales en los dos canales.</div>' +
         '<div class="sim-dos"><div><div class="ui-lbl">WhatsApp Business API</div>' +
-          '<div class="ui-kv"><span>Mensajes bonificados</span><span class="ui-num" id="sm-w-bon"></span></div>' + kv('Mensajes que factura Meta', 'sm-w-exc') + kv('Costo de mensajería', 'sm-w-men') + kv('Servidor y n8n', 'sm-w-inf') + kv('Total mensual', 'sm-w-tot', 'sim-tot') + kv('Total mensual en ARS', 'sm-w-ars') + kv('Costo por ' + C.unidad, 'sm-w-uni') + '</div>' +
+          '<div class="ui-kv"><span>Mensajes bonificados</span><span class="ui-num" id="sm-w-bon"></span></div>' + kv('Mensajes que factura Meta', 'sm-w-exc') + kv('Costo de mensajería', 'sm-w-men') + kv('Servidor, n8n e IA', 'sm-w-inf') + kv('Total mensual', 'sm-w-tot', 'sim-tot') + kv('Total mensual en ARS', 'sm-w-ars') + kv('Costo por ' + C.unidad, 'sm-w-uni') + '</div>' +
         '<div><div class="ui-lbl">Telegram Bot API</div>' +
-          '<div class="ui-kv"><span>Mensajes incluidos</span><span>Ilimitados</span></div>' + kv('Mensajes facturados', 'sm-t-exc') + kv('Costo de mensajería', 'sm-t-men') + kv('Servidor y n8n', 'sm-t-inf') + kv('Total mensual', 'sm-t-tot', 'sim-tot') + kv('Total mensual en ARS', 'sm-t-ars') + kv('Ahorro en mensajería por mes', 'sm-t-aho') + '</div></div>') +
+          '<div class="ui-kv"><span>Mensajes incluidos</span><span>Ilimitados</span></div>' + kv('Mensajes facturados', 'sm-t-exc') + kv('Costo de mensajería y opcionales', 'sm-t-men') + kv('Servidor, n8n e IA', 'sm-t-inf') + kv('Total mensual', 'sm-t-tot', 'sim-tot') + kv('Total mensual en ARS', 'sm-t-ars') + kv('Ahorro en mensajería por mes', 'sm-t-aho') + '</div></div>') +
       secc('Comparativa directa: WhatsApp Business Platform vs. Telegram (Bots)', 'chat', '<div class="sim-dos">' +
       c('WhatsApp Business Platform', [['Facturación de red', 'Facturada directo al cliente por Meta (1.000 msgs gratis + USD 0,026 excedente).'],
         ['Adopción de pacientes', 'Extrema (&gt;98% de la población). Cero fricción.'], ['Tasa de respuesta', 'Superior al 95% en los primeros 15 minutos.'],
         ['Veredicto', 'El canal estándar imprescindible para centros de salud y empresas.']]) +
-      c('Telegram (Bots)', [['Costo de mensajes', 'USD 0,00 de Telegram, pero NO es solución a costo cero.'],
-        ['Costos ocultos', 'Requiere servidor VPS 24/7, n8n y tokens de IA igualmente.'], ['Adopción', 'Baja en público general y pacientes médicos.'],
-        ['Veredicto', 'Útil para alertas internas del equipo médico, inviable como canal principal para turnos de pacientes.']]) + '</div>') +
+      c('Telegram (Bots)', [['Costo de mensajes', 'USD 0,00 por mensaje, sin ventana de 24 horas.'],
+        ['Servidor e IA', 'El servidor, n8n y los tokens de IA se pagan igual que en WhatsApp.'], ['Adopción', 'Menos gente lo tiene instalado: se capta por la web, el mail o WhatsApp con un enlace o un QR, y se opera por Telegram.'],
+        ['Veredicto', 'Conveniente para turnos, recordatorios y seguimiento de pacientes y clientes recurrentes: el costo no crece con los mensajes.']]) + '</div>') +
+      htmlTarifas() +
       secc('Matriz de decisión para clientes', 'lista', '<div class="u-ovx"><table class="ui-tbl"><thead><tr><th>Característica</th><th>WhatsApp Business API</th><th>Telegram Bot API</th><th>GIWA {IA}</th></tr></thead><tbody>' +
         M.map(function (f) { return '<tr>' + f.map(function (x) { return '<td>' + dig(x) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>');
   }
 
+  // Tarifas y costos: cada valor con su moneda y periodicidad; los opcionales de Telegram con su cantidad por mes
+  function htmlTarifas() {
+    return uiDesp({ t: 'Tarifas y costos', ic: 'ajustes', open: false },
+      '<div class="hint u-mb10">Valores de referencia editables (diciembre 2026). Premium es una suscripción personal: no hace falta para usar bots.</div>' +
+      '<div class="u-ovx"><table class="ui-tbl"><thead><tr><th>Canal</th><th>Concepto</th><th class="u-tr">Valor</th><th>Moneda</th><th>Periodicidad</th><th class="u-tr">Cantidad por mes</th></tr></thead><tbody>' +
+      Object.keys(T).map(function (k) {
+        var x = T[k];
+        return '<tr><td>' + x.canal + '</td><td>' + esc(x.n) + '</td>' +
+          '<td class="u-tr"><input class="ui-campo sim-num" type="number" min="0" step="any" value="' + x.v + '" data-tar="' + k + '" aria-label="' + esc(x.n) + '"></td>' +
+          '<td>' + x.mon + '</td><td>' + x.per + '</td>' +
+          '<td class="u-tr">' + (x.cant ? '<input class="ui-campo sim-num" type="number" min="0" step="1" value="' + CANT[k] + '" data-cant="' + k + '" aria-label="' + esc(x.cant) + '">' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>');
+  }
+
   // ── Modo presentación y propuesta ────────────────────────────
   function datosPres() {
-    var C = SECT[S.sector], r = meta(S.dia, S.sem), wa = r.usd + S.infra, tg = S.infra;
-    return { C: C, r: r, wa: wa, tg: tg, conclusion: [
+    var C = SECT[S.sector], r = meta(S.dia, S.sem), k = costos(r), wa = k.wa, tg = k.tg;
+    return { C: C, r: r, wa: wa, tg: tg, aho: (k.waMsj - k.tgMsj) * S.tc, conclusion: [
       ['Estrategia híbrida recomendada', 'Utilizar WhatsApp para la captación y los turnos iniciales, donde la adopción es inmediata.'],
       ['Telegram para operaciones frecuentes o internas', 'Para personal interno, talleres, reclamos y seguimiento periódico, no tiene costo de mensajería y soporta botones y archivos pesados.'],
       ['La inteligencia artificial es compartida', 'La base de datos, el stock y la agenda se actualizan en el mismo backend, sin costo duplicado.']] };
@@ -368,7 +414,7 @@ var SIM = (function () {
     put('m-sim-t', 'Presentación comercial para clientes');
     abrirSim('<div class="ui-kpis"><div class="ui-kpi ui-k-p-neutro"><div class="ui-kpi-k">Volumen mensual</div><div class="ui-kpi-v">' + ent(d.r.mes) + '</div><div class="ui-kpi-s">' + ent(d.r.total) + ' mensajes estimados</div></div>' +
       '<div class="ui-kpi ui-k-p-pendiente"><div class="ui-kpi-k">WhatsApp</div><div class="ui-kpi-v">' + usd(d.wa) + '</div><div class="ui-kpi-s">' + ars(d.wa * S.tc) + '</div></div>' +
-      '<div class="ui-kpi ui-k-p-cobrado"><div class="ui-kpi-k">Telegram</div><div class="ui-kpi-v">' + usd(d.tg) + '</div><div class="ui-kpi-s">Ahorro: ' + ars(d.r.ars) + ' por mes</div></div></div>' +
+      '<div class="ui-kpi ui-k-p-cobrado"><div class="ui-kpi-k">Telegram</div><div class="ui-kpi-v">' + usd(d.tg) + '</div><div class="ui-kpi-s">Ahorro: ' + ars(d.aho) + ' por mes</div></div></div>' +
       '<div class="ui-lbl">Conclusión comercial</div>' + d.conclusion.map(function (x) { return '<div class="sim-paso"><div><div class="u-fw6 u-s12">' + x[0] + '</div><div class="hint">' + x[1] + '</div></div></div>'; }).join(''));
     put('m-sim-f', uiBtn('Cerrar', 'cruz', 's', 'data-cerrar="m-sim"') + uiBtn('Generar propuesta', 'documento', 'p', 'data-sim="propuesta"'));
   }
@@ -377,7 +423,7 @@ var SIM = (function () {
     return [['Fecha de emisión', ff(_hoyLocal())], ['Rubro', d.C.nombre], ['Volumen mensual estimado', Math.round(d.r.mes).toLocaleString('es-AR') + ' operaciones'],
       ['Mensajes del agente por mes', Math.round(d.r.total).toLocaleString('es-AR')], ['Mensajes que factura Meta', Math.round(d.r.fact).toLocaleString('es-AR')],
       ['Total mensual WhatsApp', 'USD ' + dec2(d.wa) + ' · $ ' + dec2(d.wa * S.tc)], ['Total mensual Telegram', 'USD ' + dec2(d.tg) + ' · $ ' + dec2(d.tg * S.tc)],
-      ['Ahorro en mensajería por mes', '$ ' + dec2(d.r.ars)], ['Tipo de cambio', '$ ' + dec2(S.tc) + (S.tcFecha ? ' al ' + ff(S.tcFecha) : ' (valor de referencia)')], ['Validez de la estimación', '30 días']];
+      ['Ahorro en mensajería por mes', '$ ' + dec2(d.aho)], ['Tipo de cambio', '$ ' + dec2(S.tc) + (S.tcFecha ? ' al ' + ff(S.tcFecha) : ' (valor de referencia)')], ['Validez de la estimación', '30 días']];
   }
   function propuesta() {
     var d = datosPres();
@@ -412,6 +458,11 @@ var SIM = (function () {
       if (t.id === 'sm-mrr') { S.mrr = parseFloat(t.value) || 0; return calcMrr(); }
       if (t.id === 'sm-cons') { S.cons = parseFloat(t.value) || 0; return calcular(); }
       if (t.id === 'sm-infra') { S.infra = parseFloat(t.value) || 0; return calcular(); }
+      if (t.id === 'sm-ia') { S.ia = parseFloat(t.value) || 0; return calcular(); }
+      if (t.id === 'sm-propio') { S.propio = parseFloat(t.value) || 0; return calcMrr(); }
+      var tar = t.getAttribute('data-tar'), cant = t.getAttribute('data-cant');
+      if (tar) { T[tar].v = parseFloat(t.value) || 0; return calcular(); }
+      if (cant) { CANT[cant] = parseFloat(t.value) || 0; return calcular(); }
   }
   function cambio(ev) {
     var id = ev.target.id;
