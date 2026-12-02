@@ -328,12 +328,12 @@
     puede.forEach(function (o) { h += '<div class="ui-nota-t u-mt6">Contra ' + esc(o.nombre) + ' gana con un abono de hasta <span class="ui-num">' + fmt(o.abono_max) + '</span> por mes.</div>'; });
     return h + '<div class="ui-barra u-mt10">' + uiBtn('Buscar enlatados', 'buscar', 's', 'data-cot="enl-buscar"') + '<span class="ui-nota-t">Gemini propone; vos elegís cuáles quedan.</span></div>';
   }
-  // Buscar enlatados con Gemini (puente de Apps Script): propone; lo que se tilda queda en la tabla para todos
+  // Buscar enlatados con Gemini (función enlatados-buscar de Supabase, con la clave de Configuración): propone; lo que se tilda queda para todos
   async function enlBuscar(b) {
     var v = dev(), act = (empresa() || {}).actividad; if (!act) return;
     var ya = ((v.enl || {}).opciones || []).map(function (o) { return o.nombre; });
     b.disabled = true; var txt = b.innerHTML; b.textContent = 'Buscando…';
-    var r; try { r = await puente('enlatadosGemini', { actividad: act, ya: ya }); } catch (e) { r = { ok: false, msg: e.message }; }
+    var r; try { var q0 = await sb().functions.invoke('enlatados-buscar', { body: { actividad: act, ya: ya } }); r = q0.error ? { ok: false, msg: q0.error.message } : q0.data; } catch (e) { r = { ok: false, msg: e.message }; }
     b.disabled = false; b.innerHTML = txt;
     if (!r || !r.ok) return toast((r && r.msg) || 'No se pudo buscar', 'err');
     var O = r.opciones || []; if (!O.length) return toast('Gemini no encontró otros enlatados', 'ok');

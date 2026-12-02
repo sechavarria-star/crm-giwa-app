@@ -20,7 +20,9 @@ Idioma: español rioplatense, informal. Respuestas cortas.
   `css/componentes.css` + `js/ui.js`. `estilos.css` y `app.css` sólo leen tokens.
 - **Vistas:** `js/vistas/<modulo>.js` define `VISTAS['<modulo>']`; en `js/app.js` se marca
   el módulo `listo:true`. Lo que no está listo abre el CRM actual.
-- **Apps Script** (Drive, carpeta «GIWA - CRM/CODE CRM»): queda para Drive, Gmail y Gemini (`Puente.js`).
+- **Apps Script** (Drive, carpeta «GIWA - CRM/CODE CRM»): queda para Drive y Gmail (`Puente.js`).
+- **Gemini:** la clave se carga en Configuración › Telegram (`crm_giwa.secretos`) y sólo la leen las funciones de
+  Supabase (`factura-leer`, `enlatados-buscar`) con service_role. Las funciones están en `supabase/functions/`.
 
 ## Seguridad
 
@@ -106,7 +108,7 @@ Documento: «Política de precios GIWA» (claude.ai). Los valores se cambian en 
   Se guardan en `minuta.mant_tareas`. Se muestra el % sobre el desarrollo.
 - Mercado: Upwork, Córdoba Implementador y Programador IA, Buenos Aires (`mercado_comparar`); pesos por IPC, dólares por TC.
 - Enlatados (`enlatados`, por actividad de la empresa): GIWA (implementación + 12 abonos) contra cada uno, **sólo a 12 meses**
-  (`cot_enlatados`). «Buscar enlatados» usa Gemini por `Puente.js` (`enlatadosGemini`); cualquiera del equipo guarda y corrige.
+  (`cot_enlatados`). «Buscar enlatados» usa Gemini desde la función de Supabase `enlatados-buscar`; cualquiera del equipo guarda y corrige.
 - Las propuestas guardadas no se recalculan.
 
 ## Decisiones vigentes
@@ -117,7 +119,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Importes sin decimales en la app. Un solo tipo de cambio: BCRA.
 - Tablas: un clic en el título ordena A-Z y otro Z-A (`js/orden.js`). Fechas alineadas a la derecha.
 - Deshacer (`js/deshacer.js`): 5 minutos, sólo quien hizo la acción. Cubre Registrar pago, Arrancar, cambio de estado de un desarrollo y Aprobar.
-- La clave de Gemini no llega al navegador (Apps Script o secreto de Supabase).
+- La clave de Gemini no llega al navegador.
 - Configuración › Datos, sólo Vicky: corregir y eliminar en las tablas, con motivo y registro de cambios.
 - Clientes: la ficha de la empresa tiene Actividad (lista «Actividades» de Configuración › Listas).
 
