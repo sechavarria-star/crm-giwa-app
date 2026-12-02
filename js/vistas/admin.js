@@ -354,13 +354,32 @@
     var r = await Promise.all([
       db().from('v_cobros').select('*'),
       db().from('empresas').select('id,logo,alias'),
-      db().from('usuarios').select('mail,nombre')
+      db().from('usuarios').select('mail,nombre'),
+      db().from('desarrollos').select('id,q_cuotas,meses_contrato')
     ]);
     var err = r.find(function (x) { return x.error; }); if (err) throw new Error(err.error.message);
     var logos = {}, alias = {}; r[1].data.forEach(function (e) { logos[e.id] = e.logo; alias[e.id] = e.alias || ''; });
     var nombres = {}; r[2].data.forEach(function (u) { nombres[String(u.mail || '').trim().toLowerCase()] = u.nombre; });
-    A.f = { cobros: r[0].data, logos: logos, nombres: nombres, alias: alias };
+    // Cuota (01/12/2026): se cuenta por fecha de factura dentro de cada desarrollo, «n de N» (N = sus cuotas o meses);
+    // el número cargado a mano en cada cobro no se usa porque está mal en varios. Las notas de crédito no son cuota.
+    var cant = {}; r[3].data.forEach(function (d) { cant[d.id] = Number(d.q_cuotas) || Number(d.meses_contrato) || 0; });
+    var porD = {}, cuota = {};
+    r[0].data.filter(function (c) { return c.monto > 0 && c.item_id; }).forEach(function (c) { (porD[c.item_id] = porD[c.item_id] || []).push(c); });
+    Object.keys(porD).forEach(function (k) {
+      var L = porD[k].sort(function (a, b) { return String(a.fecha_comp || '').localeCompare(String(b.fecha_comp || '')) || String(a.id).localeCompare(String(b.id)); });
+      var N = Math.max(cant[k] || 0, L.length);
+      L.forEach(function (c, i) { cuota[c.id] = (i + 1) + ' de ' + N; });
+    });
+    A.f = { cobros: r[0].data, logos: logos, nombres: nombres, alias: alias, cuota: cuota };
   }
+  // Comprobante corto: «FC 47» (el último número, sin ceros); Fecha cobro = depósito o transferencia, con los días que tardó
+  function compCorto(c) {
+    var t = String(c.tipo_comp || ''), tc = /factura/i.test(t) ? 'FC' : /nota de cr/i.test(t) ? 'NC' : t;
+    var nro = String(c.nro_factura || '').trim(), u = nro.split('-').pop().replace(/^0+(?=\d)/, '');
+    return (tc || '—') + (nro ? ' <span class="m">' + esc(u) + '</span>' : '');
+  }
+  function fCobro(c) { return c.fecha_deposito || c.fecha_transf || ''; }
+  function diasPago(c) { var a = _pd(c.fecha_comp), b = _pd(fCobro(c)); return a && b ? Math.round((b - a) / 864e5) : null; }
   function sinDep(c) { return c.monto > 0 && !c.fecha_deposito && !c.fecha_transf; }
   function filtrarFact() {
     var F = A.ff, hoy = isoMas(0);
@@ -396,7 +415,7 @@
     document.querySelectorAll('.ui-d[data-fa]').forEach(function (d, i) { if (!i) A.fOpen = {}; if (d.classList.contains('open')) A.fOpen[d.getAttribute('data-fa')] = 1; });
     var abiertos = A.fOpen || {}, porE = {};
     list.forEach(function (c) { var k = c.empresa || '—'; (porE[k] = porE[k] || []).push(c); });
-    h += '<div class="fa-wrap"><div class="fa-lista"><table class="tbl fa-tb"><thead><tr><th>Concepto</th><th class="u-tr">Cuota</th><th>Comprobante</th><th class="u-tr">Fecha</th><th class="u-tr">Monto ARS</th><th class="u-tr">USD</th><th>Adjunto</th><th></th></tr></thead></table>';
+    h += '<div class="fa-wrap"><div class="fa-lista"><table class="tbl fa-tb"><thead><tr><th>Concepto</th><th class="u-tr">Cuota</th><th>Comprobante</th><th class="u-tr">Fecha FC</th><th class="u-tr">Fecha cobro</th><th class="u-tr">Monto ARS</th><th class="u-tr">USD</th><th>Adjunto</th><th></th></tr></thead></table>';
     Object.keys(porE).sort().forEach(function (emp) {
       var cs = porE[emp], porP = {}, cuerpo = '';
       cs.forEach(function (c) { var k = c.proy_nombre || '— sin proyecto —'; (porP[k] = porP[k] || []).push(c); });
@@ -411,7 +430,11 @@
         });
         cuerpo += uiDesp({ t: pn, n2: true, n: porP[pn].length, open: abiertos[k2], v: fmt(suma(porP[pn], 'monto')), attrs: 'data-fa="' + esc(k2) + '" data-niv="2"' }, cuerpoP);
       });
-      h += uiDesp({ t: emp, logo: uiLogo(emp, cs[0].empresa_id && A.f.logos[cs[0].empresa_id]), n: cs.length, open: abiertos[emp] || !!F.emp, v: fmt(suma(cs, 'monto')), attrs: 'data-fa="' + esc(emp) + '" data-niv="1"' }, cuerpo);
+      // Cada cuánto paga (01/12/2026): el promedio de días entre la factura y el cobro (sin fechas inconsistentes)
+      var ds = cs.filter(function (c) { return c.monto > 0; }).map(diasPago).filter(function (x) { return x !== null && x >= 0; });
+      var prom = ds.length ? Math.round(ds.reduce(function (a, x) { return a + x; }, 0) / ds.length) : null;
+      h += uiDesp({ t: emp, logo: uiLogo(emp, cs[0].empresa_id && A.f.logos[cs[0].empresa_id]), n: cs.length, open: abiertos[emp] || !!F.emp,
+        v: (prom !== null ? '<span class="u-s11-mt">paga en <span class="m">' + prom + '</span> días · </span>' : '') + fmt(suma(cs, 'monto')), attrs: 'data-fa="' + esc(emp) + '" data-niv="1"' }, cuerpo);
     });
     return h + '</div></div>';
   }
@@ -420,9 +443,11 @@
     // el color del monto dice si la plata entró: cobrado · pendiente · nota de crédito (neutra)
     var mc = nc ? 'm-neutro' : sinDep(c) ? 'm-pendiente' : 'm-cobrado';
     var ib = function (acc, icono, tip) { return '<button class="btn bg xs btn-ico" data-adm="' + acc + '" data-id="' + esc(c.id) + '" data-tip="' + tip + '" aria-label="' + tip + '">' + ico(icono) + '</button>'; };
-    return '<tr><td>' + esc(c.concepto || '—') + '</td><td class="m u-tr u-nw">' + esc(c.cuota_nro || '—') + '</td>' +
-      '<td class="u-nw">' + esc(c.tipo_comp || '—') + (c.nro_factura ? ' <span class="m u-s10-mt">#' + esc(c.nro_factura) + '</span>' : '') + '</td>' +
+    var dp = diasPago(c);
+    return '<tr><td>' + esc(c.concepto || '—') + '</td><td class="m u-tr u-nw">' + esc((A.f.cuota || {})[c.id] || '—') + '</td>' +
+      '<td class="u-nw">' + compCorto(c) + '</td>' +
       '<td class="m u-c-mt u-nw u-tr">' + esc(ff(c.fecha_comp)) + '</td>' +
+      '<td class="m u-nw u-tr">' + (fCobro(c) ? esc(ff(fCobro(c))) + (dp !== null ? ' <span class="' + (dp < 0 ? 'm-pendiente' : 'u-s10-mt') + '">· ' + dp + ' d</span>' : '') : '—') + '</td>' +
       '<td class="m ' + mc + ' u-tr u-nw">' + fmt(c.monto) + '</td>' +
       '<td class="m m-usd u-tr u-nw">' + (c.total_usd > 0 ? fmt(Math.round(c.total_usd), 'USD') : '—') + '</td>' +
       '<td>' + (c.link_fc ? '<a class="btn bg xs" href="' + esc(c.link_fc) + '" target="_blank" rel="noopener">' + ico('documento') + ' Ver</a>' : ib('fa-link', 'clip', 'Adjuntar el PDF')) + '</td>' +

@@ -421,13 +421,14 @@ input.ui-monto { text-align: right; font-family: var(--f-num); }
 .fa-lista > .fa-tb:first-child { position: sticky; top: 36px; z-index: 3; background: var(--fondo); }
 .fa-lista .ui-cuerpo { padding: 0; }
 .fa-lista table.tbl.fa-tb { table-layout: fixed; width: 100%; max-width: none; }   /* sin esto, app.css limita a 960 px las tablas sin 5 títulos */
-.fa-tb th:nth-child(2), .fa-tb td:nth-child(2) { width: 70px; }
-.fa-tb th:nth-child(3), .fa-tb td:nth-child(3) { width: 170px; }
+.fa-tb th:nth-child(2), .fa-tb td:nth-child(2) { width: 80px; }    /* 01/12/2026: Cuota «n de N» · Comprobante «FC 47» · Fecha FC · Fecha cobro (con días) */
+.fa-tb th:nth-child(3), .fa-tb td:nth-child(3) { width: 100px; }
 .fa-tb th:nth-child(4), .fa-tb td:nth-child(4) { width: 90px; }
-.fa-tb th:nth-child(5), .fa-tb td:nth-child(5) { width: 130px; }
-.fa-tb th:nth-child(6), .fa-tb td:nth-child(6) { width: 100px; }
-.fa-tb th:nth-child(7), .fa-tb td:nth-child(7) { width: 70px; }
-.fa-tb th:nth-child(8), .fa-tb td:nth-child(8) { width: 160px; }   /* entran las cinco acciones ahora que la lista no se desplaza de costado */
+.fa-tb th:nth-child(5), .fa-tb td:nth-child(5) { width: 140px; }
+.fa-tb th:nth-child(6), .fa-tb td:nth-child(6) { width: 130px; }
+.fa-tb th:nth-child(7), .fa-tb td:nth-child(7) { width: 100px; }
+.fa-tb th:nth-child(8), .fa-tb td:nth-child(8) { width: 70px; }
+.fa-tb th:nth-child(9), .fa-tb td:nth-child(9) { width: 160px; }   /* entran las cinco acciones ahora que la lista no se desplaza de costado */
 
 /* Menciones con @ (04/11/2026) */
 .ment { color: var(--brillo); }
