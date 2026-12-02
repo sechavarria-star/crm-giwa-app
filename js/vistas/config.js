@@ -19,6 +19,7 @@
   var LISTAS = [
     ['Condición Fiscal', ['RazonSocial_CondicionFiscal', 'RZ_CondicionFiscal', 'condicion_fiscal']],
     ['Rubros', ['Empresa_Rubro', 'rubros']],
+    ['Actividades', ['Empresa_Actividad']],   // 01/12/2026: actividad del cliente, para comparar con enlatados
     ['Áreas de contacto', ['Contacto_AreaTrabajo', 'areas_contacto']],
     ['Puestos', ['Contacto_Puesto', 'Contacto_puesto', 'puestos']],
     ['Usuarios GIWA', ['usuarios_giwa']],

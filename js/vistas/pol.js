@@ -8,7 +8,7 @@
    Lo que cambia vale para lo que se cotiza de acá en adelante; las propuestas guardadas no cambian.
    ══════════════════════════════════════════════════════════════════════ */
 var POL = (function () {
-  var P = { d: null, cat: {}, tipo: 'APP', q: '', cambios: {}, abre: { vh: true, tier: true } };
+  var P = { d: null, cat: {}, tipo: 'APP', q: '', cambios: {}, abre: { vh: true, tier: true }, enl: null };
   var BASE_APP = ['APP-001', 'APP-002', 'APP-023', 'APP-018'];   // base de Web App: maqueta, modelo de datos, relevamiento y pruebas
   var hn = function (n) { return String(Math.round((Number(n) || 0) * 100) / 100).replace('.', ','); };
 
@@ -17,6 +17,30 @@ var POL = (function () {
     if (r.error) throw new Error(r.error.message);
     P.d = r.data;
   }
+  // Enlatados (01/12/2026): los competidores por actividad; los busca y corrige cualquiera del equipo
+  async function cargarEnl() {
+    var r = await Promise.all([db().from('enlatados').select('*').order('actividad').order('nombre'),
+      db().from('cot_config').select('valor').eq('clave', 'Empresa_Actividad').maybeSingle()]);
+    if (r[0].error) throw new Error(r[0].error.message);
+    P.enl = r[0].data || []; P.acts = String(((r[1] || {}).data || {}).valor || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+  function htmlEnl() {
+    var por = {}, ord = [];
+    (P.enl || []).forEach(function (x) { if (!por[x.actividad]) { por[x.actividad] = []; ord.push(x.actividad); } por[x.actividad].push(x); });
+    var c = function (x, k, t, ph, w) { return '<input class="fc' + (t === 'number' ? ' ui-num' : '') + '" ' + (t ? 'type="' + t + '" ' : '') + 'data-enl="' + x.id + '" data-enl-k="' + k + '" value="' + esc(x[k] == null ? '' : x[k]) + '" placeholder="' + (ph || '') + '" aria-label="' + (ph || k) + '">'; };
+    var h = ord.map(function (a) {
+      return '<div class="ui-lat-h u-mt10">' + esc(a) + '</div>' + por[a].map(function (x) {
+        return '<div class="pol-enl">' + c(x, 'nombre', '', 'Nombre y plan') + c(x, 'precio_mes', 'number', 'Precio por mes') +
+          '<select class="fc" data-enl="' + x.id + '" data-enl-k="moneda" aria-label="Moneda"><option' + (x.moneda !== 'USD' ? ' selected' : '') + '>ARS</option><option' + (x.moneda === 'USD' ? ' selected' : '') + '>USD</option></select>' +
+          c(x, 'usuarios', 'number', 'Usuarios') + c(x, 'url', '', 'Página del precio') +
+          uiIb('borrar', 'Borrar este enlatado', 'bor', 'data-pol-enl-borrar="' + x.id + '"') + '</div>'; }).join(''); }).join('');
+    var acts = P.acts || [];
+    return (h || '<div class="ui-nota-t">Todavía no hay enlatados.</div>') +
+      '<div class="pol-tools u-mt10"><select class="fc u-wauto" id="pol-enl-act" aria-label="Actividad">' + (acts.length ? acts : ['Fumigación y control de plagas']).map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select>' +
+      '<input class="fc" id="pol-enl-n" placeholder="Nombre del enlatado" aria-label="Nombre del enlatado">' + uiBtn('Agregar', 'mas', 's', 'data-pol="enl-alta"') + '</div>' +
+      '<div class="ui-nota-t">Cada cambio se guarda al salir del campo. Los precios en ARS van sin IVA si el enlatado lo aclara.</div>';
+  }
+
   async function cargarCat(t) {
     if (P.cat[t]) return;
     var r = await db().from('catalogo_modulos').select('id,nombre,pregunta,horas_base,grupo,bloque_comercial,orden,padre')
@@ -98,6 +122,7 @@ var POL = (function () {
       sec('base', 'Horas base por tipo de desarrollo', 'Lo que se suma siempre, antes de las funcionalidades.', htmlBase()) +
       sec('cat', 'Horas del catálogo', 'Las horas de cada funcionalidad ya incluyen su dificultad.', htmlCat()) +
       sec('abono', 'Abono mensual', 'Se calcula aparte de la implementación: horas del mes × valor hora, con tope. El Cotizador las va a usar en la etapa 3.', htmlAbono()) +
+      sec('enl', 'Enlatados del rubro', 'GIWA contra el software enlatado de la actividad del cliente, a 12 meses. Se buscan desde el Cotizador con Gemini.', htmlEnl()) +
       sec('mercado', 'Valores de mercado', 'La hora efectiva se compara con este rango en USD por rol. Es la única referencia de mercado.', mercado || '') +
       sec('reglas', 'Reglas', '', htmlReglas());
   }
@@ -106,7 +131,7 @@ var POL = (function () {
   async function pintar(el, mercado) {
     if (!P.d) {
       el.innerHTML = '<div class="loading"><div class="spin"></div> Cargando la política…</div>';
-      try { await cargar(); await Promise.all([cargarCat('APP'), cargarCat(P.tipo)]); }
+      try { await cargar(); await Promise.all([cargarCat('APP'), cargarCat(P.tipo), cargarEnl()]); }
       catch (e) { el.innerHTML = '<div class="card">No pude cargar la política: ' + esc(e.message || e) + '</div>'; return; }
     }
     recordarAbiertas(el);
@@ -129,12 +154,26 @@ var POL = (function () {
   }
   async function cambio(ev, el, repintar) {
     var t = ev.target;
+    if (t.hasAttribute('data-enl')) { var id = Number(t.getAttribute('data-enl')), k = t.getAttribute('data-enl-k'), v = t.value.trim(), o = {};
+      o[k] = k === 'precio_mes' || k === 'usuarios' ? (v === '' ? null : Number(v)) : (v || (k === 'moneda' ? 'ARS' : null));
+      if (k === 'nombre' && !o.nombre) { toast('El nombre no puede quedar vacío', 'err'); return true; }
+      o.actualizado = new Date().toISOString(); o.fecha = new Date().toISOString().slice(0, 10);
+      var r = await db().from('enlatados').update(o).eq('id', id);
+      if (r.error) toast(r.error.message, 'err'); else { var x = (P.enl || []).find(function (e) { return e.id === id; }); if (x) Object.assign(x, o); toast('Guardado', 'ok'); }
+      return true; }
     if (t.hasAttribute('data-pol-tipo')) { P.tipo = t.value; P.q = '';
       try { await cargarCat(P.tipo); } catch (e) { return toast(e.message, 'err'), true; }
       repintar(); return true; }
     return false;
   }
   async function clic(ev, el, repintar) {
+    var bb = ev.target.closest('[data-pol-enl-borrar]');
+    if (bb) { var r0 = await db().from('enlatados').delete().eq('id', Number(bb.getAttribute('data-pol-enl-borrar')));
+      if (r0.error) toast(r0.error.message, 'err'); else { P.enl = null; await cargarEnl(); repintar(); } return true; }
+    if (ev.target.closest('[data-pol="enl-alta"]')) { var n = (document.getElementById('pol-enl-n') || {}).value || '', a = (document.getElementById('pol-enl-act') || {}).value || '';
+      if (!n.trim()) { toast('Escribí el nombre del enlatado', 'err'); return true; }
+      var r1 = await db().from('enlatados').insert({ actividad: a, nombre: n.trim() });
+      if (r1.error) toast(r1.error.message, 'err'); else { await cargarEnl(); repintar(); } return true; }
     var b = ev.target.closest('[data-pol="guardar"]'); if (!b) return false;
     var n = nCambios(); if (!n) { toast('No hay cambios', 'ok'); return true; }
     var c = { config: {}, tier: {}, catalogo: {} };

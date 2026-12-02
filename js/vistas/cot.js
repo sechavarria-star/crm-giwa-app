@@ -69,14 +69,19 @@
   function tc() { return (C.ini && C.ini.valores.tc) || 0; }
   function soporte() { return (C.ini && C.ini.valores.soporte) || 0; }
   function usd(n) { return tc() && n ? '<span class="ui-num ui-p-usd">' + fmt(n / tc(), 'USD') + '</span>' : ''; }
-  // Abono sugerido (regla de oro 22/10): 5 h + 0,5 WhatsApp + 0,5 Instagram + 1 integración, una vez cada uno
-  function mantHs(v) {
-    var V = C.ini.valores, R = C.ini.reglas, ids = Object.keys(sel(v)), hay = function (l) { return (l || []).some(function (x) { return ids.indexOf(x) >= 0; }); };
-    return Math.round((V.mant_base + (hay(R.wa) ? V.mant_canal : 0) + (hay(R.ig) ? V.mant_canal : 0) + (hay(R.rw) ? V.mant_integ : 0) + (aud(v) ? V.mant_aud || 0 : 0)) * 100) / 100;
-  }
-  // Auditoría de conversaciones: es mensual, suma al mantenimiento (cot_config.mant_hs_auditoria)
-  function aud(v) { return Object.keys(sel(v)).some(function (id) { var m = mod(v, id); return m && /auditor/i.test(m.nombre); }); }
-  function mantTxt(v) { return 'monitoreo, reunión mensual, análisis y ajustes' + (aud(v) ? ', auditoría de conversaciones' : ''); }
+  // Abono por tareas (Política de precios, 01/12/2026): horas tildadas × valor hora, con tope. Horas en Política económica.
+  // La auditoría de conversaciones va dentro de «Análisis».
+  var TAREAS = [['monitoreo', 'Monitoreo', 'abono_h_monitoreo', 1], ['reunion', 'Reunión mensual', 'abono_h_reunion', 1],
+                ['analisis', 'Análisis', 'abono_h_analisis', 1], ['ajustes', 'Ajustes', 'abono_h_ajustes', 3]];
+  function cfgN(k, d) { var a = (C.ini && C.ini.valores.abono) || {}, n = Number(String(a[k] == null ? '' : a[k]).replace(',', '.')); return n > 0 ? n : d; }
+  function tareaH(t) { return cfgN(t[2], t[3]); }
+  function topeAbono() { return cfgN('abono_tope_horas', 6); }
+  function tareas(v) { var t = v.mant && v.mant.tareas; if (t && typeof t === 'object') return t;
+    var o = {}; TAREAS.forEach(function (x) { o[x[0]] = tareaH(x); }); return o; }
+  function mantHs(v) { var t = tareas(v); return Math.min(topeAbono(), Math.round(TAREAS.reduce(function (s, x) { return s + (Number(t[x[0]]) || 0); }, 0) * 100) / 100); }
+  function mantTxt(v) { var t = tareas(v), L = TAREAS.filter(function (x) { return Number(t[x[0]]) > 0; }).map(function (x) { return x[1].toLowerCase(); });
+    return L.length ? L.join(', ') : 'sin tareas'; }
+  function horaAbono(v) { return vh(v) || 0; }
   function horasDe(v, id) {
     var m = mod(v, id); if (!m || !si(v, id) || v.etapa[id] === 'futura') return 0;
     return hMod(v, m) + hijas(v, id).reduce(function (s, x) { return s + horasDe(v, x.id); }, 0);
@@ -108,12 +113,15 @@
       try {
         v.est = await rpc('estimar_desarrollo', { tipo: v.tipo, empresa_id: CN.empresa || '', opts: { sel: sel(v), cant: v.cant, mejora: !!v.mejora, escala: v.escala || '', estado: v.etapa, hs: v.hs || {} } });
         if (!v.est.ok) { v.err = v.est.msg; v.est = null; } else v.err = '';
-        if (v.est && !v.mant.manual) { v.mant.hs = mantHs(v); v.mant.abono = Math.round(v.mant.hs * soporte()); }
-        v.mant.exc = Math.round(soporte());
+        if (v.est && !v.mant.manual) { v.mant.hs = mantHs(v); v.mant.abono = Math.round(v.mant.hs * horaAbono(v)); }
+        v.mant.exc = Math.round(horaAbono(v));
         var ids = ((v.est && v.est.detalle) || []).map(function (d) { return d.id; });
         v.ref = ids.length ? await rpc('cot_referencia', { tipo: v.tipo, ids: ids, pid: CN.pid || '' }) : null;
         v.an = v.est ? await rpc('cot_analisis', { o: { tipo: v.tipo, horas: v.est.horas, precio: total(v), abono: propio(v) ? v.mant.abono || 0 : 0,
           mant_hs: propio(v) ? v.mant.hs : 0, vh: vh(v), extra_mes: extMes(v, 'GIWA') } }) : null;
+        // Enlatados de la actividad del cliente, a 12 meses (01/12/2026)
+        var act = (empresa() || {}).actividad || '';
+        v.enl = v.est && act ? await rpc('cot_enlatados', { act: act, precio: total(v), abono: propio(v) ? v.mant.abono || 0 : 0 }) : null;
       } catch (e) { v.err = e.message; v.est = null; }
       repintar(); auto();
     }, 300);
@@ -238,7 +246,7 @@
         fg('dv-sem', 'Duración en semanas', '<input class="fc u-tr ui-num" type="number" min="0" id="dv-sem" data-cot-v="semanas" value="' + esc(v.semanas || '') + '">') +
         fg('dv-gar', 'Días de garantía', '<input class="fc u-tr ui-num" type="number" min="0" id="dv-gar" data-cot-v="garantia" value="' + esc(v.garantia || '') + '">') + '</div>' +
       fg('dv-desc', 'Descripción', '<textarea class="fc" rows="2" id="dv-desc" data-cot-v="objetivo">' + esc(v.objetivo || '') + '</textarea>') +
-      '<div class="ui-nota-t">Valor hora <span class="ui-num">' + fmt(Math.round(vh(v))) + '</span> · ' + esc((v.est && v.est.tier) || 'sin Tier') + ' · hora de soporte <span class="ui-num">' + fmt(Math.round(soporte())) + '</span> · <span class="ui-num">' + h1(v.est ? v.est.horas : 0) + '</span> h estimadas</div>');
+      '<div class="ui-nota-t">Valor hora <span class="ui-num">' + fmt(Math.round(vh(v))) + '</span> · ' + esc((v.est && v.est.tier) || 'sin Tier') + ' · <span class="ui-num">' + h1(v.est ? v.est.horas : 0) + '</span> h estimadas</div>');
     h += info + uiDesp({ th: '<span class="ui-lat-h">Stack asociado</span>', open: edOpen('stack', false), attrs: 'data-ed="stack"', v: uiBtn('Editar stack', 'editar', 's', 'data-cot="fun"') },
       st ? '<div class="cot-bul">' + st + '</div><div class="cot-sub">Sale de las respuestas del cuestionario: dónde corre, canales, modelo de IA e integraciones.</div>' : '<div class="ui-nota-t">Se arma con las respuestas del cuestionario.</div>');
     if (!v.mant.on) h += '<div class="cot-fila"><span class="cot-fila-l">Mantenimiento</span><span class="ui-f1 ui-nota-t">Sin mantenimiento mensual.</span>' + uiBtn('Mantenimiento', 'mas', 's', 'data-cot="mant-on"') + '</div>';
@@ -271,6 +279,12 @@
       if (M.usd_hora) h += row('Tu precio · <span class="cot-n">' + fmt(total(v)) + '</span> = USD <span class="cot-n">' + h1(M.usd_hora) + '</span> la hora',
         M.posicion === 'debajo' ? 'por debajo del mercado' : M.posicion === 'encima' ? 'por encima del mercado' : 'dentro del mercado', M.posicion === 'dentro' ? 'ui-e-finalizado' : 'ui-p-pendiente');
     } else h += '<div class="ui-nota-t">Sin referencia de mercado para este tipo de desarrollo.</div>';
+    // Las cuatro referencias de Valores de mercado con las horas de la Fase 1 (01/12/2026)
+    var CMP = a.comparaciones || [];
+    if (CMP.length) h += '<div class="ui-lat-h u-mt10">Contra el mercado · <span class="cot-n">' + h1(v.est.horas) + '</span> h</div>' + CMP.map(function (x) { var d = x.diferencia;
+      return row(esc(x.fuente) + '<span class="cot-sub">' + esc(x.rol || '') + ' · <span class="cot-n">' + fmt(x.hora) + '</span>/h</span>',
+        '<span class="ui-num">' + fmt(x.valor) + '</span>' + (d != null && d !== 0 ? '<span class="cot-sub ' + (d < 0 ? 'ui-p-pendiente' : 'ui-e-finalizado') + '">tu precio, ' + (d < 0 ? 'por debajo' : 'por encima') + ' en <span class="cot-n">' + fmt(Math.abs(d)) + '</span></span>' : '')); }).join('');
+    h += enlatadosHtml(v);
     if (v.ref) h += row('Parecido a lo que ya vendiste · ' + esc(v.ref.cliente || '') + ' · ' + esc(v.ref.que || ''), '<span class="ui-num">' + fmt(v.ref.cobrado) + '</span>');
     var al = (a.alertas || []).slice(), np = pend(v).length;
     h += '<div class="ui-lat-h u-mt10">Alertas</div>';
@@ -281,7 +295,7 @@
     // Qué conviene sumar o sacar
     var su = (a.sugerencias || []).map(function (x) { return row('<span class="ui-e-finalizado">Sumar</span> · ' + esc(x.texto) + ' (<span class="cot-n">' + fmt(x.a) + '</span>' + (x.mensual ? ' por mes' : '') + ')', '<span class="ui-num">+' + fmt(x.monto) + (x.mensual ? '/mes' : '') + '</span>', 'ui-e-finalizado'); });
     var V = C.ini.valores || {};
-    if (v.tipo === 'IA' && propio(v) && !aud(v) && V.mant_aud) su.push(row('<span class="ui-e-finalizado">Sumar</span> · auditoría de conversaciones en el mantenimiento (<span class="cot-n">' + h1(V.mant_aud) + '</span> h por mes)', '<span class="ui-num">+' + fmt(Math.round(V.mant_aud * soporte())) + '/mes</span>', 'ui-e-finalizado'));
+    // La auditoría de conversaciones va dentro de «Análisis» del abono (Política de precios, 01/12/2026)
     mods(v).filter(function (m) { return si(v, m.id) && v.etapa[m.id] === 'futura' && !madreFut(v, m.id); }).forEach(function (m) {
       su.push(row('<span class="ui-e-finalizado">Sumar</span> · ' + esc(nom(m)) + ', hoy en Fase 2 (<span class="cot-n">' + h1(hMod(v, m)) + '</span> h)', '<span class="ui-num">+' + fmt(Math.round(hMod(v, m) * vh(v))) + '</span>', 'ui-e-finalizado')); });
     var H = hEst(v), big = mods(v).filter(function (m) { return si(v, m.id) && v.etapa[m.id] !== 'futura' && !esBase(m) && m.padre && H[m.id] > 0; }).sort(function (x, y) { return H[y.id] - H[x.id]; })[0];
@@ -291,6 +305,52 @@
     return h;
   }
 
+  // Enlatados de la actividad del cliente a 12 meses (Política de precios, 01/12/2026): con la inflación, 36 meses no sirve
+  function actividades() { return String((C.ini.valores || {}).actividades || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
+  function enlatadosHtml(v) {
+    var e = empresa(), act = (e || {}).actividad || '', h = '<div class="ui-lat-h u-mt10">Enlatados · 12 meses</div>';
+    if (!e) return h + '<div class="ui-nota-t">Elegí la empresa.</div>';
+    if (!act) return h + '<div class="ui-nota-t">Elegí la actividad del cliente: queda guardada en su ficha.</div>' +
+      '<select class="fc u-mt6" data-cot-act aria-label="Actividad del cliente"><option value="">— Actividad —</option>' + actividades().map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select>';
+    h = '<div class="ui-lat-h u-mt10">Enlatados · ' + esc(act) + ' · 12 meses</div>';
+    var E = v.enl; if (!E) return h + '<div class="ui-nota-t">Calculando…</div>';
+    var op = E.opciones || [], conP = op.filter(function (o) { return o.mes != null; });
+    var lin = function (t, sub, mes, m12, cls) { return '<div class="cot-an-i"><span>' + t + (sub ? '<span class="cot-sub">' + sub + '</span>' : '') + '</span><div class="cot-an-m' + (cls ? ' ' + cls : '') + '">' + mes + ' · <span class="ui-num">' + m12 + '</span></div></div>'; };
+    h += lin('GIWA', 'implementación + <span class="cot-n">12</span> abonos', '<span class="ui-num">' + fmt(E.giwa_mes) + '</span>/mes', fmt(E.giwa_12), 'ui-p-contratado');
+    op.forEach(function (o) {
+      h += lin(o.url ? '<a class="ui-lnk ui-azul" href="' + esc(o.url) + '" target="_blank" rel="noopener">' + esc(o.nombre) + '</a>' : esc(o.nombre),
+        [o.usuarios ? '<span class="cot-n">' + o.usuarios + '</span> usuario' + (o.usuarios === 1 ? '' : 's') : '', esc(o.nota || ''), esc(o.cubre || '')].filter(Boolean).join(' · '),
+        o.mes != null ? '<span class="ui-num">' + fmt(o.mes) + '</span>/mes' : 'sin precio', o.mes != null ? fmt(o.m12) : '—'); });
+    if (!op.length) h += '<div class="ui-nota-t">Todavía no hay enlatados de esta actividad.</div>';
+    var gana = conP.filter(function (o) { return o.gana; }), puede = conP.filter(function (o) { return !o.gana && o.abono_max != null; });
+    if (conP.length && !gana.length && !puede.length) h += '<div class="ui-nota-t ui-p-pendiente u-mt6">A <span class="ui-num">12</span> meses GIWA no gana por precio: aun sin abono, la implementación supera al enlatado. El argumento es lo que el enlatado no resuelve.</div>';
+    if (gana.length) h += '<div class="ui-nota-t ui-e-finalizado u-mt6">A <span class="ui-num">12</span> meses GIWA cuesta menos que ' + gana.map(function (o) { return esc(o.nombre); }).join(', ') + '.</div>';
+    puede.forEach(function (o) { h += '<div class="ui-nota-t u-mt6">Contra ' + esc(o.nombre) + ' gana con un abono de hasta <span class="ui-num">' + fmt(o.abono_max) + '</span> por mes.</div>'; });
+    return h + '<div class="ui-barra u-mt10">' + uiBtn('Buscar enlatados', 'buscar', 's', 'data-cot="enl-buscar"') + '<span class="ui-nota-t">Gemini propone; vos elegís cuáles quedan.</span></div>';
+  }
+  // Buscar enlatados con Gemini (puente de Apps Script): propone; lo que se tilda queda en la tabla para todos
+  async function enlBuscar(b) {
+    var v = dev(), act = (empresa() || {}).actividad; if (!act) return;
+    var ya = ((v.enl || {}).opciones || []).map(function (o) { return o.nombre; });
+    b.disabled = true; var txt = b.innerHTML; b.textContent = 'Buscando…';
+    var r; try { r = await puente('enlatadosGemini', { actividad: act, ya: ya }); } catch (e) { r = { ok: false, msg: e.message }; }
+    b.disabled = false; b.innerHTML = txt;
+    if (!r || !r.ok) return toast((r && r.msg) || 'No se pudo buscar', 'err');
+    var O = r.opciones || []; if (!O.length) return toast('Gemini no encontró otros enlatados', 'ok');
+    var m = modal('m-enl', 'Enlatados · ' + act,
+      '<div class="ui-nota-t u-mb6">Revisá antes de guardar: Gemini puede equivocarse con los precios. Se guardan con la fecha de hoy.</div>' +
+      O.map(function (o, i) { return '<label class="cot-tarea"><input type="checkbox" data-enl-i="' + i + '" checked><span class="ui-f1">' + esc(o.nombre) +
+        '<span class="cot-sub">' + [o.cubre, o.usuarios ? o.usuarios + ' usuarios' : '', o.nota].filter(Boolean).map(esc).join(' · ') + (o.url ? ' · <a class="ui-lnk ui-azul" href="' + esc(o.url) + '" target="_blank" rel="noopener">ver precio</a>' : '') + '</span></span>' +
+        '<span class="ui-num">' + (o.precio_mes != null ? fmt(o.precio_mes, o.moneda) + '/mes' : 'sin precio') + '</span></label>'; }).join(''),
+      '<button class="btn bg" data-cerrar="m-enl">Cancelar</button><button class="btn bp" data-enl-ok="1">Guardar los tildados</button>');
+    m.onclick = async function (ev) { var ok = ev.target.closest('[data-enl-ok]'); if (!ok) return;
+      var filas = O.filter(function (o, i) { var c = m.querySelector('[data-enl-i="' + i + '"]'); return c && c.checked; })
+        .map(function (o) { return { actividad: act, nombre: o.nombre, cubre: o.cubre || null, precio_mes: o.precio_mes, moneda: o.moneda, usuarios: o.usuarios, url: o.url || null, nota: o.nota || null }; });
+      if (!filas.length) return closeM('m-enl');
+      ok.disabled = true; var q = await db().from('enlatados').insert(filas); ok.disabled = false;
+      if (q.error) return toast(q.error.message, 'err');
+      closeM('m-enl'); toast('Enlatados guardados', 'ok'); estimar(CN.i); };
+  }
   // Estado de pantalla del cuestionario (no se guarda): qué pregunta está abierta, qué notas se ven, filtro
   var UI = { abre: {}, nota: {}, solo: false };
   function h1(n) { return String(Math.round((Number(n) || 0) * 10) / 10).replace('.', ','); }
@@ -357,7 +417,8 @@
     var ab = propio(v) ? v.mant.abono || 0 : 0;
     h += '<div class="ui-lat-h u-mt10">Análisis del abono</div>';
     if (!propio(v)) h += '<div class="ui-nota-t">' + (v.mant.on ? 'El mantenimiento es compartido con otro desarrollo.' : 'Sin mantenimiento: no hay abono mensual.') + '</div>';
-    else h += kv('Abono · <span class="cot-n">' + h1(v.mant.hs) + '</span> h por mes', fmt(ab), 'ui-p-abono');
+    else h += kv('Abono · <span class="cot-n">' + h1(v.mant.hs) + '</span> h por mes', fmt(ab), 'ui-p-abono') +
+      (total(v) > 0 ? kv('Sobre el desarrollo · lo vendido, <span class="cot-n">22,7</span> a <span class="cot-n">25</span> %', String(Math.round(ab / total(v) * 1000) / 10).replace('.', ',') + ' % por mes') : '');
     h += kv('Relación a <span class="cot-n">12</span> meses', fmt(total(v) + 12 * ab));
     if (CN.devs.filter(function (d) { return d.tipo; }).length > 1) h += kv('Total del proyecto', fmt(CN.devs.reduce(function (s, d) { return s + (d.tipo ? total(d) : 0); }, 0)), 'ui-p-contratado');
     // Sin análisis interno (Política de precios, 26/11/2026): no hay costo ni margen hasta tener el costo real de la hora
@@ -588,18 +649,34 @@
 
   // ── Popups de Incluye ──
   function mantPop() {
-    var v = dev(), mt = v.mant, sop = soporte();
+    var v = dev(), mt = v.mant, sop = horaAbono(v), t0 = tareas(v);
     var otros = CN.devs.map(function (d, i) { return d.tipo && i !== CN.i && propio(d) ? '<option value="' + i + '"' + (String(mt.comparte) === String(i) ? ' selected' : '') + '>' + esc(tipoNom(d.tipo)) + ' · ' + esc(d.titulo || 'Sin título') + '</option>' : ''; }).join('');
+    // Tareas del mes (Política de precios, 01/12/2026): se tildan las que corresponden; Ajustes, hasta sus horas
+    var filas = TAREAS.map(function (x) { var on = Number(t0[x[0]]) > 0, max = tareaH(x);
+      return '<div class="cot-tarea"><label class="u-row6 ui-f1"><input type="checkbox" data-mt-t="' + x[0] + '"' + (on ? ' checked' : '') + '> ' + x[1] + '</label>' +
+        (x[0] === 'ajustes' ? '<input class="fc ui-num cot-est-n" type="number" min="0" max="' + max + '" step="0.5" data-mt-h="ajustes" value="' + (on ? Number(t0.ajustes) : max) + '" aria-label="Horas de ajustes"><span class="ui-nota-t">de <span class="ui-num">' + h1(max) + '</span> h</span>'
+          : '<span class="ui-num ui-nota-t">' + h1(max) + ' h</span>') + '</div>'; }).join('');
     var m = modal('m-mant', 'MMR de ' + (v.titulo || tipoNom(v.tipo)),
-      '<div class="g2"><div class="fg"><label class="fl" for="mt-hs">Horas por mes · sugerido <span class="ui-num">' + mantHs(v) + '</span> h</label><input class="fc u-tr" type="number" min="1" step="0.5" id="mt-hs" value="' + mt.hs + '"></div>' +
-      '<div class="fg"><label class="fl" for="mt-ab">Abono mensual · <span id="mt-sug"></span></label><input class="fc u-tr" type="number" min="0" id="mt-ab" data-monto value="' + (mt.abono || 0) + '"></div></div>' +
-      '<div class="u-s11-mt">Incluye ' + mantTxt(v) + '. Hora de soporte <span class="ui-num">' + fmt(sop) + '</span>. Ajuste por IPC cada <span class="ui-num">3</span> meses. El monto es tuyo: cambialo si querés.</div>' +
+      '<div class="ui-lat-h">Tareas del mes</div>' + filas +
+      '<div class="ui-kv u-mt10"><span>Horas por mes · tope <span class="ui-num">' + h1(topeAbono()) + '</span> h</span><span class="ui-num" id="mt-hs-v"></span></div>' +
+      '<div class="fg u-mt10"><label class="fl" for="mt-ab">Abono mensual · <span id="mt-sug"></span></label><input class="fc u-tr" type="number" min="0" id="mt-ab" data-monto value="' + (mt.manual ? mt.abono || '' : '') + '" placeholder="El sugerido"></div>' +
+      '<div class="u-s11-mt" id="mt-pct"></div>' +
+      '<div class="u-s11-mt">Horas × valor hora <span class="ui-num">' + fmt(Math.round(sop)) + '</span>. Ajuste por IPC cada <span class="ui-num">3</span> meses. El monto es tuyo: cambialo si querés.</div>' +
       (otros ? '<div class="fg u-mt10"><label class="fl" for="mt-comp">Compartido con</label><select class="fc" id="mt-comp"><option value="">No, es propio de este desarrollo</option>' + otros + '</select></div>' : ''),
       '<button class="btn bg" data-cerrar="m-mant">Cancelar</button><button class="btn bp" data-mt-ok="1">Listo</button>');
-    var sug = function () { set('mt-sug', 'sugerido <span class="ui-num">' + fmt(Math.round((Number(document.getElementById('mt-hs').value) || 0) * sop)) + '</span>'); };
-    m.oninput = sug; sug();
+    var leer = function () { var t = {};
+      TAREAS.forEach(function (x) { var cb = m.querySelector('[data-mt-t="' + x[0] + '"]'); if (!cb || !cb.checked) return;
+        var h = x[0] === 'ajustes' ? Math.min(tareaH(x), Math.max(0, Number((m.querySelector('[data-mt-h="ajustes"]') || {}).value) || 0)) : tareaH(x);
+        if (h > 0) t[x[0]] = h; });
+      var hs = Math.min(topeAbono(), Math.round(Object.keys(t).reduce(function (s, k) { return s + t[k]; }, 0) * 100) / 100);
+      return { t: t, hs: hs, s2: Math.round(hs * sop) }; };
+    var sug = function () { var L = leer(), ab = Number(document.getElementById('mt-ab').value) || L.s2, tot = total(v);
+      set('mt-hs-v', h1(L.hs) + ' h'); set('mt-sug', 'sugerido <span class="ui-num">' + fmt(L.s2) + '</span>');
+      set('mt-pct', tot > 0 ? 'Sobre el desarrollo: <span class="ui-num">' + String(Math.round(ab / tot * 1000) / 10).replace('.', ',') + ' %</span> por mes · lo vendido hasta hoy: <span class="ui-num">22,7</span> a <span class="ui-num">25</span> %' : ''); };
+    m.oninput = sug; m.onchange = sug; sug();
     m.onclick = function (ev) { if (!ev.target.closest('[data-mt-ok]')) return;
-      var hs = Number(document.getElementById('mt-hs').value) || 5, ab = Number(document.getElementById('mt-ab').value) || 0, s2 = Math.round(hs * sop), cp = (document.getElementById('mt-comp') || {}).value || '';
+      var L = leer(), hs = L.hs, s2 = L.s2, ab = Number(document.getElementById('mt-ab').value) || 0, cp = (document.getElementById('mt-comp') || {}).value || '';
+      v.mant.tareas = L.t;
       v.mant.on = true; v.mant.hs = hs; v.mant.abono = ab || s2; v.mant.manual = !!ab && ab !== s2; v.mant.comparte = cp === '' ? null : Number(cp);
       closeM('m-mant'); cambio(); };
   }
@@ -730,7 +807,7 @@
       '<div class="u-s11"><b>Alcance · Fase 1</b></div>' + li(M.filter(function (m) { return si(v, m.id) && v.etapa[m.id] !== 'futura'; })) +
       '<div class="u-s11"><b>Fase 2</b></div>' + li(M.filter(function (m) { return si(v, m.id) && v.etapa[m.id] === 'futura'; })) +
       '<div class="u-s11"><b>No incluye</b></div>' + li(M.filter(function (m) { return v.r[m.id] === 'No'; })) +
-      (v.mant.on ? '<div class="u-s11">Incluye mantenimiento: <span class="ui-num">' + v.mant.hs + '</span> h por mes (monitoreo, reunión mensual, análisis y ajustes), ajuste por IPC cada <span class="ui-num">3</span> meses.</div>' : '') +
+      (v.mant.on ? '<div class="u-s11">Incluye mantenimiento: <span class="ui-num">' + v.mant.hs + '</span> h por mes (' + mantTxt(v) + '), ajuste por IPC cada <span class="ui-num">3</span> meses.</div>' : '') +
       '<div class="u-s11 ui-p-pendiente"><b>Pendientes</b></div>' + li(pend(v));
   }
   function relevado() {
@@ -847,7 +924,7 @@
     set('re-msg', RE.msg + (RE.propuesta ? '<div class="fg u-mt10"><label class="fl" for="re-prop">Propuesta para el cliente</label><textarea class="fc" rows="4" id="re-prop">' + esc(RE.propuesta) + '</textarea></div>' : ''));
     reTotal();
   }
-  function reAbono() { return RE.mrr === false ? 0 : RE.abono != null ? RE.abono : Math.round(mantHs(RE) * soporte()); }
+  function reAbono() { return RE.mrr === false ? 0 : RE.abono != null ? RE.abono : Math.round(mantHs(RE) * horaAbono(RE)); }
   // Lo que suma: cada funcionalidad tildada con sus horas y su monto, y el total (16/11/2026)
   function reSuma() {
     var b = document.getElementById('re-suma'); if (!b) return;
@@ -1004,7 +1081,7 @@
   function soloCambios(d, o) {
     var j = JSON.stringify, partes = function (x, ks) { return j(ks.map(function (k) { return x[k]; })); };
     // Del mantenimiento cuenta lo que se elige; la hora de soporte y lo estimado sin abono los calcula la pantalla
-    var mant = function (m) { return !m.on ? 'no' : m.comparte != null ? 'con' + m.comparte : partes(m, ['id', 'hs', 'abono', 'ipc', 'modalidad']); };
+    var mant = function (m) { return !m.on ? 'no' : m.comparte != null ? 'con' + m.comparte : partes(m, ['id', 'hs', 'abono', 'ipc', 'modalidad', 'tareas']); };
     var r = Object.assign({}, d, { minuta: {} });
     Object.keys(d.minuta).forEach(function (k) { if (j(d.minuta[k]) !== j(o.minuta[k])) r.minuta[k] = d.minuta[k]; });
     ['fecha_cierre', 'sponsor', 'owner', 'resumen'].forEach(function (k) { if (d[k] === o[k]) delete r[k]; });
@@ -1087,8 +1164,9 @@
       if (a === 'ter') return terPop();
       if (a === 'corregir') return corregir(b.getAttribute('data-b'));
       if (a === 'precio-sug') { dev().precio = 0; return cambio(); }
+      if (a === 'enl-buscar') return enlBuscar(b);
       if (a === 'mant-i' || a === 'mant-quitar') { CN.i = Number(b.getAttribute('data-i')); if (a === 'mant-i') return mantPop(); dev().mant.on = false; return cambio(); }
-      if (a === 'mant-on') { var vm = dev(); vm.mant.on = true; if (!vm.mant.manual) { vm.mant.hs = mantHs(vm); vm.mant.abono = Math.round(vm.mant.hs * soporte()); } return mantPop(); }
+      if (a === 'mant-on') { var vm = dev(); vm.mant.on = true; if (!vm.mant.manual) { vm.mant.hs = mantHs(vm); vm.mant.abono = Math.round(vm.mant.hs * horaAbono(vm)); } return mantPop(); }
       if (a.indexOf('inc:') === 0) return incPop(a.slice(4));
     };
     el.onchange = function (ev) {
@@ -1103,10 +1181,13 @@
       if (t.id === 'cot-nom') { CN.nombre = t.value.trim(); return auto(); }
       if (t.id === 'cot-cierre') { CN.fecha_cierre = t.value; return auto(); }
       if (t.id === 'cot-precio') { dev().precio = Number(t.value) || 0; return cambio(); }
+      // Actividad del cliente desde el Análisis económico: queda guardada en la empresa (01/12/2026)
+      if (t.hasAttribute('data-cot-act')) { var ea = empresa(), av = t.value; if (!ea || !av) return;
+        db().rpc('cot_actividad', { emp: ea.id, act: av }).then(function (r) { if (r.error) return toast(r.error.message, 'err'); ea.actividad = av; estimar(CN.i); }); return; }
       if (t.hasAttribute('data-cot-v')) { var kv = t.getAttribute('data-cot-v'); dev()[kv] = kv === 'objetivo' ? t.value.trim() : t.value; return auto(); }
       if (t.id === 'cot-min') { CN.minuta.texto = t.value; if (!CN.minuta.objetivo || CN.minuta.objetivo === CN.minuta._obj) { CN.minuta.objetivo = t.value; CN.minuta._obj = t.value; } return auto(); }
       if (t.hasAttribute('data-cot-ck')) { var k = t.getAttribute('data-cot-ck'), v = dev();
-        if (k === 'mant') { v.mant.on = t.checked; if (t.checked) { if (!v.mant.manual) { v.mant.hs = mantHs(v); v.mant.abono = Math.round(v.mant.hs * soporte()); } mantPop(); } return cambio(); }
+        if (k === 'mant') { v.mant.on = t.checked; if (t.checked) { if (!v.mant.manual) { v.mant.hs = mantHs(v); v.mant.abono = Math.round(v.mant.hs * horaAbono(v)); } mantPop(); } return cambio(); }
         if (k === 'ter') { if (t.checked) return terPop(); delete v.ext._terceros; return cambio(); }
         if (k.indexOf('inc:') === 0) { var mid = k.slice(4); if (t.checked) { v.r[mid] = 'Sí'; incPop(mid); } else { delete v.r[mid]; limpiar(v, mid); } return cambio(); }
       }

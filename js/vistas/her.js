@@ -296,7 +296,7 @@
     el.onchange = function (ev) {
       var id = ev.target.id;
       if (id === 'mk-tipo') { MK.tipo = ev.target.value; return pintar(el); }
-      if (S.sub === 'pol' && ev.target.hasAttribute('data-pol-tipo')) return POL.cambio(ev, el, function () { pintar(el); });
+      if (S.sub === 'pol' && (ev.target.hasAttribute('data-pol-tipo') || ev.target.hasAttribute('data-enl'))) return POL.cambio(ev, el, function () { pintar(el); });
       SIM.cambio(ev);
       if (id === 'nd-emp') elegirEmp(ev.target.value);
       if (id === 'nd-cont') elegirCont(ev.target.value);
@@ -308,7 +308,7 @@
       if (ev.target.closest('[data-her-ev]')) return evaluarHer(el);
       var mj = ev.target.closest('[data-mj]'); if (mj) return accionMejoras(el, mj);
       var mk = ev.target.closest('[data-mk-act]'); if (mk) return actualizarMk(el, mk.getAttribute('data-mk-act'));
-      if (S.sub === 'pol' && ev.target.closest('[data-pol]')) return POL.clic(ev, el, function () { pintar(el); });
+      if (S.sub === 'pol' && ev.target.closest('[data-pol],[data-pol-enl-borrar]')) return POL.clic(ev, el, function () { pintar(el); });
       SIM.clic(ev, el);
     };
   };

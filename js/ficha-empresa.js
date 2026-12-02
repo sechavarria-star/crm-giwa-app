@@ -29,6 +29,8 @@
           '<div class="fg"><label class="fl" for="fe-a">Alias</label><input class="fc" id="fe-a"></div></div>' +
         '<div class="g2"><div class="fg"><label class="fl" for="fe-tier">Tier</label><select class="fc" id="fe-tier"></select></div>' +
           '<div class="fg"><label class="fl" for="fe-rb">Rubro</label><select class="fc" id="fe-rb"></select></div></div>' +
+        // Actividad (01/12/2026): lista de Configuración › Listas; el Cotizador compara con los enlatados de esa actividad
+        '<div class="fg"><label class="fl" for="fe-act">Actividad</label><select class="fc" id="fe-act"></select></div>' +
         '<div class="g2"><div class="fg"><label class="fl" for="fe-loc">Localidad</label><select class="fc" id="fe-loc"></select></div>' +
           '<div class="fg"><label class="fl" for="fe-prov">Provincia</label><select class="fc" id="fe-prov"></select></div></div>' +
         '<div class="fg"><label class="fl" for="fe-web">Web</label><input class="fc" id="fe-web" type="url"></div>' +
@@ -85,7 +87,7 @@
   }
   async function cargarBase(empresaId) {
     var q = [
-      db().from('cot_config').select('clave,valor').in('clave', ['RazonSocial_CondicionFiscal', 'Empresa_Rubro', 'Empresa_Localidad', 'Empresa_Provincia', 'Contacto_AreaTrabajo', 'Contacto_Puesto']),
+      db().from('cot_config').select('clave,valor').in('clave', ['RazonSocial_CondicionFiscal', 'Empresa_Rubro', 'Empresa_Actividad', 'Empresa_Localidad', 'Empresa_Provincia', 'Contacto_AreaTrabajo', 'Contacto_Puesto']),
       db().from('tier').select('id').order('id'),
       db().from('empresas').select('id,nombre').order('nombre')
     ];
@@ -100,6 +102,7 @@
     F.L = {
       cf: lista(cfg, 'RazonSocial_CondicionFiscal', ['Responsable Inscripto', 'Monotributista', 'Exento']),
       rubros: lista(cfg, 'Empresa_Rubro', ['Tecnología', 'Salud', 'Retail', 'Finanzas', 'Otro']),
+      actividades: lista(cfg, 'Empresa_Actividad'),
       localidades: lista(cfg, 'Empresa_Localidad'), provincias: lista(cfg, 'Empresa_Provincia'),
       areas: lista(cfg, 'Contacto_AreaTrabajo', ['IT', 'Comercial', 'Finanzas', 'RRHH', 'Dirección']),
       puestos: lista(cfg, 'Contacto_Puesto', ['CEO', 'CTO', 'Gerente', 'Analista', 'Otro'])
@@ -135,6 +138,7 @@
       $('fe-web').value = e.web || ''; $('fe-logo').value = e.logo || ''; $('fe-di').value = e.drive_interno || '';
       $('fe-tier').innerHTML = opciones(F.tiers, e.tier_id, '— Tier —');
       $('fe-rb').innerHTML = opciones(F.L.rubros, e.rubro, '— Rubro —');
+      $('fe-act').innerHTML = opciones(F.L.actividades, e.actividad, '— Actividad —');
       $('fe-loc').innerHTML = opciones(F.L.localidades, e.localidad, '— Localidad —');
       $('fe-prov').innerHTML = opciones(F.L.provincias, e.provincia, '— Provincia —');
       $('fe-rs').innerHTML = '';
@@ -205,7 +209,7 @@
     var id = v('fe-id');
     try {
       var res = await llamar({
-        empresa: { id: id, razon: n, alias: v('fe-a'), tier: v('fe-tier'), rubro: v('fe-rb'), localidad: v('fe-loc'),
+        empresa: { id: id, razon: n, alias: v('fe-a'), tier: v('fe-tier'), rubro: v('fe-rb'), actividad: v('fe-act'), localidad: v('fe-loc'),
                    provincia: v('fe-prov'), web: v('fe-web'), logo: v('fe-logo'), drive_int: v('fe-di') },
         razones: rs, borrarRazones: F.borrar, contactos: cons });
       closeM('m-ficha'); toast(id ? 'Empresa actualizada' : 'Empresa creada', 'ok');

@@ -338,6 +338,11 @@ input.ui-monto { text-align: right; font-family: var(--f-num); }
 .cot-res { display: flex; width: 100%; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 0 4px var(--e4); color: var(--texto2); font-family: var(--f-texto); font-size: var(--t-m); text-align: left; cursor: pointer; }
 .cot-res .ui-ico { width: 12px; height: 12px; flex: none; }
 .cot-op-l { display: flex; align-items: center; gap: 8px; }
+/* Abono por tareas y enlatados en el Cotizador (01/12/2026) */
+.cot-tarea { display: flex; align-items: center; gap: 8px; padding: var(--e1) 0; font-size: var(--t-m); }
+.pol-enl { display: grid; grid-template-columns: minmax(0, 2fr) 110px 76px 70px minmax(0, 2fr) 32px; gap: var(--e2); align-items: center; padding: var(--e1) 0; border-bottom: 1px solid var(--marco); }
+.pol-enl .fc { height: 28px; padding: 0 6px; font-size: var(--t-s); min-width: 0; }
+@media (max-width: 900px) { .pol-enl { grid-template-columns: 1fr 1fr; } }
 /* Herramientas › Política económica (30/11/2026) */
 .pol-f { display: flex; align-items: center; gap: var(--e3); padding: var(--e2) 0; border-bottom: 1px solid var(--marco); font-size: var(--t-m); }
 .pol-f[hidden] { display: none; }
