@@ -328,12 +328,20 @@
     puede.forEach(function (o) { h += '<div class="ui-nota-t u-mt6">Contra ' + esc(o.nombre) + ' gana con un abono de hasta <span class="ui-num">' + fmt(o.abono_max) + '</span> por mes.</div>'; });
     return h + '<div class="ui-barra u-mt10">' + uiBtn('Buscar enlatados', 'buscar', 's', 'data-cot="enl-buscar"') + '<span class="ui-nota-t">Gemini propone; vos elegís cuáles quedan.</span></div>';
   }
-  // Buscar enlatados con Gemini (función enlatados-buscar de Supabase, con la clave de Configuración): propone; lo que se tilda queda para todos
+  // Buscar enlatados con Gemini (desde la base, con la clave de Configuración): propone; lo que se tilda queda para todos
   async function enlBuscar(b) {
     var v = dev(), act = (empresa() || {}).actividad; if (!act) return;
     var ya = ((v.enl || {}).opciones || []).map(function (o) { return o.nombre; });
     b.disabled = true; var txt = b.innerHTML; b.textContent = 'Buscando…';
-    var r; try { var q0 = await sb().functions.invoke('enlatados-buscar', { body: { actividad: act, ya: ya } }); r = q0.error ? { ok: false, msg: q0.error.message } : q0.data; } catch (e) { r = { ok: false, msg: e.message }; }
+    // La base llama a Gemini con la clave de Configuración (enl_buscar, con pg_net) y acá se espera la respuesta
+    var r; try { var rid = await rpc('enl_buscar', { act: act, ya: ya });
+      for (var i = 0; i < 45; i++) { await new Promise(function (ok) { setTimeout(ok, 2000); }); r = await rpc('enl_buscar_resultado', { rid: rid }); if (r && r.listo) break; }
+      if (!r || !r.listo) r = { ok: false, msg: 'Gemini no respondió: probá de nuevo.' };
+      if (!r.ok && / 429$/.test(r.msg || '')) r.msg = 'La búsqueda web de Gemini no está habilitada en la clave: hay que activar la facturación en Google AI Studio.';
+      var nn = function (x) { return x === null || x === undefined || x === '' || isNaN(Number(x)) ? null : Number(x); };
+      if (r.ok) r.opciones = (r.opciones || []).filter(function (o) { return o && o.nombre; }).slice(0, 6).map(function (o) {
+        return { nombre: String(o.nombre), cubre: String(o.cubre || ''), precio_mes: nn(o.precio_mes), moneda: o.moneda === 'USD' ? 'USD' : 'ARS', usuarios: nn(o.usuarios), url: String(o.url || ''), nota: String(o.nota || '') }; });
+    } catch (e) { r = { ok: false, msg: e.message }; }
     b.disabled = false; b.innerHTML = txt;
     if (!r || !r.ok) return toast((r && r.msg) || 'No se pudo buscar', 'err');
     var O = r.opciones || []; if (!O.length) return toast('Gemini no encontró otros enlatados', 'ok');

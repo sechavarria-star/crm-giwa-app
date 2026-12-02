@@ -22,7 +22,8 @@ Idioma: español rioplatense, informal. Respuestas cortas.
   el módulo `listo:true`. Lo que no está listo abre el CRM actual.
 - **Apps Script** (Drive, carpeta «GIWA - CRM/CODE CRM»): queda para Drive y Gmail (`Puente.js`).
 - **Gemini:** la clave se carga en Configuración › Telegram (`crm_giwa.secretos`) y sólo la leen las funciones de
-  Supabase (`factura-leer`, `enlatados-buscar`) con service_role. Las funciones están en `supabase/functions/`.
+  Supabase (`factura-leer`, con service_role) y la base (`enl_buscar`, con pg_net). Modelo vigente: `gemini-3.5-flash-lite`
+  (`gemini-2.5-flash` ya no está disponible para la clave). La búsqueda web necesita la facturación activa en Google AI Studio.
 
 ## Seguridad
 
@@ -108,7 +109,7 @@ Documento: «Política de precios GIWA» (claude.ai). Los valores se cambian en 
   Se guardan en `minuta.mant_tareas`. Se muestra el % sobre el desarrollo.
 - Mercado: Upwork, Córdoba Implementador y Programador IA, Buenos Aires (`mercado_comparar`); pesos por IPC, dólares por TC.
 - Enlatados (`enlatados`, por actividad de la empresa): GIWA (implementación + 12 abonos) contra cada uno, **sólo a 12 meses**
-  (`cot_enlatados`). «Buscar enlatados» usa Gemini desde la función de Supabase `enlatados-buscar`; cualquiera del equipo guarda y corrige.
+  (`cot_enlatados`). «Buscar enlatados» llama a Gemini desde la base (`enl_buscar` con pg_net, búsqueda web de Google); cualquiera del equipo guarda y corrige.
 - Las propuestas guardadas no se recalculan.
 
 ## Decisiones vigentes
