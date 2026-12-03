@@ -18,3 +18,15 @@ async function puente(accion, datos) {
   if (!j.ok) throw new Error(j.msg || 'No se pudo hacer en Google');
   return j;
 }
+
+// Gemini desde la base (02/12/2026): una sola clave, la de Configuración, que no sale de la base.
+// fn pide (devuelve un número de pedido) y gemini_resultado trae la respuesta cuando llega: {ok, msg, texto, json}.
+async function geminiBase(fn, params) {
+  var p = await db().rpc(fn, params); if (p.error) throw new Error(p.error.message);
+  for (var i = 0; i < 60; i++) {
+    await new Promise(function (ok) { setTimeout(ok, 2000); });
+    var r = await db().rpc('gemini_resultado', { rid: p.data }); if (r.error) throw new Error(r.error.message);
+    if (r.data && r.data.listo) { if (!r.data.ok) throw new Error(r.data.msg || 'Gemini no respondió'); return r.data; }
+  }
+  throw new Error('Gemini no respondió: probá de nuevo.');
+}

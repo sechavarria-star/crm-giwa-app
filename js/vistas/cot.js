@@ -11,7 +11,7 @@
    Por desarrollo: Incluye (Mantenimiento propio o compartido, Costos que paga
    GIWA), Funcionalidades (cuestionario en tres zonas: por contestar · incluye y
    por definir · Lo que suma) y Lo que suma con el análisis del abono (12/11/2026).
-   En la reunión: minuta o README, tildar desde el texto (función cot-interpretar).
+   En la reunión: minuta o README, tildar desde el texto (Gemini desde la base: cot_interpretar_pedir).
    Reutilizar: un proyecto anterior para otra empresa, en un solo modal.
    El alta se guarda sola en este navegador hasta que se graba.
    ══════════════════════════════════════════════════════════════════════ */
@@ -333,14 +333,9 @@
     var v = dev(), act = (empresa() || {}).actividad; if (!act) return;
     var ya = ((v.enl || {}).opciones || []).map(function (o) { return o.nombre; });
     b.disabled = true; var txt = b.innerHTML; b.textContent = 'Buscando…';
-    // La base llama a Gemini con la clave de Configuración (enl_buscar, con pg_net) y acá se espera la respuesta
-    var r; try { var rid = await rpc('enl_buscar', { act: act, ya: ya });
-      for (var i = 0; i < 45; i++) { await new Promise(function (ok) { setTimeout(ok, 2000); }); r = await rpc('enl_buscar_resultado', { rid: rid }); if (r && r.listo) break; }
-      if (!r || !r.listo) r = { ok: false, msg: 'Gemini no respondió: probá de nuevo.' };
-      if (!r.ok && / 429$/.test(r.msg || '')) r.msg = 'La búsqueda web de Gemini no está habilitada en la clave: hay que activar la facturación en Google AI Studio.';
-      var nn = function (x) { return x === null || x === undefined || x === '' || isNaN(Number(x)) ? null : Number(x); };
-      if (r.ok) r.opciones = (r.opciones || []).filter(function (o) { return o && o.nombre; }).slice(0, 6).map(function (o) {
-        return { nombre: String(o.nombre), cubre: String(o.cubre || ''), precio_mes: nn(o.precio_mes), moneda: o.moneda === 'USD' ? 'USD' : 'ARS', usuarios: nn(o.usuarios), url: String(o.url || ''), nota: String(o.nota || '') }; });
+    var r; try { var g0 = await geminiBase('enl_buscar', { act: act, ya: ya }), nn = function (x) { return x === null || x === undefined || x === '' || isNaN(Number(x)) ? null : Number(x); };
+      r = { ok: true, opciones: (((g0.json || {}).opciones) || []).filter(function (o) { return o && o.nombre; }).slice(0, 6).map(function (o) {
+        return { nombre: String(o.nombre), cubre: String(o.cubre || ''), precio_mes: nn(o.precio_mes), moneda: o.moneda === 'USD' ? 'USD' : 'ARS', usuarios: nn(o.usuarios), url: String(o.url || ''), nota: String(o.nota || '') }; }) };
     } catch (e) { r = { ok: false, msg: e.message }; }
     b.disabled = false; b.innerHTML = txt;
     if (!r || !r.ok) return toast((r && r.msg) || 'No se pudo buscar', 'err');
@@ -987,8 +982,10 @@
     if (a === 'leer') {
       if ((RE.minuta = document.getElementById('re-min').value).trim().length < 40) { RE.msg = 'Escribí o pegá un poco más de texto.'; return rePinta(); }
       set('re-msg', 'Leyendo…');
-      var r = await sb().functions.invoke('cot-interpretar', { body: { texto: RE.minuta, tipo: RE.tipo } });
-      if (r.error || !r.data || !r.data.ok) { RE.msg = (r.data && r.data.msg) || 'La lectura todavía no está activa: falta cargar la función en Supabase.'; return rePinta(); }
+      // Gemini desde la base (cot_interpretar_pedir): sólo quedan los ids que existen en el catálogo
+      var r = { data: null }; try { var gj = (await geminiBase('cot_interpretar_pedir', { texto: RE.minuta, tipo: RE.tipo })).json || {};
+        r.data = { ok: true, titulo: gj.titulo || '', sistemas: gj.sistemas || [], wa_msj: Number(gj.wa_mensajes_mes) || 0, propuesta: gj.propuesta || '', modulos: (gj.modulos || []).filter(function (m) { return m && mod(RE, m.id); }) };
+      } catch (e) { RE.msg = e.message; return rePinta(); }
       var si2 = r.data.modulos.filter(function (m) { return !m.opcional && mod(RE, m.id); }), op = r.data.modulos.filter(function (m) { return m.opcional && mod(RE, m.id); });
       si2.forEach(function (m) { if (!si(RE, m.id)) RE.ia[m.id] = 1; RE.r[m.id] = 'Sí'; }); conMadres(RE);
       var integ = (C.ini.reglas.integ || []).filter(function (id) { return si(RE, id); })[0];

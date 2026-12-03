@@ -21,9 +21,11 @@ Idioma: español rioplatense, informal. Respuestas cortas.
 - **Vistas:** `js/vistas/<modulo>.js` define `VISTAS['<modulo>']`; en `js/app.js` se marca
   el módulo `listo:true`. Lo que no está listo abre el CRM actual.
 - **Apps Script** (Drive, carpeta «GIWA - CRM/CODE CRM»): queda para Drive y Gmail (`Puente.js`).
-- **Gemini:** la clave se carga en Configuración › Telegram (`crm_giwa.secretos`) y sólo la leen las funciones de
-  Supabase (`factura-leer`, con service_role) y la base (`enl_buscar`, con pg_net). Modelo vigente: `gemini-3.5-flash-lite`
-  (`gemini-2.5-flash` ya no está disponible para la clave). La búsqueda web necesita la facturación activa en Google AI Studio.
+- **Gemini, sólo en la base:** una clave, la de Configuración › Telegram (`crm_giwa.secretos`), que no sale de la base.
+  `_gemini_pedir` llama con pg_net al modelo de `cot_config.gemini_modelo` (`gemini-3.5-flash-lite`); la pantalla pide
+  (`factura_leer_pedir`, `cot_interpretar_pedir`, `mercado_gemini_pedir`, `enl_buscar`) y espera con `geminiBase` (`js/puente.js`),
+  que consulta `gemini_resultado`. La búsqueda web (enlatados, valores de mercado) necesita la facturación de la API de Gemini.
+  Las funciones viejas de Supabase (`factura-leer`, `cot-interpretar`) quedaron publicadas sin uso; el Apps Script ya no usa Gemini.
 
 ## Seguridad
 
@@ -109,7 +111,7 @@ Documento: «Política de precios GIWA» (claude.ai). Los valores se cambian en 
   Se guardan en `minuta.mant_tareas`. Se muestra el % sobre el desarrollo.
 - Mercado: Upwork, Córdoba Implementador y Programador IA, Buenos Aires (`mercado_comparar`); pesos por IPC, dólares por TC.
 - Enlatados (`enlatados`, por actividad de la empresa): GIWA (implementación + 12 abonos) contra cada uno, **sólo a 12 meses**
-  (`cot_enlatados`). «Buscar enlatados» llama a Gemini desde la base (`enl_buscar` con pg_net, búsqueda web de Google); cualquiera del equipo guarda y corrige.
+  (`cot_enlatados`). «Buscar enlatados» usa Gemini desde la base (`enl_buscar`); cualquiera del equipo guarda y corrige.
 - Las propuestas guardadas no se recalculan.
 
 ## Decisiones vigentes

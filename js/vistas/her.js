@@ -230,11 +230,13 @@
       '<div class="fg"><label class="fl" for="mk-fecha">Fecha</label><input class="fc" type="date" id="mk-fecha" value="' + isoMas(0) + '"></div></div>' +
       '<div class="mf"><button class="btn bg" data-cerrar="m-mk">Cancelar</button><button class="btn bp" id="mk-ok">Guardar</button></div></div>';
     var g = function (k) { return document.getElementById('mk-' + k).value; }, val = function (k) { return g(k) === '' ? null : Number(g(k)); };
-    // Gemini propone; no se guarda hasta que lo revises y toques Guardar. La clave queda en el Script.
+    // Gemini propone (desde la base, con la clave de Configuración); no se guarda hasta que lo revises y toques Guardar.
     document.getElementById('mk-gem').onclick = async function () {
       var nota = document.getElementById('mk-gem-n'); nota.textContent = 'Buscando…'; this.disabled = true;
       try {
-        var r = await puente('mercadoGemini', { rol: x.rol, fuente: x.fuente, urls: mkUrls(x) });
+        var j = (await geminiBase('mercado_gemini_pedir', { rol: x.rol, fuente: x.fuente, urls: mkUrls(x) })).json || {}, mn = Number(j.min), mx = Number(j.max);
+        if (!(mn > 0) && !(mx > 0)) throw new Error('Gemini no encontró valores. ' + (j.nota || ''));
+        var r = { min: mn > 0 ? mn : null, max: mx > 0 ? mx : null, ref: mn > 0 && mx > 0 ? (mn + mx) / 2 : null, nota: j.nota || '' };
         ['min', 'ref', 'max'].forEach(function (k) { if (r[k] != null) document.getElementById('mk-' + k).value = r[k]; });
         nota.textContent = 'Revisá los valores antes de guardar. ' + (r.nota || '');
       } catch (e) { nota.textContent = e.message; }

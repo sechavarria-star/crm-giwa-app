@@ -17,7 +17,7 @@
    ══════════════════════════════════════════════════════════════════════ */
 /* ── Leer la factura adjunta (14/11/2026) · lo usan Nueva factura y Nuevo gasto ──
    leerFactura(archivo, cuitEmisor) → { datos, revisar[], cargada }
-     La función factura-leer (Gemini) lee y valida (CUIT, totales, CAE); lo que no
+     Gemini lee desde la base (factura_leer_pedir) y acá se valida (CUIT, totales, CAE); lo que no
      se lee vuelve vacío y queda en «revisar». cargada = el comprobante ya existe.
    htmlLeido(L, extra) → la línea compacta de revisión. */
 var FC_ACEPTA = '.pdf,application/pdf,image/png,image/jpeg,image/webp';
@@ -26,14 +26,54 @@ function fcArchivoOk(f) { return !!f && (/\.(pdf|png|jpe?g|webp)$/i.test(f.name)
 async function leerFactura(archivo, conEmisor) {
   if (archivo.size > 10 * 1024 * 1024) throw new Error('El archivo es muy grande (máximo 10 MB)');
   var mime = archivo.type || (/\.pdf$/i.test(archivo.name) ? 'application/pdf' : /\.png$/i.test(archivo.name) ? 'image/png' : 'image/jpeg');
-  var r = await sb().functions.invoke('factura-leer', { body: { base64: await _base64(archivo), mime: mime } });
-  if (r.error || !r.data || !r.data.ok) throw new Error((r.data && r.data.msg) || 'La lectura todavía no está activa: falta cargar la función en Supabase.');
-  var d = r.data.datos, cargada = false;
+  // Gemini desde la base (factura_leer_pedir, 02/12/2026): lee; acá se ordena y se valida
+  var j = (await geminiBase('factura_leer_pedir', { b64: await _base64(archivo), mime: mime })).json || {};
+  var L = fcValidar(j), d = L.datos, cargada = false;
   if (d.tipo && d.numero) {
     var c = await db().rpc('comprobante_cargado', { tipo: d.tipo, nro: d.numero, cuit_emisor: conEmisor ? d.emisor_cuit || null : null });
     cargada = !c.error && c.data === true;
   }
-  return { datos: d, revisar: r.data.revisar || [], cargada: cargada };
+  return { datos: d, revisar: L.revisar, cargada: cargada };
+}
+// Lo que leyó Gemini, ordenado y validado (lo que hacía la función factura-leer): lo que falta o no cierra va a «revisar»
+var FC_TIPOS = ['Factura A', 'Factura B', 'Factura C', 'Nota de crédito A', 'Nota de crédito B', 'Nota de crédito C',
+  'Nota de débito A', 'Nota de débito B', 'Nota de débito C', 'Factura E', 'Recibo', 'Factura del exterior'];
+function fcCuitOk(c) {
+  if (!/^\d{11}$/.test(c)) return false;
+  var p = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2], s = p.reduce(function (a, n, i) { return a + n * Number(c[i]); }, 0), v = 11 - (s % 11);
+  return (v === 11 ? 0 : v === 10 ? 9 : v) === Number(c[10]);
+}
+function fcValidar(r) {
+  var num = function (x) { return x === null || x === undefined || x === '' || isNaN(Number(x)) ? null : Math.round(Number(x) * 100) / 100; };
+  var txt = function (x) { return x === null || x === undefined ? '' : String(x).trim(); }, iso = function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(txt(x)) ? txt(x) : ''; };
+  var d = {
+    tipo: FC_TIPOS.filter(function (t) { return t.toLowerCase() === txt(r.tipo).toLowerCase(); })[0] || '', numero: txt(r.numero), fecha: iso(r.fecha),
+    emisor_cuit: txt(r.emisor_cuit).replace(/\D/g, ''), emisor_razon_social: txt(r.emisor_razon_social), emisor_condicion_iva: txt(r.emisor_condicion_iva),
+    receptor_cuit: txt(r.receptor_cuit).replace(/\D/g, ''), receptor_razon_social: txt(r.receptor_razon_social), receptor_condicion_iva: txt(r.receptor_condicion_iva),
+    moneda: /usd|u\$s|d[oó]lar/i.test(txt(r.moneda)) ? 'USD' : /ars|\$|peso/i.test(txt(r.moneda)) ? 'ARS' : '',
+    neto_gravado: num(r.neto_gravado), no_gravado: num(r.no_gravado),
+    iva: (Array.isArray(r.iva) ? r.iva : []).map(function (x) { return { alicuota: num(x.alicuota), base: num(x.base), monto: num(x.monto) }; }).filter(function (x) { return x.monto !== null; }),
+    otros: (Array.isArray(r.otros) ? r.otros : []).map(function (x) { return { concepto: txt(x.concepto), monto: num(x.monto) }; }).filter(function (x) { return x.monto !== null && x.monto !== 0; }),
+    total: num(r.total), cae: txt(r.cae).replace(/\D/g, ''), cae_vto: iso(r.cae_vto), vence_pago: iso(r.vence_pago), detalle: txt(r.detalle).slice(0, 300), exterior: false };
+  // Del exterior: sin CUIT argentino del emisor; no se le piden CUIT, CAE ni receptor
+  d.exterior = d.tipo === 'Factura del exterior' || d.tipo === 'Factura E' || (!d.emisor_cuit && !d.cae && !!d.emisor_razon_social);
+  if (d.exterior && !d.tipo) d.tipo = 'Factura del exterior';
+  var rev = [], nombres = { tipo: 'tipo', numero: 'número', fecha: 'fecha', emisor_cuit: 'CUIT del emisor', emisor_razon_social: 'razón social del emisor',
+    receptor_cuit: 'CUIT del receptor', receptor_razon_social: 'razón social del receptor', moneda: 'moneda', total: 'total', cae: 'CAE', cae_vto: 'vencimiento del CAE' };
+  var faltan = Object.keys(nombres).filter(function (k) { return !/^recibo$/i.test(d.tipo) || !/^cae/.test(k); })
+    .filter(function (k) { return !d.exterior || !/^(cae|emisor_cuit|receptor_)/.test(k); }).filter(function (k) { return d[k] === '' || d[k] === null; });
+  if (faltan.length) rev.push('No se pudo leer: ' + faltan.map(function (k) { return nombres[k]; }).join(', '));
+  if (d.emisor_cuit && !fcCuitOk(d.emisor_cuit)) rev.push('El CUIT del emisor no es válido');
+  if (d.receptor_cuit && !fcCuitOk(d.receptor_cuit)) rev.push('El CUIT del receptor no es válido');
+  if (d.total !== null && d.total <= 0) rev.push('El total tiene que ser mayor a cero');
+  var iva = d.iva.reduce(function (a, x) { return a + (x.monto || 0); }, 0), otros = d.otros.reduce(function (a, x) { return a + (x.monto || 0); }, 0);
+  if (d.total !== null && d.neto_gravado !== null && (iva || otros || d.no_gravado)) {
+    var s = d.neto_gravado + (d.no_gravado || 0) + iva + otros;
+    if (Math.abs(s - d.total) > 1) rev.push('Neto + IVA + otros impuestos (' + s.toFixed(2) + ') no da el total (' + d.total.toFixed(2) + ')');
+  }
+  if (/ C$/.test(d.tipo) && iva > 0) rev.push('Un comprobante C no discrimina IVA');
+  if (d.cae && d.cae.length !== 14) rev.push('El CAE tiene que tener 14 dígitos');
+  return { datos: d, revisar: rev };
 }
 function htmlLeido(L, extra) {
   var d = L.datos, M = d.moneda || 'ARS', n = function (x) { return '<span class="ui-num">' + esc(x) + '</span>'; };
