@@ -13,7 +13,8 @@
 
    Etapa 3a (06/11/2026): lista, ficha, responder, resolver y nuevo ticket.
    Etapa 3b: Tablero por período (v_soporte_cuentas_mes): horas del mantenimiento,
-   facturables y sin cargo por desarrollo, y «Marcar facturado» (soporte_marcar_facturado).
+   facturables y sin cargo por desarrollo. Desde 03/12/2026 la línea a facturar se crea sola al cerrar
+   un ticket Facturable (trigger linea_al_cerrar); acá sólo se desmarca lo marcado antes.
    Etapa 3c: Reportes al cliente (soporte_guardar_reporte, soporte_publicar_reporte,
    soporte_borrar_reporte, soporte_horas_reporte). Un borrador nunca llega al cliente.
    Etapa 3d: Accesos al portal: empresas habilitadas (soporte_guardar_empresa) y qué mails
@@ -154,14 +155,12 @@
     var M = delMes(S.per), ant = delMes(mesMas(S.per, -1));
     var hMes = suma(M, 'mant') + suma(M, 'fact') + suma(M, 'gar'), hAnt = suma(ant, 'mant') + suma(ant, 'fact') + suma(ant, 'gar');
     var mants = M.filter(function (x) { return x.es_mantenimiento; }), cupo = suma(mants, 'cupo');
-    var pend = M.filter(function (x) { return !x.facturado_id; });
     var empSel = '<select class="fc u-wauto" id="sop-emp" aria-label="Empresa">' + opts(S.d.emps.filter(function (e) { return S.d.tk.some(function (t) { return t.empresa_id === e.id; }); }).map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Todas las empresas') + '</select>';
     var h = '<div class="u-row8 u-mb8"><label class="fl u-m0" for="sop-per">Período</label><input class="fc u-wauto" type="month" id="sop-per" value="' + esc(S.per) + '">' + empSel + '</div>' +
       '<div class="ui-kpis">' +
         uiKpi('Horas del mes', hs(hMes), 'principal', 'mes anterior ' + hs(hAnt), '', 'Todas las horas cargadas con fecha de trabajo en el período') +
         uiKpi('Mantenimiento usado', cupo ? Math.round(suma(mants, 'mant') * 100 / cupo) + '%' : '—', 'p-abono', cupo ? hs(suma(mants, 'mant')) + ' de ' + hs(cupo) : 'sin mantenimientos con horas', '', 'Horas del mes contra las contratadas de cada mantenimiento') +
         uiKpi('A facturar', fmt(suma(M, 'a_facturar')), 'p-pendiente', hs(suma(M, 'fact')) + ' facturables', '', 'Horas facturables del mes (exceden el mantenimiento o no tienen) × la tarifa de cada ticket') +
-        uiKpi('Sin marcar facturado', fmt(suma(pend, 'a_facturar')), 'p-neutro', pend.filter(function (x) { return N(x.fact); }).length + ' desarrollo(s)', '', 'Lo facturable del mes que todavía no se marcó como facturado') +
       '</div>' + grafHoras(F);
     if (!M.length) return h + '<div class="empty">No hay horas cargadas en ' + esc(nomMes(S.per)) + '.</div>';
     return h + '<div class="sec u-mt10">Por desarrollo · ' + esc(nomMes(S.per)) + '</div><div class="card card-tabla u-p0 u-ovx"><table class="tbl"><thead><tr><th>Empresa</th><th>Desarrollo</th>' +
@@ -173,7 +172,7 @@
           '<td class="m u-tr' + (N(x.fact) ? ' ui-p-pendiente' : '') + '">' + hs(x.fact) + '</td><td class="m u-tr">' + hs(x.gar) + '</td>' +
           '<td class="m u-tr">' + (N(x.a_facturar) ? fmt(x.a_facturar) : '—') + '</td><td>' +
           (x.facturado_id ? '<span class="ui-st ui-e-finalizado" data-tip="' + esc('Marcado por ' + nombre(x.facturado_por) + ' · línea ' + x.facturado_sop) + '">' + uiIco('check') + esc(ff(x.facturado_fecha)) + '</span> ' + uiIb('cerrar', 'Desmarcar', '', 'data-sdesfac="' + k + '"')
-            : (N(x.fact) ? uiBtn('Marcar facturado', 'factura', 's', 'data-sfac="' + k + '"') : '<span class="u-c-mt">—</span>')) + '</td></tr>';
+            : '<span class="u-c-mt">—</span>') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
   // Horas de los últimos 6 meses: mantenimiento, facturables y sin cargo, apiladas
@@ -463,23 +462,6 @@
     } catch (x) { toast(x.message || String(x), 'err'); t.checked = !t.checked; }
   }
 
-  // «Marcar facturado»: crea en el CRM la línea de horas de soporte (SOP, en Nuevo) y ata el mes a ella
-  async function marcarFacturado(k) {
-    var m = $('m-sopf');
-    if (!m) { m = document.createElement('div'); m.className = 'mo'; m.id = 'm-sopf'; document.body.appendChild(m); }
-    m.innerHTML = '<div class="md md-sm"><div class="mh"><span class="mt2">Marcar facturado · ' + esc(nomMes(S.per)) + '</span><button class="btn bg sm btn-ico" data-tip="Cerrar" aria-label="Cerrar" data-cerrar="m-sopf">' + ico('cerrar') + '</button></div>' +
-      '<div class="mb2"><p class="u-s11-mt">' + esc(k.n) + ' · se crea en el CRM la línea de horas de soporte en Nuevo, con estas horas por el valor de la hora de soporte.</p>' +
-      '<div class="g2"><div class="fg"><label class="fl" for="sopf-h">Horas</label><input class="fc u-tr" id="sopf-h" type="number" min="0" step="0.25" value="' + N(k.h) + '"></div>' +
-      '<div class="fg"><label class="fl" for="sopf-n">Nota</label><input class="fc" id="sopf-n" placeholder="Opcional (n.º de factura…)"></div></div></div>' +
-      '<div class="mf"><button class="btn bg" data-cerrar="m-sopf">Cancelar</button><button class="btn bp" id="sopf-ok">' + ico('check') + ' Marcar facturado</button></div></div>';
-    $('sopf-ok').onclick = async function () {
-      try { var res = await rpc('soporte_marcar_facturado', { p: { empresa_id: k.e, desarrollo_id: k.d, periodo: S.per, horas: v('sopf-h'), nota: v('sopf-n') } });
-        closeM('m-sopf'); toast('Marcado como facturado · ' + ((res && res.sop_id) || '') + ' creado en Nuevo', 'ok'); await cargar(); pintar($('vista')); }
-      catch (e) { toast(e.message, 'err'); }
-    };
-    openM('m-sopf');
-  }
-
   // ── la ficha del ticket ──────────────────────────────────────
   var HTML =
     '<div class="mo" id="m-sop"><div class="md md-xl">' +
@@ -700,12 +682,11 @@
     else { await cargar(); pintar(el); }
     if (S.abrir) { var abrir = S.abrir; S.abrir = null; verTicket(abrir); }
     el.onclick = function (ev) {
-      var b = ev.target.closest('[data-srevok],[data-srevno],[data-sfil],[data-sver],[data-semp],[data-sfac],[data-sdesfac],[data-srep],[data-sahab],[data-saav],[data-saotro],[data-sainv],[data-sareenv],[data-sacopia],[data-saclave],[data-sareint],#sop-nuevo'); if (!b) return;
+      var b = ev.target.closest('[data-srevok],[data-srevno],[data-sfil],[data-sver],[data-semp],[data-sdesfac],[data-srep],[data-sahab],[data-saav],[data-saotro],[data-sainv],[data-sareenv],[data-sacopia],[data-saclave],[data-sareint],#sop-nuevo'); if (!b) return;
       if (b.matches('[data-sahab],[data-saav],[data-saotro],[data-sainv],[data-sareenv],[data-sacopia],[data-saclave],[data-sareint]')) return accionAccesos(b, el);
       if (b.matches('[data-srevok],[data-srevno]')) return accionRevisar(b);
       if (b.id === 'sop-nuevo') return S.sub === 'reportes' ? abrirReporte('') : abrirNuevo();
       if (b.hasAttribute('data-srep')) return abrirReporte(b.getAttribute('data-srep'));
-      if (b.hasAttribute('data-sfac')) return marcarFacturado(JSON.parse(b.getAttribute('data-sfac')));
       if (b.hasAttribute('data-sdesfac')) {
         var k = JSON.parse(b.getAttribute('data-sdesfac'));
         return ask('Se borra la marca de facturado de ' + k.n + ' en ' + nomMes(S.per) + ' y su línea de horas de soporte pasa a Rechazado en el CRM (sólo si sigue en Nuevo).', '¿Desmarcar?', { ok: 'Desmarcar' }).then(async function (ok) {
