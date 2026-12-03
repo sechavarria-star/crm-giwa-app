@@ -95,7 +95,7 @@
       '</div>';
     var fil = '<div class="ui-tabs" role="group" aria-label="Estado">' + FILTROS.map(function (f) {
       return '<button class="ui-tab' + (S.filtro === f[0] ? ' on' : '') + '" data-sfil="' + esc(f[0]) + '">' + esc(f[1]) + '</button>'; }).join('') + '</div>' +
-      '<div class="u-row8 u-mb8"><select class="fc u-wauto" id="sop-emp" aria-label="Empresa">' + opts(S.d.emps.filter(function (e) { return S.d.tk.some(function (t) { return t.empresa_id === e.id; }); }).map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Todas las empresas') + '</select>' +
+      '<div class="u-row8 u-mb8"><select class="fc u-wauto" id="sop-emp" aria-label="Empresa">' + opts(S.d.emps.filter(function (e) { return e.id === S.emp || S.d.tk.some(function (t) { return t.empresa_id === e.id; }); }).map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Todas las empresas') + '</select>' +
       '<select class="fc u-wauto" id="sop-resp" aria-label="Responsable">' + opts(S.d.usu.map(function (u) { return [String(u.mail).toLowerCase(), u.nombre]; }), S.resp, 'Cualquier responsable') + '</select></div>';
     var L = filtrados();
     if (!L.length) return kpis + fil + '<div class="empty">Ningún ticket con este filtro.</div>';
@@ -155,7 +155,7 @@
     var M = delMes(S.per), ant = delMes(mesMas(S.per, -1));
     var hMes = suma(M, 'mant') + suma(M, 'fact') + suma(M, 'gar'), hAnt = suma(ant, 'mant') + suma(ant, 'fact') + suma(ant, 'gar');
     var mants = M.filter(function (x) { return x.es_mantenimiento; }), cupo = suma(mants, 'cupo');
-    var empSel = '<select class="fc u-wauto" id="sop-emp" aria-label="Empresa">' + opts(S.d.emps.filter(function (e) { return S.d.tk.some(function (t) { return t.empresa_id === e.id; }); }).map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Todas las empresas') + '</select>';
+    var empSel = '<select class="fc u-wauto" id="sop-emp" aria-label="Empresa">' + opts(S.d.emps.filter(function (e) { return e.id === S.emp || S.d.tk.some(function (t) { return t.empresa_id === e.id; }); }).map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Todas las empresas') + '</select>';
     var h = '<div class="u-row8 u-mb8"><label class="fl u-m0" for="sop-per">Período</label><input class="fc u-wauto" type="month" id="sop-per" value="' + esc(S.per) + '">' + empSel + '</div>' +
       '<div class="ui-kpis">' +
         uiKpi('Horas del mes', hs(hMes), 'principal', 'mes anterior ' + hs(hAnt), '', 'Todas las horas cargadas con fecha de trabajo en el período') +
@@ -199,7 +199,7 @@
   function empNom(id) { var e = S.d.emps.find(function (x) { return x.id === id; }); return e ? e.nombre : id; }
   function htmlReportes() {
     var L = S.d.rep.filter(function (r) { return !S.emp || r.empresa_id === S.emp; });
-    var fil = '<div class="u-row8 u-mb8"><select class="fc u-wauto" id="sop-emp" aria-label="Empresa">' + opts(S.d.emps.filter(function (e) { return S.d.rep.some(function (r) { return r.empresa_id === e.id; }) || S.d.tk.some(function (t) { return t.empresa_id === e.id; }); }).map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Todas las empresas') + '</select>' +
+    var fil = '<div class="u-row8 u-mb8"><select class="fc u-wauto" id="sop-emp" aria-label="Empresa">' + opts(S.d.emps.filter(function (e) { return e.id === S.emp || S.d.rep.some(function (r) { return r.empresa_id === e.id; }) || S.d.tk.some(function (t) { return t.empresa_id === e.id; }); }).map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Todas las empresas') + '</select>' +
       '<span class="u-s11-mt">Lo que le mostramos al cliente de su mantenimiento. Un borrador no lo ve nadie de afuera.</span></div>';
     if (!L.length) return fil + '<div class="empty">Todavía no hay reportes.</div>';
     return fil + '<div class="card card-tabla u-p0 u-ovx"><table class="tbl"><thead><tr><th>Período</th><th>Empresa</th><th>Reporte</th><th>Tipo</th><th>Estado</th><th class="u-tr">Publicado</th><th></th></tr></thead><tbody>' +
