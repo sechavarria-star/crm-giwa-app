@@ -19,8 +19,7 @@
    los recordatorios nacen con uno). Antes, un solo responsable: «Para quién» era un
    desplegable, no una lista para tildar.
 
-   PENDIENTE: reuniones (Calendar, puente de Google), facturar y ajustar
-   cuota desde la alerta (Administración).
+   PENDIENTE: reuniones (Calendar, puente de Google).
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
   var T = { base: null, baseT: 0, t: null, onSave: null };
@@ -107,6 +106,7 @@
       if (a === 'recordar') recordar();
       if (a === 'posponer') posponer();
       if (a === 'comentar') comentar();
+      if (a === 'aj-ipc') { closeM('m-ftv'); abrirAjusteIPC({ item_ids: [b.getAttribute('data-id')], alerta_id: T.t.id, onSave: T.onSave }); }
       if (a === 'cb-fact' || a === 'cb-pago') { closeM('m-ftv'); (a === 'cb-fact' ? abrirFactura : abrirPago)({ item_id: b.getAttribute('data-id') }, { onSave: T.onSave }); }
     });
     $('ftn-ok').onclick = guardarNueva;
@@ -214,8 +214,8 @@
            // la alerta se delega en el lugar: delegar_tarea le cambia el responsable (29/10/2026)
            (rs.indexOf(yo()) >= 0 ? '<button class="btn bg sm" data-fta="caja" data-caja="ftv-del">' + ico('flecha') + ' Delegar</button>' : '') +
            '<button class="btn bg sm" data-fta="caja" data-caja="ftv-pos">' + ico('reloj') + ' Posponer</button>';
-      if (!fact && /ipc/i.test(t.title + ' ' + t.alert_type))
-        a += '<a class="btn bg sm" href="' + CRM_CONFIG.crmViejo + '" target="_blank" rel="noopener">' + ico('abrir') + ' Facturar o ajustar en el CRM actual</a>';
+      if (!fact && /ipc/i.test(t.title + ' ' + t.alert_type) && item0)   // 03/12/2026: el ajuste ya no abre el CRM viejo
+        a += '<button class="btn bg sm" data-fta="aj-ipc" data-id="' + esc(item0) + '">' + ico('editar') + ' Ajustar por IPC</button>';
     } else if (!t.closed && rs.indexOf(yo()) >= 0) {
       a += '<button class="btn bp sm" data-fta="caja" data-caja="ftv-fin">' + ico('check') + ' Finalizar</button>' +
            '<button class="btn bg sm" data-fta="caja" data-caja="ftv-del">' + ico('flecha') + ' Delegar</button>' +

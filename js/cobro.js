@@ -3,6 +3,9 @@
    ──────────────────────────────────────────────────────────────────────
      abrirFactura(ctx, opts)   la factura emitida (= Cargar factura del Apps Script)
      abrirPago(ctx, opts)      el cobro sin factura: «me pagó tanto» y listo
+     abrirEditarCobro(cid, opts) el mismo modal con un cobro sin pagar, una sola línea (03/12/2026):
+                               guarda con crm_giwa.editar_cobro; uno ya pagado no se edita
+     abrirAjusteIPC(opts)      el modal «Ajuste por IPC» del Apps Script (_AjusteIPC), al final del archivo
        ctx  = { empresa, item_id }   empresa = nombre, como en las vistas de facturar
        opts = { onSave: fn() }
    Los dos guardan con crm_giwa.registrar_cobro (= addCobro / addCobroSplit):
@@ -173,7 +176,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     return !!d.es_mantenimiento && dur > 0 && dur - (Number(d.cuotas_facturadas) || 0) <= 2 && (can === 'curso' || can === 'finalizada');
   }
   // Los desarrollos facturables del proyecto («en cuanto inicio el desarrollo puedo cobrar»: Aprobado no entra)
-  function desarrollosDe(proy) { return Object.keys(C.devs).map(function (k) { return C.devs[k]; }).filter(function (d) { return d.proyecto_id === proy && !d.es_rechazado && (d.es_facturable || renovable(d)); }); }
+  function desarrollosDe(proy) { return Object.keys(C.devs).map(function (k) { return C.devs[k]; }).filter(function (d) { return d.proyecto_id === proy && (d.id === C.fijo || !d.es_rechazado && (d.es_facturable || renovable(d))); }); }
   function sugerir(l) {
     var d = C.devs[l.item], m = C.mens[l.item], cob = C.cob[l.item] || { max: 0, ultimo: 0 }; if (!d) return;
     var cuota = Number(d.cuota) || 0, saldo = Math.max(0, Number(d.saldo) || 0), cuotas = Number(d.cuotas) || 0;
@@ -189,18 +192,18 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     // Fila de carga (C.ed): se elige, se ve el monto y se agrega a la lista de abajo (19/11/2026)
     var l = C.ed, sols = l.proy ? desarrollosDe(l.proy) : [], d = C.devs[l.item], ipc = C.ipc[l.item];
     var datos = !d ? '' : '<span>Contratado <span class="ui-num">' + fmt(Number(d.total_ars) || 0) + '</span></span><span>Facturado <span class="ui-num">' + fmt(Number(d.facturado) || 0) + '</span></span>' +
-      '<span>Saldo <span class="ui-num">' + fmt(Math.max(0, Number(d.saldo) || 0)) + '</span></span>' + (renovable(d) ? '<button type="button" class="ui-lnk ui-azul" data-acc="ren">Renovar mantenimiento</button>' : '');
+      '<span>Saldo <span class="ui-num">' + fmt(Math.max(0, Number(d.saldo) || 0)) + '</span></span>' + (C.modo !== 'editar' && renovable(d) ? '<button type="button" class="ui-lnk ui-azul" data-acc="ren">Renovar mantenimiento</button>' : '');
     var tot = C.lin.reduce(function (a, x) { return a + x.monto; }, 0);
     $('cb-filas').innerHTML = '<div class="cb-ed"><div class="cb-lin">' +
         '<select class="fc" data-c="proy" aria-label="Proyecto"><option value="">— Proyecto —</option>' + ps.map(function (p) { return opcion(p.id, p.nombre || p.id, l.proy); }).join('') + '</select>' +
         '<select class="fc" data-c="item" aria-label="Desarrollo"' + (l.proy ? '' : ' disabled') + '><option value="">' + (l.proy && !sols.length ? '— Ninguno arrancó todavía —' : '— Desarrollo —') + '</option>' + sols.map(function (x) { return opcion(x.id, x.titulo || x.id, l.item); }).join('') + '</select>' +
         '<input class="fc u-tr ui-num" type="number" min="1" data-c="cuota" value="' + esc(l.cuota) + '" aria-label="Número de cuota">' +
         '<input class="fc u-tr ui-num" type="number" min="0" data-monto data-c="monto" value="' + (l.monto || '') + '" aria-label="Monto">' +
-        '<button type="button" class="btn bg sm" data-acc="agregar">Agregar</button>' +
+        (C.modo === 'editar' ? '<span></span>' : '<button type="button" class="btn bg sm" data-acc="agregar">Agregar</button>') +
       '</div>' +
       (d ? '<input class="fc u-mb6" data-c="concepto" value="' + esc(l.concepto) + '" aria-label="Concepto" placeholder="Concepto">' : '') +
       (datos ? '<div class="cb-sub">' + datos + '</div>' : '') +
-      (ipc ? '<div class="cb-sub ui-p-pendiente">Corresponde ajuste por IPC: <span class="ui-num">' + String(ipc.pct).replace('.', ',') + ' %</span> · cuota sugerida <span class="ui-num">' + fmt(ipc.cuota_sugerida) + '</span></div>' : '') +
+      (ipc && C.modo !== 'editar' ? '<div class="cb-sub ui-p-pendiente">Corresponde ajuste por IPC: <span class="ui-num">' + String(ipc.pct).replace('.', ',') + ' %</span> · cuota sugerida <span class="ui-num">' + fmt(ipc.cuota_sugerida) + '</span></div>' : '') +
       (l.ren && d ? '<div class="cb-sub cb-ren"><label class="fl" for="cb-ren-d">Meses</label><input class="fc u-tr ui-num" type="number" min="1" id="cb-ren-d" value="' + (Number(d.cuotas) || 12) + '">' +
         '<label class="fl" for="cb-ren-c">Cuota</label><input class="fc u-tr ui-num" type="number" min="0" data-monto id="cb-ren-c" value="' + Math.round((ipc && ipc.cuota_sugerida) || d.cuota || 0) + '">' +
         '<button type="button" class="ui-btn ui-p" data-acc="ren-ok">Renovar</button></div>' : '') +
@@ -311,7 +314,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     return out;
   }
   function partes() {
-    return C.lin.filter(function (l) { return l.monto > 0 && l.item; }).map(function (l) {
+    return (C.modo === 'editar' ? [C.ed] : C.lin).filter(function (l) { return l.monto > 0 && l.item; }).map(function (l) {
       return { proy_id: l.proy, item_id: l.item, monto: l.monto, cuota_nro: l.cuota, concepto: l.concepto.trim() };
     });
   }
@@ -328,12 +331,12 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       await cargar();
       var emps = Object.keys(C.emp).sort(function (a, b) { return a.localeCompare(b, 'es'); }), d0 = C.devs[ctx.item_id], p0 = d0 && C.proys.find(function (p) { return p.id === d0.proyecto_id; });
       var e0 = ctx.empresa || (p0 && emps.find(function (e) { return C.emp[e] === p0.empresa_id; })) || '';
-      C.lin = []; C.ed = nueva();
+      C.lin = []; C.ed = nueva(); C.fijo = ''; C.cid = '';
       if (d0) { C.ed.proy = d0.proyecto_id; C.ed.item = d0.id; sugerir(C.ed); }
       $('cb-emp').innerHTML = '<option value="">— Elegí el cliente —</option>' + emps.map(function (e) { return '<option' + (e === e0 ? ' selected' : '') + '>' + esc(e) + '</option>'; }).join('');
-      var pago = modo === 'pago';
-      $('cb-tit').textContent = pago ? 'Registrar pago' : 'Nueva factura';
-      $('cb-fc').hidden = pago; $('cb-adj').hidden = pago; $('cb-forma-w').hidden = !pago; $('cb-otra').hidden = pago;
+      var pago = modo === 'pago', ed = modo === 'editar';
+      $('cb-tit').textContent = pago ? 'Registrar pago' : ed ? 'Editar factura' : 'Nueva factura';
+      $('cb-fc').hidden = pago; $('cb-adj').hidden = pago; $('cb-forma-w').hidden = !pago; $('cb-otra').hidden = pago || ed;
       C.archivo = null; $('cb-file').value = ''; $('cb-adj-t').textContent = FC_TXT; $('cb-adj-b').textContent = 'elegí el archivo';
       C.leido = null; $('cb-leido').hidden = true; $('cb-leido').innerHTML = '';
       // Nueva factura sin fecha de depósito: el pago se registra después, con Registrar pago (12/11/2026)
@@ -342,8 +345,10 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       $('cb-fecha').value = isoMas(0); $('cb-dep').value = pago ? isoMas(0) : '';
       $('cb-info').textContent = pago ? 'Queda como cobro sin comprobante, con el pago ya registrado. La factura se puede cargar después.'
                                       : '';
+      if (ed) editarCargar(ctx.c);
       pintarRs(); pintarFilas();
-      if (!pago) proxNro();
+      if (ed) { var ir = razones().findIndex(function (x) { return x.nombre === ctx.c.razon_social_fc; }); if ($('cb-razon') && ir >= 0) { $('cb-razon').value = String(ir); pintarArca(); } }
+      if (!pago && !ed) proxNro();
       openM('m-cobro');
     } catch (e) { toast('No se pudo abrir: ' + e.message, 'err'); }
   }
@@ -357,9 +362,51 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     inp.value = String(Number(pv)).padStart(4, '0') + '-' + String(max + 1).padStart(8, '0');
   }
   window.abrirFactura = function (ctx, opts) { return abrir('factura', ctx, opts); };
+  // Editar un cobro sin pagar (03/12/2026): el mismo modal, con sus datos y una sola línea
+  window.abrirEditarCobro = async function (cid, opts) {
+    var r = await db().from('cobros').select('*').eq('id', cid).maybeSingle();
+    if (r.error || !r.data) return toast('No encontré el cobro: ' + ((r.error || {}).message || cid), 'err');
+    var c = r.data, emp = '';
+    if (c.deposito_fecha || c.transf_fecha) { if (!/nota de cr/i.test(c.tipo_comprobante || '')) return toast('Este cobro ya está cobrado: no se edita, dejale un comentario', 'err'); }
+    var p = await db().from('proyectos').select('empresa_id').eq('id', c.proyecto_id).maybeSingle(), e = p.data && (await db().from('empresas').select('nombre').eq('id', p.data.empresa_id).maybeSingle()).data;
+    if (e) emp = e.nombre;
+    return abrir('editar', { empresa: emp, item_id: c.desarrollo_id, c: c }, opts);
+  };
+  function editarCargar(c) {
+    var usd = /USD/i.test(c.moneda_factura || '');
+    C.cid = c.id; C.fijo = c.desarrollo_id || '';
+    C.ed = { proy: c.proyecto_id || '', item: c.desarrollo_id || '', concepto: c.concepto_fc || '', cuota: Number(c.cuota_nro) || 1, monto: Number(usd ? c.total_usd : c.monto_ars) || 0, ren: false };
+    if (c.tipo_comprobante && ![].some.call($('cb-tipo').options, function (o) { return o.value === c.tipo_comprobante; })) $('cb-tipo').insertAdjacentHTML('beforeend', '<option>' + esc(c.tipo_comprobante) + '</option>');
+    $('cb-tipo').value = c.tipo_comprobante || 'Factura C'; $('cb-nro').value = c.comprobante_nro || '';
+    $('cb-fecha').value = String(c.comprobante_fecha || '').slice(0, 10); $('cb-mon').value = usd ? 'USD' : 'ARS';
+    if (c.link_fc) { $('cb-adj-t').innerHTML = 'Ya tiene el PDF (<a class="ui-lnk ui-azul" href="' + esc(c.link_fc) + '" target="_blank" rel="noopener">ver</a>). Para cambiarlo, arrastrá otro acá o '; }
+    $('cb-info').textContent = 'Sin pago registrado: se puede corregir. Un cobro ya pagado no se edita, sólo se comenta.';
+  }
+  async function guardarEdicion() {
+    var P = partes(), rs = razonSel(), p0 = P[0];
+    if (!p0) return toast('Elegí el desarrollo y poné el monto', 'err');
+    if (!v('cb-nro')) return toast('Falta el número de la factura', 'err');
+    var inc = inconsistencias().filter(function (x) { return !/ya est[aá] cargad/i.test(x); });
+    if (inc.length && !(await ask('Revisá antes de guardar:\n\n• ' + inc.join('\n• '), 'La factura tiene diferencias', { ok: 'Guardar igual' }))) return;
+    if (!(await ask('Se corrige ' + v('cb-tipo') + ' ' + v('cb-nro') + ' por ' + fmt(p0.monto, v('cb-mon')) + ' de ' + v('cb-emp') + '.', 'Editar factura', { ok: 'Guardar' }))) return;
+    var b = $('cb-ok'); b.disabled = true;
+    try {
+      var link = '';
+      if (C.archivo) { toast('Subiendo el PDF…', 'inf'); link = (await puente('subirFactura', { archivo: C.archivo, owner: (CRM_USUARIO && CRM_USUARIO.mail) || '' })).url; }
+      var r = await db().rpc('editar_cobro', { cid: C.cid, p: { proy_id: p0.proy_id, item_id: p0.item_id, concepto: p0.concepto, cuota_nro: p0.cuota_nro, monto: p0.monto,
+        tipo_comp: v('cb-tipo'), nro_fact: v('cb-nro'), fecha: v('cb-fecha'), moneda: v('cb-mon'),
+        razon: rs && razones().length > 1 ? rs.nombre : '', cuit: rs && razones().length > 1 ? rs.cuit || '' : '', datos_fc: C.leido ? C.leido.datos : null } });
+      if (r.error) throw new Error(r.error.message);
+      if (link) { var l = await db().rpc('cobro_link', { cid: C.cid, link: link }); if (l.error) throw new Error(l.error.message); }
+      toast('Factura corregida', 'ok'); closeM('m-cobro');
+      if (C.onSave) C.onSave();
+    } catch (e) { toast(e.message, 'err'); }
+    b.disabled = false;
+  }
   window.abrirPago = function (ctx, opts) { return abrir('pago', ctx, opts); };
 
   async function guardar(otra) {
+    if (C.modo === 'editar') return guardarEdicion();
     var pago = C.modo === 'pago', P = partes(), nc = !pago && /nota de cr/i.test(v('cb-tipo'));
     if (!v('cb-emp')) return toast('Elegí el cliente', 'err');
     if (C.ed.item) return toast('Agregá la línea o vaciala', 'err');
@@ -470,4 +517,103 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     };
     openM('m-madmin');
   };
+})();
+
+/* ── Ajuste por IPC (03/12/2026) · el modal del Apps Script (_AjusteIPC), en el CRM ──
+   abrirAjusteIPC({ item_ids: […], alerta_id, onSave })
+   Desde y Hasta en meses; sin Desde, cada desarrollo arranca el mes siguiente a su último ajuste.
+   crm_giwa.ipc_calcular propone; ipc_aplicar guarda sólo lo tildado, con fecha de ajuste = fin del mes Hasta.
+   La cuota y la hora extra se editan y el % de la fila pasa a decir lo que de verdad se aplica.
+   La alerta trimestral de IPC pasa sola a la próxima (disparador _ipc_ajustado): no se cierra. */
+(function () {
+  var A = { o: {}, r: null, sel: {}, ed: {} };
+  function $(id) { return document.getElementById(id); }
+  function mes(k) { var m = String(k || '').match(/^(\d{4})-(\d{2})/); return m ? m[2] + '/' + m[1] : '—'; }
+  function pct(n) { return (n > 0 ? '+' : '') + (Math.round(n * 100) / 100).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' %'; }
+  function num(x) { return '<span class="ui-num">' + esc(x) + '</span>'; }
+  function dos(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+  function fila(x) {
+    var e = A.ed[x.id] || {}, monto = e.monto != null ? e.monto : Number(x.nuevo), vh = e.vh != null ? e.vh : Number(x.vh_nuevo);
+    return { monto: monto, vh: vh, pct: x.base > 0 ? (monto / x.base - 1) * 100 : x.vh > 0 ? (vh / x.vh - 1) * 100 : 0 };
+  }
+  window.abrirAjusteIPC = function (o) {
+    A = { o: o || {}, r: null, sel: {}, ed: {} };
+    armarModal('m-aj', 'Ajuste por IPC',
+      '<div class="g2"><div class="fg"><label class="fl ft-lbl" for="aj-desde">Desde</label><input class="fc ui-num" type="month" id="aj-desde"></div>' +
+        '<div class="fg"><label class="fl ft-lbl" for="aj-hasta">Hasta</label><input class="fc ui-num" type="month" id="aj-hasta"></div></div>' +
+      '<div class="ft-info u-mb10" id="aj-info"></div><div class="u-ovx" id="aj-tabla"><div class="loading"><div class="spin"></div></div></div>',
+      '<span class="ft-info u-f1" id="aj-pie"></span><button class="btn bg" data-cerrar="m-aj">Cancelar</button><button class="btn bp" id="aj-ok">Aplicar</button>', 'md-xl');
+    $('aj-desde').onchange = $('aj-hasta').onchange = function () { calcular(false); };
+    $('aj-tabla').onchange = cambio;
+    $('aj-ok').onclick = aplicar;
+    openM('m-aj');
+    calcular(true);
+  };
+  async function calcular(primera) {
+    var r = await db().rpc('ipc_calcular', { item_ids: A.o.item_ids || [], desde: $('aj-desde').value || '', hasta: $('aj-hasta').value || '' });
+    if (r.error) { $('aj-tabla').innerHTML = '<div class="empty">' + esc(r.error.message) + '</div>'; $('aj-ok').disabled = true; return; }
+    A.r = r.data; A.ed = {};
+    if (!$('aj-hasta').value) $('aj-hasta').value = A.r.hasta;
+    if (primera) {   // si todos arrancan el mismo mes se muestra; si no, Desde queda vacío
+      var ds = A.r.items.map(function (x) { return x.desde; }).filter(Boolean);
+      if (ds.length && ds.every(function (d) { return d === ds[0]; })) $('aj-desde').value = ds[0];
+      A.r.items.forEach(function (x) { A.sel[x.id] = x.pct > 0 && !x.sin_fecha; });
+    }
+    $('aj-info').innerHTML = 'Último índice cargado: ' + num(mes(A.r.ultimo)) + '. ' +
+      ($('aj-desde').value ? 'Todos desde ' + num(mes($('aj-desde').value)) + '.' : 'Sin Desde, cada desarrollo arranca el mes siguiente a su último ajuste.');
+    pintar();
+  }
+  function pintar() {
+    var L = A.r.items, mant = L.every(function (x) { return x.es_mant; });
+    var h = '<table class="tbl"><thead><tr><th><input type="checkbox" data-aj-todos aria-label="Todos"></th><th>Desarrollo</th><th>Período</th><th class="u-tr">IPC</th>' +
+      '<th class="u-tr">' + (mant ? 'Cuota hoy' : 'Monto hoy') + '</th><th class="u-tr">' + (mant ? 'Cuota nueva' : 'Monto nuevo') + '</th>' +
+      '<th class="u-tr">' + (mant ? 'Hora extra hoy' : 'Valor hora hoy') + '</th><th class="u-tr">' + (mant ? 'Hora extra nueva' : 'Valor hora nuevo') + '</th></tr></thead><tbody>';
+    L.forEach(function (x) {
+      var f = fila(x), id = esc(x.id), n = (x.meses || []).length;
+      h += '<tr><td><input type="checkbox" data-aj-sel="' + id + '"' + (A.sel[x.id] ? ' checked' : '') + ' aria-label="Ajustar ' + esc(x.titulo) + '"></td>' +
+        '<td>' + esc(x.titulo) + '<div class="u-s11-mt">' + esc(x.empresa) + (x.es_mant ? ' · mantenimiento /mes' : '') + '</div></td>' +
+        '<td class="u-nw" title="' + esc((x.meses || []).map(function (m) { return mes(m.mes) + ' ' + String(m.pct).replace('.', ',') + ' %'; }).join(' · ')) + '">' +
+          (x.sin_fecha ? '<span class="t-xw">Sin fecha: elegí Desde</span>'
+            : num(mes(x.desde) + ' → ' + mes(x.hasta)) + '<div class="u-s11-mt">' + num(n) + (n === 1 ? ' mes' : ' meses') + '</div>') +
+          ((x.faltan || []).length ? '<div class="u-s11 t-xw">Sin IPC: ' + num(x.faltan.map(mes).join(', ')) + '</div>' : '') + '</td>' +
+        '<td class="u-tr ui-num" id="aj-p-' + id + '">' + pct(f.pct) + '</td>' +
+        '<td class="u-tr ui-num">' + (x.base ? fmt(x.base) : '—') + '</td>' +
+        '<td class="u-tr">' + (x.base ? '<input class="fc fc-sm m-input" type="number" min="0" step="0.01" data-aj-m="' + id + '" value="' + dos(f.monto).toFixed(2) + '" aria-label="Nuevo">' : '—') + '</td>' +
+        '<td class="u-tr ui-num">' + (x.vh ? fmt(x.vh) : '—') + '</td>' +
+        '<td class="u-tr">' + (x.vh ? '<input class="fc fc-sm m-input" type="number" min="0" step="0.01" data-aj-v="' + id + '" value="' + dos(f.vh).toFixed(2) + '" aria-label="Nueva hora">' : '—') + '</td></tr>';
+    });
+    $('aj-tabla').innerHTML = h + '</tbody></table>';
+    pie();
+  }
+  function pie() {
+    var n = A.r.items.filter(function (x) { return A.sel[x.id]; }).length, t = document.querySelector('[data-aj-todos]');
+    $('aj-ok').textContent = n ? 'Aplicar ' + n : 'Aplicar'; $('aj-ok').disabled = !n;
+    $('aj-pie').textContent = 'Se guardan sólo los tildados. La alerta de IPC pasa sola al próximo trimestre.';
+    if (t) t.checked = n === A.r.items.length;
+  }
+  // Tildes y montos editados: editar una fila la tilda y recalcula su %
+  function cambio(ev) {
+    var el = ev.target;
+    if (el.hasAttribute('data-aj-todos')) { A.r.items.forEach(function (x) { A.sel[x.id] = el.checked; }); return pintar(); }
+    if (el.hasAttribute('data-aj-sel')) { A.sel[el.getAttribute('data-aj-sel')] = el.checked; return pie(); }
+    var id = el.getAttribute('data-aj-m') || el.getAttribute('data-aj-v'); if (!id) return;
+    var x = A.r.items.find(function (y) { return y.id === id; }); if (!x) return;
+    A.ed[id] = A.ed[id] || {}; A.ed[id][el.hasAttribute('data-aj-m') ? 'monto' : 'vh'] = dos(el.value);
+    $('aj-p-' + id).textContent = pct(fila(x).pct);
+    if (!A.sel[id]) { A.sel[id] = true; var c = document.querySelector('[data-aj-sel="' + id + '"]'); if (c) c.checked = true; pie(); }
+  }
+  async function aplicar() {
+    var hasta = $('aj-hasta').value || A.r.hasta;
+    var filas = A.r.items.filter(function (x) { return A.sel[x.id]; }).map(function (x) {
+      var f = fila(x); return { id: x.id, monto: dos(f.monto), vh: dos(f.vh), pct: Math.round(f.pct * 100) / 100, desde: $('aj-desde').value || x.desde || '' };
+    });
+    if (!filas.length) return toast('Tildá al menos un desarrollo', 'err');
+    if (!(await ask('Se ' + (filas.length === 1 ? 'ajusta 1 desarrollo' : 'ajustan ' + filas.length + ' desarrollos') + ' hasta ' + mes(hasta) + '.', 'Ajuste por IPC', { ok: 'Aplicar' }))) return;
+    var b = $('aj-ok'); b.disabled = true;
+    var r = await db().rpc('ipc_aplicar', { p: { filas: filas, hasta: hasta, alerta_id: A.o.alerta_id || '' } });
+    if (r.error) { b.disabled = false; return toast(r.error.message, 'err'); }
+    toast(r.data.ajustados === 1 ? 'Desarrollo ajustado' : r.data.ajustados + ' desarrollos ajustados', 'ok');
+    closeM('m-aj');
+    if (A.o.onSave) A.o.onSave();
+  }
 })();

@@ -60,8 +60,6 @@
   function suma(arr, k) { return arr.reduce(function (a, x) { return a + (Number(x[k]) || 0); }, 0); }
   function n(x, s, p) { return x + ' ' + (x === 1 ? s : (p || s + 's')); }
   function viejo() { return '<a class="btn bg xs" href="' + CRM_CONFIG.crmViejo + '" target="_blank" rel="noopener">'; }
-  // El CRM actual abierto en Administración sobre un desarrollo: fact = facturarlo, aj = ajustarlo por IPC (27/10/2026)
-  function viejoEn(que, id) { return '<a class="btn bg xs" href="' + CRM_CONFIG.crmViejo + '?page=admin&' + que + '=' + encodeURIComponent(id || '') + '" target="_blank" rel="noopener">'; }
   // Sección plegable con el conteo y el total en el título; recuerda si estaba abierta
   function sec(k, tit, cnt, extra, cuerpo) {
     return '<details class="desp adm-desp" data-sec="' + esc(k) + '"' + (A.abiertos[k] ? ' open' : '') + '><summary>' +
@@ -206,7 +204,7 @@
               (a.pct != null ? '+' + String(a.pct).replace('.', ',') + ' %' : '—') + '</td>' +
             '<td class="m m-neutro u-tr">' + fmt(a.cuota_actual) + '</td>' +
             '<td class="m m-abono u-tr">' + (a.cuota_sugerida ? fmt(a.cuota_sugerida) : '—') + '</td>' +
-            '<td class="u-tr">' + viejoEn('aj', a.item_id) + ico('abrir') + ' Ajustar</a></td></tr>';
+            '<td class="u-tr"><button class="btn bg xs" data-adm="aj-ipc" data-id="' + esc(a.item_id) + '">' + ico('editar') + ' Ajustar</button></td></tr>';
         }).join('') + '</tbody></table></div>';
     }
     h += '<div class="ft-info u-mt8">' + (D.ultimoIpc ? 'IPC acumulado desde el último ajuste de cada desarrollo. Último mes cargado: ' + esc(String(D.ultimoIpc).slice(0, 7)) + '.'
@@ -455,7 +453,7 @@
         (sinDep(c) && !nc ? ib('fa-pago', 'cobro', 'Registrar pago') : '') +
         (sinDep(c) && !nc && c.nro_factura ? ib('fa-mail', 'mail', 'Reclamar por mail') : '') +
         (editable
-          ? viejo().replace('btn bg xs"', 'btn bg xs btn-ico" data-tip="Editar en el CRM actual" aria-label="Editar"') + ico('editar') + '</a>' + ib('fa-borrar', 'borrar', 'Eliminar este cobro')
+          ? ib('fa-editar', 'editar', 'Editar') + ib('fa-borrar', 'borrar', 'Eliminar este cobro')
           : (c.nro_factura && /admin/i.test((CRM_USUARIO && CRM_USUARIO.rol) || '') ? ib('fa-deshacer', 'recargar', 'Deshacer cobro') : '') +
             ib('fa-com', 'chat', 'Ya cobrado: sólo se le puede comentar')) +
       '</td></tr>';
@@ -519,6 +517,7 @@
       return toast('Comentario guardado', 'ok');
     }
     if (a === 'fa-link') return adjuntarFact(el, c);
+    if (a === 'fa-editar') return abrirEditarCobro(id, { onSave: async function () { await cargarFact(); pintar(el); } });   // 03/12/2026: sin el CRM viejo
     if (a === 'fa-mail') return reclamarFact(c);
     if (a === 'fa-pago') return abrirDeposito(async function () { await cargarFact(); pintar(el); }, [c]);
     await cargarFact(); pintar(el);
@@ -867,6 +866,7 @@
       var a = b.getAttribute('data-adm'), id = b.getAttribute('data-id');
       if (a.indexOf('fa-') === 0) return accionFact(el, a, id);
       if (a === 'cb-fact') return abrirFactura({ item_id: id || '' }, { onSave: refrescar });
+      if (a === 'aj-ipc') return abrirAjusteIPC({ item_ids: [id], onSave: refrescar });
       if (a === 'cb-pago') return abrirPago({ item_id: id || '' }, { onSave: refrescar });
       if (a === 'idx-bcra') {
         if (!(await ask('Se piden al BCRA los índices de IPC y tipo de cambio que falten y se guardan en la tabla de índices.', 'Actualizar índices', { ok: 'Actualizar' }))) return;

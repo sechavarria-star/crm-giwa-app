@@ -150,6 +150,9 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Nueva factura: Cliente y, por línea, Proyecto, Desarrollo, Concepto, Cuota y Monto. Aprobado sin arrancar no aparece: se factura al iniciar.
 - Registrar pago es por línea. Recibo cuenta 0 y Nota de crédito resta (`signo_comprobante`).
 - El PDF va a la carpeta de Drive de quien factura y el mail queda como borrador en Gmail: nunca se envía solo.
+- Editar un cobro sin pagar: el mismo modal de Nueva factura, con una sola línea (`editar_cobro`). Uno pagado sólo se comenta.
+- Ajuste por IPC: un único modal (`abrirAjusteIPC`, como el del Apps Script) desde Administración y la alerta de IPC.
+  Desde/Hasta en meses, cuota y hora extra editables, se aplica lo tildado. La alerta trimestral pasa sola a la próxima.
 
 **Estado financiero**
 - Análisis por Cliente: unifica las dos vistas, despliega proyectos y excluye a Giwa-IA. Sin Margen, Bonificación ni Con 12 meses.
