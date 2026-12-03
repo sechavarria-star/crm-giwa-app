@@ -1,7 +1,7 @@
 // ============================================================
 // Edge Function: soporte-invitar
 // Crea el usuario de Supabase Auth de un cliente habilitado en el portal de soporte
-// (crm.giwa-ia.com/soporte). Etapa 5, 06/11/2026.
+// (soporte.giwa-ia.com; también crm.giwa-ia.com/soporte). Etapa 5, 06/11/2026.
 //
 // El registro libre del Auth compartido (Giwa_Database) está apagado y crear un usuario
 // requiere la service_role, que sólo vive acá (la inyecta Supabase en la función).
@@ -17,8 +17,8 @@
 // ============================================================
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
-const ORIGENES = ["https://crm.giwa-ia.com", "http://localhost:5173"];
-const PORTAL = "https://crm.giwa-ia.com/soporte/";
+const ORIGENES = ["https://crm.giwa-ia.com", "https://soporte.giwa-ia.com", "http://localhost:5173"];
+const PORTAL = "https://soporte.giwa-ia.com/";   // el portal de los clientes (03/12/2026; antes crm.giwa-ia.com/soporte/, que sigue andando)
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },

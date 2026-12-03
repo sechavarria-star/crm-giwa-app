@@ -1,6 +1,6 @@
 // ============================================================
 // Edge Function: soporte-ingreso
-// «Olvidé mi contraseña» del portal de soporte (crm.giwa-ia.com/soporte), por el cartero. 06/11/2026.
+// «Olvidé mi contraseña» del portal de soporte (soporte.giwa-ia.com; también crm.giwa-ia.com/soporte), por el cartero. 06/11/2026.
 // Manda un mail con un botón (código de 1 día) para crear una contraseña nueva.
 //
 // No usa los mails de Supabase Auth: deja el mail en la cola de soporte
@@ -14,8 +14,8 @@
 // ============================================================
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
-const ORIGENES = ["https://crm.giwa-ia.com", "http://localhost:5173"];
-const PORTAL = "https://crm.giwa-ia.com/soporte/";
+const ORIGENES = ["https://crm.giwa-ia.com", "https://soporte.giwa-ia.com", "http://localhost:5173"];
+const PORTAL = "https://soporte.giwa-ia.com/";   // el portal de los clientes (03/12/2026; antes crm.giwa-ia.com/soporte/, que sigue andando)
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },

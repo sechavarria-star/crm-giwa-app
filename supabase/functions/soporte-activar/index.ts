@@ -11,7 +11,7 @@
 // ============================================================
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
-const ORIGENES = ["https://crm.giwa-ia.com", "http://localhost:5173"];
+const ORIGENES = ["https://crm.giwa-ia.com", "https://soporte.giwa-ia.com", "http://localhost:5173"];
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
   db: { schema: "crm_giwa" },
