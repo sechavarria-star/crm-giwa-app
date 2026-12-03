@@ -48,6 +48,14 @@ function uiEstado(texto, op) {
 }
 
 // Detenido (proyecto) o Pausado (desarrollo): una marca chica al lado del estado, no lo reemplaza (02/11/2026)
+// Estados de un ticket de soporte (03/12/2026): una sola tabla para el CRM y el portal, con los colores e íconos de C6
+var UI_EST_TK = { 'Nuevo': ['aprobado', 'e_rombo'], 'En proceso': ['curso', 'e_play'], 'Esperando cliente': ['detenido', 'e_pausa'], 'Cerrado': ['finalizado', 'e_cuadrado'] };
+function uiEstTicket(e, nombre) {
+  if (!e) return '';
+  var d = UI_EST_TK[e];
+  return '<span class="ui-st ' + (d ? 'ui-e-' + d[0] : 'ui-p-neutro') + '">' + (d ? uiIco(d[1]) : '') + esc(nombre || e) + '</span>';
+}
+
 function uiMarcaDet(tit) { return '<span class="ui-marca ui-e-detenido" data-tip="' + esc(tit || 'Detenido') + '" aria-label="' + esc(tit || 'Detenido') + '">' + uiIco('e_pausa') + '</span>'; }
 
 // ── C12 · Ícono de tipo de desarrollo, en el color de su estado ──

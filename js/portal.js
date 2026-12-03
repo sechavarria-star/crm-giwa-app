@@ -26,9 +26,8 @@ function pOpts(lista, val, vacio) {
   }).join('');
 }
 async function prpc(fn, args) { var r = await db().rpc(fn, args || {}); if (r.error) throw new Error(r.error.message); return r.data; }
-var P_EST = { 'Nuevo': 'ui-p-pendiente', 'En proceso': 'ui-e-curso', 'Esperando cliente': 'ui-e-detenido', 'Cerrado': 'ui-e-finalizado' };
 var P_EST_TXT = { 'Nuevo': 'Nuevo', 'En proceso': 'En proceso', 'Esperando cliente': 'Esperando respuesta', 'Cerrado': 'Cerrado' };
-function pEst(e) { return '<span class="ui-st ' + (P_EST[e] || 'ui-p-neutro') + '">' + esc(P_EST_TXT[e] || e) + '</span>'; }
+function pEst(e) { return uiEstTicket(e, P_EST_TXT[e]); }   // colores e íconos: UI_EST_TK de ui.js, los mismos del CRM
 
 // ── entrar ─────────────────────────────────────────────────────
 // Mail y contraseña (17/11 → 06/11/2026, pedido de Sebastián). La contraseña la crea el cliente
@@ -182,7 +181,7 @@ async function verPedido(id) {
   // Seguimiento (pantalla 3 aprobada): riel de tres pasos con el color de cada estado; se encienden hasta el actual
   var paso = t.estado === 'Cerrado' ? 2 : t.estado === 'Nuevo' ? 0 : 1, medio = t.estado === 'Esperando cliente' ? 'Esperando cliente' : 'En proceso';
   var riel = '<div class="ui-riel">' + ['Nuevo', medio, 'Cerrado'].map(function (e, i) {
-    return '<div class="ui-seg ' + P_EST[e] + (i <= paso ? ' on' : '') + '"><div class="ui-seg-b"></div><div class="ui-seg-l">' + esc(P_EST_TXT[e]) + '</div></div>'; }).join('') + '</div>';
+    return '<div class="ui-seg ui-e-' + UI_EST_TK[e][0] + (i <= paso ? ' on' : '') + '"><div class="ui-seg-b"></div><div class="ui-seg-l">' + esc(P_EST_TXT[e]) + '</div></div>'; }).join('') + '</div>';
   $('m-pt-c').innerHTML = riel +
     '<div class="ft-meta"><span>' + uiIco('lista') + esc(t.desarrollo || '') + '</span><span>' + esc(t.tipo || '') + '</span><span>' + pEst(t.estado) + '</span><span class="m">' + esc(pfh(t.creado)) + '</span>' +
       (t.relacionado_con ? '<span>Vuelve de ' + esc(t.relacionado_con) + '</span>' : '') + '</div>' +

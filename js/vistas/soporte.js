@@ -26,14 +26,13 @@
    un ticket cargado por GIWA, sólo si se tilda. Mails: estado del cartero y su clave.
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
-  var S = { d: null, sub: 'clientes', filtro: 'abiertos', emp: '', resp: '', busca: '', t: null, per: new Date().toISOString().slice(0, 7) };
-  var SUBS = ['clientes', 'tickets', 'tablero', 'reportes', 'mails', 'accesos'];
+  var S = { d: null, sub: 'tickets', filtro: 'abiertos', emp: '', resp: '', busca: '', t: null, per: new Date().toISOString().slice(0, 7) };
+  var SUBS = ['tickets', 'tablero', 'reportes', 'mails', 'accesos'];
   var PORTAL_URL = 'https://crm.giwa-ia.com/soporte/';
   var FILTROS = [['abiertos', 'Abiertos'], ['Nuevo', 'Nuevos'], ['En proceso', 'En proceso'], ['Esperando cliente', 'Esperando cliente'], ['Cerrado', 'Cerrados'], ['todos', 'Todos']];
   // Estado del ticket → color (Nuevo pide acción; Esperando cliente es seguimiento; Cerrado, resultado)
-  var COL_EST = { 'Nuevo': 'ui-p-pendiente', 'En proceso': 'ui-e-curso', 'Esperando cliente': 'ui-e-detenido', 'Cerrado': 'ui-e-finalizado' };
   // El estado del ticket con el mismo color en todas las pantallas (Hoy, ficha del proyecto, Soporte) · 02/12/2026
-  window.sopEstado = function (e) { return chip(e, COL_EST); };
+  window.sopEstado = function (e) { return uiEstTicket(e); };
   var COL_CLA = { 'Garantía': 'ui-e-garantia', 'Mantenimiento mensual': 'ui-p-abono', 'Facturable': 'ui-p-pendiente', 'A cotizar': 'ui-e-negociacion', 'Sin clasificar': 'ui-p-neutro' };
   function $(id) { return document.getElementById(id); }
   function v(id) { return String(($(id) || {}).value || '').trim(); }
@@ -107,7 +106,7 @@
           '<td><div class="u-fw6">' + esc(t.titulo) + '</div><div class="u-s11-mt">' + esc([t.desarrollo_titulo || 'Sin desarrollo', t.tipo, nombre(t.responsable)].filter(Boolean).join(' · ')) +
             (vencido ? ' · <span class="u-c-rd">venció ' + esc(ff(t.vence)) + '</span>' : '') + '</div></td>' +
           '<td>' + chip(t.clasificacion, COL_CLA) + '</td><td class="' + (t.prioridad === 'Alta' ? 'u-fw6' : 'u-c-mt') + '">' + esc(t.prioridad) + '</td>' +
-          '<td>' + chip(t.estado, COL_EST) + '</td><td class="m u-tr">' + hs(t.horas) + '</td><td class="m u-tr">' + esc(ff(t.actualizado)) + '</td>' +
+          '<td>' + uiEstTicket(t.estado) + '</td><td class="m u-tr">' + hs(t.horas) + '</td><td class="m u-tr">' + esc(ff(t.actualizado)) + '</td>' +
           '<td class="u-tr">' + uiIb('abrir', 'Abrir el ticket', '', 'data-sver="' + esc(t.id) + '"') + '</td></tr>';
       }).join('') + '</tbody></table></div><div class="u-s11-mt u-mt6">' + L.length + ' ticket' + (L.length === 1 ? '' : 's') + '.</div>';
   }
@@ -115,33 +114,11 @@
     if (_montado !== 'soporte' || !el.querySelector('#sop-cuerpo')) return;
     marcarSub(S.sub);
     el.querySelector('#sop-q').hidden = S.sub !== 'tickets';
-    el.querySelector('#sop-cuerpo').innerHTML = S.sub === 'clientes' ? htmlClientes() : S.sub === 'tablero' ? htmlTablero() : S.sub === 'reportes' ? htmlReportes() : S.sub === 'accesos' ? htmlAccesos() : S.sub === 'mails' ? htmlRevisar() : htmlLista();
+    el.querySelector('#sop-cuerpo').innerHTML = S.sub === 'tablero' ? htmlTablero() : S.sub === 'reportes' ? htmlReportes() : S.sub === 'accesos' ? htmlAccesos() : S.sub === 'mails' ? htmlRevisar() : htmlLista();
     el.querySelector('#sop-nuevo').innerHTML = uiIco('mas') + (S.sub === 'reportes' ? 'Nuevo reporte' : 'Nuevo ticket');
     el.querySelector('#sop-nuevo').hidden = S.sub === 'accesos' || S.sub === 'mails';
   }
 
-  // ── Clientes (pantalla 4 aprobada, 06/11/2026): todos, con o sin mantenimiento ──
-  // Clientes = con el portal activo, con tickets abiertos o con algún desarrollo en Aprobado, En Curso o En Garantía
-  // (25/11/2026: sólo con finalizados no alcanza).
-  // Abiertos, horas a facturar del mes y horas del mantenimiento contra las contratadas. Sin mantenimiento, todo se factura.
-  function htmlClientes() {
-    var mes = _hoyLocal().slice(0, 7), ids = [];
-    S.d.se.filter(function (x) { return x.activo; }).concat(S.d.tk.filter(function (t) { return !t.cerrado; }), S.d.gan.filter(function (x) { return _canonSol(x.estado_id) !== 'finalizada'; }))
-      .map(function (x) { return x.empresa_id; }).forEach(function (id) { if (id && ids.indexOf(id) < 0) ids.push(id); });
-    var E = ids.map(function (id) { return S.d.emps.find(function (e) { return e.id === id; }) || { id: id, nombre: id }; })
-      .sort(function (a, b) { return a.nombre.localeCompare(b.nombre); });
-    if (!E.length) return '<div class="empty">Todavía no hay clientes en el portal.</div>';
-    return '<div class="g3">' + E.map(function (e) {
-      var ab = S.d.tk.filter(function (t) { return t.empresa_id === e.id && !t.cerrado; }).length;
-      var M = S.d.cm.filter(function (x) { return x.empresa_id === e.id && x.mes === mes; });
-      var fact = M.reduce(function (a, x) { return a + N(x.fact); }, 0), usadas = M.reduce(function (a, x) { return a + N(x.mant); }, 0);
-      var mm = S.d.mm.filter(function (x) { return x.empresa_id === e.id; }), cupo = mm.reduce(function (a, x) { return a + N(x.cupo_horas); }, 0);
-      return '<div class="card"><div class="u-row8">' + uiLogo(e.nombre, e.logo) + '<span>' + esc(e.nombre) + '</span><span class="u-mla">' + uiIb('abrir', 'Ver sus tickets', '', 'data-semp="' + esc(e.id) + '"') + '</span></div>' +
-        '<div class="u-s11-mt u-mt6"><span class="m">' + ab + '</span> abierto' + (ab === 1 ? '' : 's') + ' · ' +
-          (fact ? '<span class="m ui-p-pendiente">' + hs(fact) + '</span> a facturar' : 'sin horas a facturar') + '</div>' +
-        '<div class="u-s11-mt">' + (mm.length ? (cupo ? '<span class="m">' + hs(usadas) + ' de ' + hs(cupo) + '</span> del mes' : 'Mantenimiento sin horas fijas') : 'Sin mantenimiento: se factura') + '</div></div>';
-    }).join('') + '</div>';
-  }
 
   // ── Tablero por período (_tableroApi_) ───────────────────────
   // Las horas y el monto de cada desarrollo vienen hechos de v_soporte_cuentas_mes; acá sólo se suman las filas
@@ -521,7 +498,7 @@
     var banda = '<div class="g3 u-mb8">' +
       celda('Cliente', '<span class="u-row6">' + uiLogo(em.nombre || t.empresa_nombre, em.logo) + esc(t.empresa_nombre || t.empresa_id) + '</span>') +
       celda('Desarrollo', esc(t.desarrollo_titulo || 'Sin desarrollo') + (t.proyecto_nombre ? '<div class="u-s11-mt">' + esc(t.proyecto_nombre) + '</div>' : '')) +
-      celda('Estado', chip(t.estado, COL_EST)) +
+      celda('Estado', uiEstTicket(t.estado)) +
       celda('Responsable', esc(t.responsable ? nombre(t.responsable) : 'Sin asignar')) +
       celda('Clasificación', chip(t.clasificacion, COL_CLA) + (t.forzada ? ' <span class="u-s11-mt">puesta a mano</span>' : '') +
         (cerr ? '' : '<div><button type="button" class="sop-link" data-sacc="datos">Cambiar</button></div>')) +
@@ -682,7 +659,7 @@
     else { await cargar(); pintar(el); }
     if (S.abrir) { var abrir = S.abrir; S.abrir = null; verTicket(abrir); }
     el.onclick = function (ev) {
-      var b = ev.target.closest('[data-srevok],[data-srevno],[data-sfil],[data-sver],[data-semp],[data-sdesfac],[data-srep],[data-sahab],[data-saav],[data-saotro],[data-sainv],[data-sareenv],[data-sacopia],[data-saclave],[data-sareint],#sop-nuevo'); if (!b) return;
+      var b = ev.target.closest('[data-srevok],[data-srevno],[data-sfil],[data-sver],[data-sdesfac],[data-srep],[data-sahab],[data-saav],[data-saotro],[data-sainv],[data-sareenv],[data-sacopia],[data-saclave],[data-sareint],#sop-nuevo'); if (!b) return;
       if (b.matches('[data-sahab],[data-saav],[data-saotro],[data-sainv],[data-sareenv],[data-sacopia],[data-saclave],[data-sareint]')) return accionAccesos(b, el);
       if (b.matches('[data-srevok],[data-srevno]')) return accionRevisar(b);
       if (b.id === 'sop-nuevo') return S.sub === 'reportes' ? abrirReporte('') : abrirNuevo();
@@ -696,7 +673,6 @@
         });
       }
       if (b.hasAttribute('data-sver')) return verTicket(b.getAttribute('data-sver'));
-      if (b.hasAttribute('data-semp')) { S.emp = b.getAttribute('data-semp'); S.sub = 'tickets'; S.filtro = 'abiertos'; return pintar(el); }
       S.filtro = b.getAttribute('data-sfil'); pintar(el);
     };
     el.onchange = function (ev) {
