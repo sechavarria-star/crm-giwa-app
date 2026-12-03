@@ -29,8 +29,8 @@
   var S = { d: null, sub: 'tickets', filtro: 'abiertos', emp: '', resp: '', busca: '', t: null, per: new Date().toISOString().slice(0, 7) };
   var SUBS = ['tickets', 'tablero', 'reportes', 'mails', 'accesos'];
   var PORTAL_URL = 'https://crm.giwa-ia.com/soporte/';
-  var FILTROS = [['abiertos', 'Abiertos'], ['Nuevo', 'Nuevos'], ['En proceso', 'En proceso'], ['Esperando cliente', 'Esperando cliente'], ['Cerrado', 'Cerrados'], ['todos', 'Todos']];
-  // Estado del ticket → color (Nuevo pide acción; Esperando cliente es seguimiento; Cerrado, resultado)
+  var FILTROS = [['abiertos', 'Abiertos'], ['Nuevo', 'Nuevos'], ['En proceso', 'En proceso'], ['Cerrado', 'Cerrados'], ['todos', 'Todos']];
+  // Estado del ticket (automático desde 03/12/2026): Nuevo → En proceso → Cerrado; colores en UI_EST_TK (ui.js)
   // El estado del ticket con el mismo color en todas las pantallas (Hoy, ficha del proyecto, Soporte) · 02/12/2026
   window.sopEstado = function (e) { return uiEstTicket(e); };
   var COL_CLA = { 'Garantía': 'ui-e-garantia', 'Mantenimiento mensual': 'ui-p-abono', 'Facturable': 'ui-p-pendiente', 'A cotizar': 'ui-e-negociacion', 'Sin clasificar': 'ui-p-neutro' };
@@ -89,7 +89,6 @@
     var kpis = '<div class="ui-kpis">' +
       uiKpi('Abiertos', String(A.length), 'principal', '', '', 'Tickets sin resolver') +
       uiKpi('Sin responder', String(A.filter(function (t) { return t.estado === 'Nuevo'; }).length), 'p-pendiente', '', '', 'Tickets nuevos: nadie de GIWA respondió todavía') +
-      uiKpi('Esperando cliente', String(A.filter(function (t) { return t.estado === 'Esperando cliente'; }).length), 'e-detenido', '', '', 'La pelota la tiene el cliente') +
       uiKpi('A cotizar', String(A.filter(function (t) { return t.clasificacion === 'A cotizar'; }).length), 'p-neutro', '', '', 'Pedidos de algo nuevo: tienen su tarea de cotización') +
       '</div>';
     var fil = '<div class="ui-tabs" role="group" aria-label="Estado">' + FILTROS.map(function (f) {
@@ -464,6 +463,12 @@
     var d = document.createElement('div'); d.innerHTML = HTML;
     while (d.firstChild) document.body.appendChild(d.firstChild);
     $('m-sop').addEventListener('click', accionFicha);
+    $('m-sop').addEventListener('change', async function (ev) {
+      var id = ev.target.id, c = id === 'sop-rsp' ? { responsable: ev.target.value } : id === 'sop-des' && ev.target.value ? { desarrollo_id: ev.target.value } : null;
+      if (!c) return;
+      try { var g = await rpc('soporte_actualizar', { tid: S.t.t.id, c: c }); toast(g.tarea_id ? 'Guardado. Se creó la tarea de cotización ' + g.tarea_id : 'Guardado', 'ok'); await trasCambio(S.t.t.id); }
+      catch (e) { toast(e.message || String(e), 'err'); }
+    });
     $('m-sopn').addEventListener('change', function (ev) { if (ev.target.id === 'sopn-emp') pintarNuevo(); if (ev.target.id === 'sopn-res') $('sopn-resb').classList.toggle('on', ev.target.checked); });
     $('sopn-ok').onclick = crearTicket;
   });
@@ -490,68 +495,51 @@
     var X = S.t, t = X.t, cerr = t.cerrado;
     $('sop-tit').textContent = t.id + ' · ' + t.titulo;
     var adjDe = function (nid) { var L = X.adj.filter(function (a) { return (a.nota_id || null) === nid; }); return L.length ? '<div class="sop-adjs">' + L.map(adjHtml).join('') + '</div>' : ''; };
-    // Pantalla 5 aprobada (06/11/2026): los datos en una banda arriba; la conversación a todo el ancho y
-    // seguimiento, clasificación y resolver en un desplegable debajo («Cambiar» lo abre).
+    // Ficha simple (03/12/2026, pedido de Vicky · APB): una banda con los datos y las fechas del SLA, la conversación
+    // y una sola caja para responder (al cliente o interna) con «Cerrar ticket» al lado. El estado es automático:
+    // Nuevo → En proceso (primera respuesta) → Cerrado. La clasificación sale del desarrollo y no se edita.
     var em = S.d.emps.find(function (e) { return e.id === t.empresa_id; }) || {};
     var celda = function (k, v) { return '<div><div class="fl">' + k + '</div><div>' + v + '</div></div>'; };
-    var resp = t.primera_resp ? Math.max(0, Math.round((new Date(t.primera_resp) - new Date(t.creado)) / 60000)) : null;
+    var dur = function (a, b) {
+      var m = Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000));
+      return '<div class="u-s11-mt"><span class="m">' + (m < 60 ? m + ' min' : m < 2880 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d') + '</span> desde que se creó</div>';
+    };
     var banda = '<div class="g3 u-mb8">' +
       celda('Cliente', '<span class="u-row6">' + uiLogo(em.nombre || t.empresa_nombre, em.logo) + esc(t.empresa_nombre || t.empresa_id) + '</span>') +
-      celda('Desarrollo', esc(t.desarrollo_titulo || 'Sin desarrollo') + (t.proyecto_nombre ? '<div class="u-s11-mt">' + esc(t.proyecto_nombre) + '</div>' : '')) +
+      celda('Desarrollo', t.desarrollo_id || cerr ? esc(t.desarrollo_titulo || 'Sin desarrollo') + (t.proyecto_nombre ? '<div class="u-s11-mt">' + esc(t.proyecto_nombre) + '</div>' : '')
+        : '<select class="fc" id="sop-des" aria-label="Desarrollo">' + opts(X.desa.map(function (d) { return [d.id, d.titulo + ' · ' + d.tipo_nombre]; }), '', 'Elegí el desarrollo') + '</select>') +
       celda('Estado', uiEstTicket(t.estado)) +
-      celda('Responsable', esc(t.responsable ? nombre(t.responsable) : 'Sin asignar')) +
-      celda('Clasificación', chip(t.clasificacion, COL_CLA) + (t.forzada ? ' <span class="u-s11-mt">puesta a mano</span>' : '') +
-        (cerr ? '' : '<div><button type="button" class="sop-link" data-sacc="datos">Cambiar</button></div>')) +
-      celda('Tiempos', 'Respuesta: ' + (resp == null ? '<span class="u-c-mt">sin respuesta</span>' : '<span class="m">' + (resp < 60 ? resp + ' min' : resp < 2880 ? Math.round(resp / 60) + ' h' : Math.round(resp / 1440) + ' d') + '</span>') +
-        '<div class="u-s11-mt">Horas: <span class="m">' + hs(t.horas) + '</span></div>') + '</div>';
-    var meta = '<div class="ft-meta"><span>' + esc(t.tipo) + '</span>' +
-      '<span>' + uiIco('persona') + esc(nombre(t.solicitante)) + '</span><span class="m">' + esc(fh(t.creado)) + '</span>' +
-      (t.relacionado_con ? '<span>Vuelve de <button type="button" class="sop-link m" data-sver="' + esc(t.relacionado_con) + '">' + esc(t.relacionado_con) + '</button></span>' : '') + '</div>';
-    var clasif = '<div class="u-row8 u-mb6">' +
-      (t.tarea_id ? '<button type="button" class="sop-link" data-starea="' + esc(t.tarea_id) + '">Tarea de cotización ' + esc(t.tarea_id) + '</button>' : '') + '</div>' +
-      uiMotivo(t.clasif_motivo || '') + (t.motivo_factura ? uiAviso(t.motivo_factura + (N(t.costo) ? ' ' + hs(t.horas_facturables) + ' × ' + fmt(t.tarifa) + ' = ' + fmt(t.costo) + '.' : ''), 'adv') : '');
+      celda('Responsable', cerr ? esc(t.responsable ? nombre(t.responsable) : 'Sin asignar')
+        : '<select class="fc" id="sop-rsp" aria-label="Responsable">' + opts(S.d.usu.map(function (u) { return [String(u.mail).toLowerCase(), u.nombre]; }), String(t.responsable || '').toLowerCase(), 'Sin asignar') + '</select>') +
+      celda('Clasificación', chip(t.clasificacion, COL_CLA) +
+        (t.tarea_id ? '<div><button type="button" class="sop-link" data-starea="' + esc(t.tarea_id) + '">Tarea de cotización ' + esc(t.tarea_id) + '</button></div>' : '')) +
+      celda('Horas trabajadas', '<span class="m">' + hs(t.horas) + '</span>') +
+      celda('Creado', '<span class="m">' + esc(fh(t.creado)) + '</span>') +
+      celda('Primera respuesta', t.primera_resp ? '<span class="m">' + esc(fh(t.primera_resp)) + '</span>' + dur(t.creado, t.primera_resp) : '<span class="u-c-mt">Sin respuesta</span>') +
+      celda('Cerrado', t.resuelto ? '<span class="m">' + esc(fh(t.resuelto)) + '</span>' + dur(t.creado, t.resuelto) : '<span class="u-c-mt">Abierto</span>') + '</div>';
+    var meta = '<div class="ft-meta"><span>' + esc(t.tipo) + '</span><span>Prioridad ' + esc(t.prioridad || '—') + '</span>' +
+      '<span>' + uiIco('persona') + esc(nombre(t.solicitante)) + '</span>' +
+      (t.relacionado_con ? '<span>Vuelve de <button type="button" class="sop-link m" data-sver="' + esc(t.relacionado_con) + '">' + esc(t.relacionado_con) + '</button></span>' : '') + '</div>' +
+      uiMotivo(t.clasif_motivo || '');
     var notas = X.notas.map(function (n) {
       var rp = X.rep[n.id], parte = rp && N(n.horas) ? [N(rp.mant) ? hs(rp.mant) + ' del mantenimiento' : '', N(rp.fact) ? hs(rp.fact) + ' facturables' : '', N(rp.gar) ? hs(rp.gar) + ' sin cargo' : '', N(rp.sin) ? hs(rp.sin) + ' sin clasificar' : ''].filter(Boolean).join(' · ') : '';
-      return '<div class="ft-note' + (n.interna ? ' sop-interna' : '') + '"><div class="ft-note-h"><span>' + uiIco('personas') + ' ' + esc(nombre(n.autor)) + (n.interna ? ' · <b>Nota interna</b>' : '') +
+      return '<div class="ft-note' + (n.interna ? ' sop-interna' : '') + '"><div class="ft-note-h"><span>' + uiIco('personas') + ' ' + esc(nombre(n.autor)) + (n.interna ? ' · <b>Interna</b>' : '') +
         (N(n.horas) ? ' · <span class="m">' + hs(n.horas) + '</span>' + (parte ? ' <span class="u-c-mt">(' + esc(parte) + ')</span>' : '') : '') + '</span><span class="m">' + esc(fh(n.fecha)) + '</span></div>' +
         '<div class="ft-note-t">' + esc(n.texto || '') + '</div>' + adjDe(n.id) + '</div>';
     }).join('') || '<div class="ft-info">Sin respuestas todavía.</div>';
-    var responder = cerr ? '' :
-      '<div class="sec u-mt10">Responder</div><textarea class="fc" id="sop-txt" rows="3" placeholder="Lo que le contestás al cliente (o una nota interna)"></textarea>' +
-      '<div class="g3 u-mt6"><div class="fg"><label class="fl" for="sop-h">Horas trabajadas</label><input class="fc u-tr" id="sop-h" type="number" min="0" step="0.25"></div>' +
-        '<div class="fg"><label class="fl" for="sop-f">Fecha de trabajo</label><input class="fc" id="sop-f" type="date" value="' + _hoyLocal() + '"></div>' +
-        '<div class="fg"><label class="fl" for="sop-arch">Archivos</label><input class="fc" id="sop-arch" type="file" multiple></div></div>' +
-      '<div class="u-row8"><label class="u-row6"><input type="checkbox" id="sop-int"> Nota interna (el cliente no la ve)</label>' +
-        '<label class="u-row6"><input type="checkbox" id="sop-av" checked> Avisar al cliente por mail</label>' +
-        '<button class="btn bp sm u-mla" data-sacc="nota">' + ico('chat') + ' Responder</button></div>';
-    var cuerpoIzq = meta + clasif + '<div class="sec u-mt10">Pedido</div><div class="ft-note-t">' + esc(t.descripcion || '—') + '</div>' + adjDe(null) +
-      (cerr ? '<div class="sec u-mt10">Cómo se resolvió · ' + esc(fh(t.resuelto)) + '</div><div class="ft-note sop-final"><div class="ft-note-t">' + esc(t.respuesta_final || '—') + '</div></div>' : '') +
-      '<div class="sec u-mt10">Conversación</div>' + notas + responder;
-    var L = function (k) { return lista(k); };
-    var lado = cerr
-      ? '<div class="sec">Resuelto</div><p class="u-s11-mt">El ticket es de solo lectura. Si el problema volvió, abrí uno nuevo vinculado.</p>' +
-        uiBtn('Abrir uno vinculado', 'mas', 's', 'data-sacc="rel"')
-      : '<div class="sec">Seguimiento</div>' +
-        '<div class="g2"><div class="fg"><label class="fl" for="sop-est">Estado</label><select class="fc" id="sop-est">' + opts(L('Soporte_Estado').filter(function (x) { return x !== 'Cerrado'; }), t.estado) + '</select></div>' +
-          '<div class="fg"><label class="fl" for="sop-pri">Prioridad</label><select class="fc" id="sop-pri">' + opts(L('Soporte_Prioridad'), t.prioridad) + '</select></div></div>' +
-        '<div class="g2"><div class="fg"><label class="fl" for="sop-rsp">Responsable</label><select class="fc" id="sop-rsp">' + opts(S.d.usu.map(function (u) { return [String(u.mail).toLowerCase(), u.nombre]; }), String(t.responsable || '').toLowerCase(), 'Sin asignar') + '</select></div>' +
-          '<div class="fg"><label class="fl" for="sop-ven">Vence</label><input class="fc" id="sop-ven" type="date" value="' + esc(t.vence || '') + '"></div></div>' +
-        '<div class="g2"><div class="fg"><label class="fl" for="sop-tip">Tipo</label><select class="fc" id="sop-tip">' + opts(L('Soporte_TipoCliente').concat(L('Soporte_TipoGiwa')).concat(L('Soporte_TipoCliente').concat(L('Soporte_TipoGiwa')).indexOf(t.tipo) < 0 ? [t.tipo] : []), t.tipo) + '</select></div>' +
-          '<div class="fg"><label class="fl" for="sop-cat">Categoría</label><select class="fc" id="sop-cat">' + opts(L('Soporte_Categoria'), t.categoria, '—') + '</select></div></div>' +
-        '<div class="fg"><label class="fl" for="sop-mod">Módulo</label><input class="fc" id="sop-mod" value="' + esc(t.modulo || '') + '"></div>' +
-        (t.desarrollo_id ? '' : '<div class="fg"><label class="fl" for="sop-des">Desarrollo</label><select class="fc" id="sop-des">' + opts(X.desa.map(function (d) { return [d.id, d.titulo + ' · ' + d.tipo_nombre]; }), '', 'Elegí el desarrollo') + '</select></div>') +
-        '<div class="sec u-mt10">Clasificación</div>' +
-        '<div class="fg"><label class="fl" for="sop-cla">Forzar la clasificación</label><select class="fc" id="sop-cla">' + opts(L('Soporte_Clasificacion'), t.clasificacion_forzada || '', 'Automática (' + (t.forzada ? 'según el desarrollo' : t.clasificacion) + ')') + '</select></div>' +
-        '<div class="fg"><label class="fl" for="sop-clm">Por qué</label><input class="fc" id="sop-clm" value="' + esc(t.forzada_motivo || '') + '" placeholder="Obligatorio si la forzás"></div>' +
-        '<div class="fg"><label class="fl" for="sop-tar">Tarifa por hora facturable</label><input class="fc u-tr" id="sop-tar" type="number" min="0" data-monto value="' + esc(t.tarifa_hora || '') + '" placeholder="' + esc(N(t.tarifa) ? 'Del contrato: ' + fmt(t.tarifa) : 'Sin tarifa de contrato') + '"></div>' +
-        '<div class="u-row8">' + uiBtn('Guardar cambios', 'guardar', 'p', 'data-sacc="guardar"') + '</div>' +
-        '<div class="sec u-mt10">Horas</div><div class="u-s11-mt">' + hs(t.horas) + ' en total' + (N(t.horas_facturables) ? ' · ' + hs(t.horas_facturables) + ' facturables · ' + fmt(t.costo) : '') + '</div>' +
-        '<div class="sec u-mt10">Resolver</div><textarea class="fc" id="sop-rtx" rows="3" placeholder="Cómo se resolvió (lo ve el cliente)"></textarea>' +
-        '<div class="g2 u-mt6"><div class="fg"><label class="fl" for="sop-rh">Horas finales</label><input class="fc u-tr" id="sop-rh" type="number" min="0" step="0.25" placeholder="Opcional"></div>' +
-          '<div class="fg"><label class="fl" for="sop-rf">Fecha de trabajo</label><input class="fc" id="sop-rf" type="date" value="' + _hoyLocal() + '"></div></div>' +
-        '<div class="u-row8"><label class="u-row6 u-s12"><input type="checkbox" id="sop-rav" checked> Avisar al cliente por mail</label>' + uiBtn('Resolver', 'check', 'p', 'data-sacc="resolver"') + '</div>';
-    $('sop-cuerpo-t').innerHTML = banda + cuerpoIzq + '<div class="u-mt10">' +
-      uiDesp({ ic: 'ajustes', t: cerr ? 'Resuelto' : 'Seguimiento, clasificación y resolver', attrs: 'id="sop-datos"' }, '<div class="sop-lado">' + lado + '</div>') + '</div>';
+    var pie = cerr
+      ? '<div class="sec u-mt10">Cómo se resolvió</div><div class="ft-note sop-final"><div class="ft-note-t">' + esc(t.respuesta_final || '—') + '</div></div>' +
+        '<p class="u-s11-mt u-mt6">El ticket es de solo lectura. Si el problema volvió, abrí uno nuevo vinculado.</p>' + uiBtn('Abrir uno vinculado', 'mas', 's', 'data-sacc="rel"')
+      : '<div class="sec u-mt10">Responder</div>' +
+        '<div class="u-row8 u-mb6"><label class="u-row6"><input type="radio" name="sop-dest" value="cliente" checked> Al cliente</label>' +
+          '<label class="u-row6"><input type="radio" name="sop-dest" value="interna"> Interna (el cliente no la ve)</label></div>' +
+        '<textarea class="fc" id="sop-txt" rows="3"></textarea>' +
+        '<div class="g3 u-mt6"><div class="fg"><label class="fl" for="sop-h">Horas trabajadas</label><input class="fc u-tr" id="sop-h" type="number" min="0" step="0.25"></div>' +
+          '<div class="fg"><label class="fl" for="sop-f">Fecha de trabajo</label><input class="fc" id="sop-f" type="date" value="' + _hoyLocal() + '"></div>' +
+          '<div class="fg"><label class="fl" for="sop-arch">Archivos</label><input class="fc" id="sop-arch" type="file" multiple></div></div>' +
+        '<div class="u-row8">' + uiBtn('Cerrar ticket', 'check', 's', 'data-sacc="cerrar"') + '<button class="btn bp sm u-mla" data-sacc="nota">' + ico('chat') + ' Responder</button></div>';
+    $('sop-cuerpo-t').innerHTML = banda + meta + '<div class="sec u-mt10">Pedido</div><div class="ft-note-t">' + esc(t.descripcion || '—') + '</div>' + adjDe(null) +
+      '<div class="sec u-mt10">Conversación</div>' + notas + pie;
   }
 
   // sube los archivos elegidos al bucket y los registra en el ticket (y en la respuesta, si hay)
@@ -579,27 +567,24 @@
     }
     var b = ev.target.closest('[data-sacc]'); if (!b || b.disabled) return;
     var a = b.getAttribute('data-sacc'), t = S.t.t;
-    if (a === 'datos') { var dd = $('sop-datos'); dd.classList.add('open'); return dd.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     b.disabled = true;
     try {
-      if (a === 'nota') {
-        var arch = $('sop-arch'), hay = arch && arch.files.length > 0;
-        var r = await rpc('soporte_nota', { p: { ticket_id: t.id, texto: v('sop-txt'), horas: v('sop-h'), fecha: v('sop-f'), interna: $('sop-int').checked, avisar: $('sop-av').checked && !$('sop-int').checked, con_adjuntos: hay } });
+      var hayTxt = !!$('sop-txt') && v('sop-txt').trim() !== '', arch = $('sop-arch'), hay = arch && arch.files.length > 0;
+      var interna = ($('m-sop').querySelector('input[name="sop-dest"]:checked') || {}).value === 'interna';
+      // al cerrar, la respuesta no manda su propio mail: va dentro del aviso de cierre
+      var responder = async function (avisar) {
+        var r = await rpc('soporte_nota', { p: { ticket_id: t.id, texto: v('sop-txt'), horas: v('sop-h'), fecha: v('sop-f'), interna: interna, avisar: avisar && !interna, con_adjuntos: hay } });
         if (hay) await subir(arch, t, r.id);
-        toast('Respuesta guardada', 'ok'); return trasCambio(t.id);
-      }
-      if (a === 'guardar') {
-        var c = { estado: v('sop-est'), prioridad: v('sop-pri'), responsable: v('sop-rsp'), vence: v('sop-ven'), tipo: v('sop-tip'),
-                  categoria: v('sop-cat'), modulo: v('sop-mod'), clasificacion_forzada: v('sop-cla'), forzada_motivo: v('sop-clm') };
-        if (v('sop-tar')) c.tarifa_hora = v('sop-tar');
-        if ($('sop-des') && v('sop-des')) c.desarrollo_id = v('sop-des');
-        var g = await rpc('soporte_actualizar', { tid: t.id, c: c });
-        toast(g.tarea_id ? 'Guardado. Se creó la tarea de cotización ' + g.tarea_id : 'Guardado', 'ok'); return trasCambio(t.id);
-      }
-      if (a === 'resolver') {
-        if (!(await ask('El ticket queda cerrado y de solo lectura.', '¿Resolver ' + t.id + '?', { ok: 'Resolver' }))) return;
-        await rpc('soporte_resolver', { p: { ticket_id: t.id, respuesta: v('sop-rtx'), horas: v('sop-rh'), fecha: v('sop-rf'), avisar: $('sop-rav').checked } });
-        toast('Ticket resuelto', 'ok'); return trasCambio(t.id);
+      };
+      if (a === 'nota') { await responder(true); toast('Respuesta guardada', 'ok'); return trasCambio(t.id); }
+      if (a === 'cerrar') {
+        if (!(await ask('Queda cerrado y de solo lectura, y se le avisa al cliente' + (t.clasificacion === 'Facturable' ? '. Se crea la línea a facturar en el CRM' : '') + '.' +
+          (hayTxt ? ' Lo que escribiste se manda como última respuesta.' : ''), '¿Cerrar ' + t.id + '?', { ok: 'Cerrar ticket' }))) return;
+        if (hayTxt) await responder(false);
+        var ult = S.t.notas.filter(function (n) { return !n.interna && n.origen === 'crm'; }).pop();
+        var cierre = hayTxt && !interna ? v('sop-txt') : (ult && String(ult.texto || '').trim().length >= 5 ? ult.texto : 'Ticket cerrado.');
+        await rpc('soporte_resolver', { p: { ticket_id: t.id, respuesta: cierre, avisar: true } });
+        toast('Ticket cerrado', 'ok'); return trasCambio(t.id);
       }
       if (a === 'rel') {
         var n = await rpc('soporte_relacionado', { p: { ticket_id: t.id } });

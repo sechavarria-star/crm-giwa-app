@@ -26,7 +26,7 @@ function pOpts(lista, val, vacio) {
   }).join('');
 }
 async function prpc(fn, args) { var r = await db().rpc(fn, args || {}); if (r.error) throw new Error(r.error.message); return r.data; }
-var P_EST_TXT = { 'Nuevo': 'Nuevo', 'En proceso': 'En proceso', 'Esperando cliente': 'Esperando respuesta', 'Cerrado': 'Cerrado' };
+var P_EST_TXT = { 'Nuevo': 'Nuevo', 'En proceso': 'En proceso', 'Cerrado': 'Cerrado' };
 function pEst(e) { return uiEstTicket(e, P_EST_TXT[e]); }   // colores e íconos: UI_EST_TK de ui.js, los mismos del CRM
 
 // ── entrar ─────────────────────────────────────────────────────
@@ -119,7 +119,7 @@ function pintar() {
     tabs + (P.tab === 'reportes' ? htmlReportes() : htmlPedidos());
 }
 // Mis tickets (pantalla 1 aprobada el 06/11/2026): filtros por estado y desarrollo, clasificación y tiempo de respuesta
-var P_FIL = [['abiertos', 'Abiertos'], ['Nuevo', 'Nuevo'], ['En proceso', 'En proceso'], ['Esperando cliente', 'Esperando respuesta'], ['Cerrado', 'Cerrado'], ['todos', 'Todos']];
+var P_FIL = [['abiertos', 'Abiertos'], ['Nuevo', 'Nuevo'], ['En proceso', 'En proceso'], ['Cerrado', 'Cerrado'], ['todos', 'Todos']];
 function pResp(t) {   // tiempo hasta la primera respuesta de GIWA
   if (!t.primera_resp) return '<span class="u-c-mt">Sin respuesta</span>';
   var m = Math.max(0, Math.round((new Date(t.primera_resp) - new Date(t.creado)) / 60000));
@@ -129,7 +129,6 @@ function htmlPedidos() {
   var ab = P.tk.filter(function (t) { return !t.cerrado; }), mes = _hoyLocal().slice(0, 7);
   var kpis = '<div class="ui-kpis">' +
     uiKpi('Abiertos', String(ab.length), 'principal') +
-    uiKpi('Esperando respuesta', String(ab.filter(function (t) { return t.estado === 'Esperando cliente'; }).length), 'e-detenido', '', '', 'Necesitamos un dato suyo para seguir') +
     uiKpi('Cerrados este mes', String(P.tk.filter(function (t) { return t.cerrado && String(t.resuelto || '').slice(0, 7) === mes; }).length), 'p-cobrado') +
     (P.hm ? uiKpi('Horas del mes', (pN(P.hm.usadas) ? phs(P.hm.usadas) : '0 h') + ' de ' + phs(P.hm.cupo), 'p-abono', '', '', 'Horas usadas de su mantenimiento en el mes, contra las contratadas') : '') + '</div>';
   var des = [];
@@ -179,7 +178,7 @@ async function verPedido(id) {
   }).join('') || '<div class="ft-info">Todavía no hay respuestas.</div>';
   var cons = t.consumo ? '<div class="u-s11-mt u-mt6">' + esc(t.consumo.titulo) + ': este mes usaste <span class="m">' + phs(t.consumo.usadas) + '</span> de <span class="m">' + phs(t.consumo.cupo) + '</span> (quedan <span class="m">' + phs(t.consumo.quedan) + '</span>).</div>' : '';
   // Seguimiento (pantalla 3 aprobada): riel de tres pasos con el color de cada estado; se encienden hasta el actual
-  var paso = t.estado === 'Cerrado' ? 2 : t.estado === 'Nuevo' ? 0 : 1, medio = t.estado === 'Esperando cliente' ? 'Esperando cliente' : 'En proceso';
+  var paso = t.estado === 'Cerrado' ? 2 : t.estado === 'Nuevo' ? 0 : 1, medio = 'En proceso';
   var riel = '<div class="ui-riel">' + ['Nuevo', medio, 'Cerrado'].map(function (e, i) {
     return '<div class="ui-seg ui-e-' + UI_EST_TK[e][0] + (i <= paso ? ' on' : '') + '"><div class="ui-seg-b"></div><div class="ui-seg-l">' + esc(P_EST_TXT[e]) + '</div></div>'; }).join('') + '</div>';
   $('m-pt-c').innerHTML = riel +
@@ -236,8 +235,7 @@ function nuevoPedido(rel) {
       '<div class="fg"><label class="fl" for="pn-pri">Urgencia</label><select class="fc" id="pn-pri">' + pOpts(I.listas.prioridad || [], 'Media') + '</select></div></div>' +
     '<div class="fg"><span class="fl">Qué necesitás</span><div class="por-tipos">' + tipos.map(function (t, i) {
       return '<label class="por-tipo"><input type="radio" name="pn-tipo" value="' + esc(t) + '"' + ((rel ? rel.tipo === t : i === 0) ? ' checked' : '') + '><span><b>' + esc(t) + '</b><br><span class="u-s11-mt">' + esc(ayuda[t] || '') + '</span></span></label>'; }).join('') + '</div></div>' +
-    '<div class="g2"><div class="fg"><label class="fl" for="pn-tit">Título <span class="req">*</span></label><input class="fc" id="pn-tit" maxlength="200" value="' + esc(rel ? 'Vuelve: ' + rel.titulo : '') + '"></div>' +
-      '<div class="fg"><label class="fl" for="pn-mod">Pantalla o módulo</label><input class="fc" id="pn-mod" list="pn-mods" placeholder="Opcional"><datalist id="pn-mods">' + (I.modulos || []).map(function (m) { return '<option value="' + esc(m) + '">'; }).join('') + '</datalist></div></div>' +
+    '<div class="fg"><label class="fl" for="pn-tit">Título <span class="req">*</span></label><input class="fc" id="pn-tit" maxlength="200" value="' + esc(rel ? 'Vuelve: ' + rel.titulo : '') + '"></div>' +
     '<div class="fg"><label class="fl" for="pn-desc">Contanos qué pasa</label><textarea class="fc" id="pn-desc" rows="3" placeholder="Qué hiciste, qué esperabas y qué pasó. Si hay un ejemplo (un número, un nombre), mejor.">' + (rel ? esc('Relacionado con ' + rel.id + '.\n') : '') + '</textarea></div>' +
     '<div class="fg"><label class="fl" for="pn-arch">Capturas o archivos <span class="u-s11-mt">· hasta 10 MB cada uno</span></label><input class="fc" id="pn-arch" type="file" multiple></div></div>';
   $('m-pn-pie').innerHTML = '<button class="btn bg" data-cerrar="m-pn">Cancelar</button><button class="btn bp" id="pn-ok">Enviar pedido</button>';
@@ -245,7 +243,7 @@ function nuevoPedido(rel) {
     var b = this; b.disabled = true;
     try {
       var tipo = (document.querySelector('input[name=pn-tipo]:checked') || {}).value || '';
-      var r = await prpc('portal_crear', { p: { desarrollo_id: pv('pn-des'), tipo: tipo, prioridad: pv('pn-pri'), modulo: pv('pn-mod'), titulo: pv('pn-tit'), descripcion: pv('pn-desc'), relacionado_con: rel ? rel.id : '' } });
+      var r = await prpc('portal_crear', { p: { desarrollo_id: pv('pn-des'), tipo: tipo, prioridad: pv('pn-pri'), titulo: pv('pn-tit'), descripcion: pv('pn-desc'), relacionado_con: rel ? rel.id : '' } });
       await subirP($('pn-arch'), r.id, '');
       closeM('m-pn'); closeM('m-pt'); toast('Recibimos tu pedido ' + r.id, 'ok');
       await cargar(); P.tab = 'pedidos'; P.filtro = 'abiertos'; pintar(); verPedido(r.id);
