@@ -385,7 +385,7 @@
       db().from('historial_proyecto').select('evento,fecha,prevista,detalle,quien').eq('proyecto_id', id).order('fecha', { ascending: false }).order('id', { ascending: false }).limit(60),
       // Costos y pagos a proveedores del proyecto (04/12/2026)
       db().from('proyecto_costos').select('id,descripcion,proveedor,unidad,total_usd,total_ars').eq('proyecto_id', id).order('orden'),
-      db().from('gastos_internos').select('id,fecha,descripcion,monto_ars,vence,pagado,datos_fc,proveedores(razon_social)').eq('proyecto_id', id).order('fecha')
+      db().from('gastos_internos').select('id,fecha,descripcion,monto_ars,vence,pagado,datos_fc,ref_pago,link_pago,proveedores(razon_social)').eq('proyecto_id', id).order('fecha')
     ]);
     var err = r.find(function (x) { return x.error; }); if (err) throw new Error(err.error.message);
     P.f = {
@@ -687,7 +687,10 @@
         var prov = (g.proveedores && g.proveedores.razon_social) || g.descripcion || '—', fc = g.datos_fc && g.datos_fc.numero ? 'FC ' + g.datos_fc.numero : '';
         var est = g.pagado ? '<span class="ui-p-cobrado">Pagado el <span class="ui-num">' + ff(g.pagado) + '</span></span>'
           : '<span class="ui-p-pendiente">A pagar' + (g.vence ? ', vence el <span class="ui-num">' + ff(g.vence) + '</span>' : '') + '</span>';
-        return '<div class="ui-li"><span class="ui-f1">' + esc(prov) + '<div class="ui-li-sub">' + (fc ? '<span class="ui-num">' + esc(fc) + '</span> · ' : '') + est + '</div></span>' +
+        // 04/12/2026: referencia de la transferencia y link al comprobante
+        var comp = (g.ref_pago ? ' · ref. <span class="ui-num">' + esc(g.ref_pago) + '</span>' : '') +
+          (g.link_pago ? ' · <a class="ui-lnk ui-azul" href="' + esc(g.link_pago) + '" target="_blank" rel="noopener">comprobante</a>' : '');
+        return '<div class="ui-li"><span class="ui-f1">' + esc(prov) + '<div class="ui-li-sub">' + (fc ? '<span class="ui-num">' + esc(fc) + '</span> · ' : '') + est + comp + '</div></span>' +
           '<span class="ui-num">' + fmt(g.monto_ars) + '</span></div>'; }).join('') +
         '<div class="ui-li"><span class="ui-f1">Total pagado</span><span class="ui-num">' + fmt(totPag) + '</span></div>'
       : '<div class="ui-nota-t">Todavía no hay pagos cargados. Se cargan en Admin › Gastos, eligiendo este proyecto.</div>');

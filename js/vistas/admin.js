@@ -542,18 +542,86 @@
     var c = document.getElementById('prov-c'); if (!c) return;
     var r = await db().from('v_proveedores').select('*').order('razon_social');
     if (r.error) { c.innerHTML = '<div class="empty u-c-rd">' + esc(r.error.message) + '</div>'; return; }
+    // Contactos del proveedor (04/12/2026): a quién se le avisa el pago
+    var rc = await db().from('contactos').select('id,nombre,apellido,email,telefono,proveedor_id').not('proveedor_id', 'is', null).order('nombre');
+    A.provCons = rc.data || [];
+    var consDe = function (pid) {
+      return A.provCons.filter(function (x) { return x.proveedor_id === pid; }).map(function (x) {
+        return '<div><button type="button" class="ui-lnk ui-azul" data-adm="prov-con" data-id="' + esc(pid) + '" data-c="' + esc(x.id) + '">' +
+          esc(((x.nombre || '') + ' ' + (x.apellido || '')).trim()) + '</button>' + (x.email ? '<div class="u-s10-mt">' + esc(x.email) + '</div>' : '') + '</div>'; }).join('') +
+        '<button type="button" class="ui-lnk ui-azul u-s11" data-adm="prov-con" data-id="' + esc(pid) + '">+ Contacto</button>';
+    };
     var nota = '<div class="ui-nota-t u-mb10">Se dan de alta solos al cargar un gasto con su factura. Para corregirlos: Configuración › Datos.</div>';
     if (!r.data.length) { c.innerHTML = nota + '<div class="empty">Todavía no hay proveedores.</div>'; return; }
     var hoy = isoMas(0);
-    c.innerHTML = nota + '<div class="card card-tabla u-p0 u-ovx"><table class="tbl"><thead><tr><th>Proveedor</th><th>CUIT</th><th>Condición IVA</th><th>Contratación</th><th>Se paga con</th>' +
+    c.innerHTML = nota + '<div class="card card-tabla u-p0 u-ovx"><table class="tbl"><thead><tr><th>Proveedor</th><th>CUIT</th><th>Condición IVA</th><th>Contratación</th><th>Se paga con</th><th>Contactos</th>' +
       '<th class="u-tr">Facturas</th><th class="u-tr">Total ARS</th><th class="u-tr">A pagar</th><th class="u-tr">Próximo vencimiento</th><th class="u-tr">Última</th></tr></thead><tbody>' + r.data.map(function (p) {
         var ap = Number(p.a_pagar_ars) || 0, venc = p.proximo_vence && p.proximo_vence < hoy;
         return '<tr><td>' + esc(p.razon_social) + '</td><td class="' + (p.cuit ? 'm' : 'u-s11-mt') + '">' + (p.cuit ? esc(p.cuit) : 'Exterior') + '</td><td>' + esc(p.condicion_iva || '—') + '</td><td>' + esc(p.contratacion || '—') + '</td>' +
-          '<td>' + esc(p.medio_pago || '—') + '</td><td class="m u-tr">' + (Number(p.facturas) || 0) + '</td><td class="m u-tr">' + fmt(Number(p.total_ars) || 0) + '</td>' +
+          '<td>' + esc(p.medio_pago || '—') + '</td><td>' + consDe(p.id) + '</td><td class="m u-tr">' + (Number(p.facturas) || 0) + '</td><td class="m u-tr">' + fmt(Number(p.total_ars) || 0) + '</td>' +
           '<td class="m u-tr ' + (ap ? 'ui-p-pendiente' : '') + '">' + (ap ? fmt(ap) : '—') + '</td>' +
           '<td class="m u-tr u-nw ' + (venc ? 'ui-p-error' : '') + '">' + (p.proximo_vence ? esc(ff(p.proximo_vence)) : '—') + '</td>' +
           '<td class="m u-tr u-nw">' + (p.ultima ? esc(ff(p.ultima)) : '—') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
+  }
+  // Alta y edición de un contacto de proveedor (04/12/2026): nombre, apellido, mail y teléfono
+  function contactoProveedor(pid, cid) {
+    var c = (A.provCons || []).find(function (x) { return x.id === cid; }) || {};
+    var m = document.getElementById('m-pcon');
+    if (!m) {
+      m = document.createElement('div'); m.className = 'mo'; m.id = 'm-pcon';
+      m.innerHTML = '<div class="md md-sm"><div class="mh"><span class="mt2" id="pcon-t">Contacto del proveedor</span>' +
+        '<button class="btn bg sm btn-ico" data-tip="Cerrar" aria-label="Cerrar" data-cerrar="m-pcon">' + ico('cerrar') + '</button></div><div class="mb2">' +
+        '<div class="g2"><div class="fg"><label class="fl" for="pcon-n">Nombre <span class="req">*</span></label><input class="fc" id="pcon-n"></div>' +
+          '<div class="fg"><label class="fl" for="pcon-a">Apellido</label><input class="fc" id="pcon-a"></div></div>' +
+        '<div class="g2"><div class="fg"><label class="fl" for="pcon-e">Mail</label><input class="fc" type="email" id="pcon-e"></div>' +
+          '<div class="fg"><label class="fl" for="pcon-tel">Teléfono</label><input class="fc" id="pcon-tel"></div></div>' +
+        '</div><div class="mf"><button class="btn bg" data-cerrar="m-pcon">Cancelar</button><button class="btn bp" id="pcon-ok">Guardar</button></div></div>';
+      document.body.appendChild(m);
+    }
+    var $c = function (x) { return document.getElementById(x); };
+    $c('pcon-t').textContent = c.id ? 'Editar contacto del proveedor' : 'Nuevo contacto del proveedor';
+    $c('pcon-n').value = c.nombre || ''; $c('pcon-a').value = c.apellido || ''; $c('pcon-e').value = c.email || ''; $c('pcon-tel').value = c.telefono || '';
+    $c('pcon-ok').onclick = async function () {
+      var n = $c('pcon-n').value.trim(), e = $c('pcon-e').value.trim();
+      if (!n) return toast('Nombre obligatorio', 'err');
+      if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return toast('Revisá el mail', 'err');
+      var d = { nombre: n, apellido: $c('pcon-a').value.trim() || null, email: e || null, telefono: $c('pcon-tel').value.trim() || null, proveedor_id: pid };
+      this.disabled = true;
+      var r = c.id ? await db().from('contactos').update(d).eq('id', c.id) : await db().from('contactos').insert(d);
+      this.disabled = false;
+      if (r.error) return toast(r.error.message, 'err');
+      closeM('m-pcon'); toast('Contacto guardado', 'ok'); provPintar();
+    };
+    openM('m-pcon');
+  }
+  // Avisar el pago (04/12/2026): arma el mail de Administración con las transferencias del mismo proyecto y el mismo día
+  // (o sólo ese gasto si no tiene proyecto), para los contactos de esos proveedores. Nada sale sin «Enviar».
+  async function avisarPago(id) {
+    var g0 = A.d.gastos.find(function (x) { return x.id === id; }); if (!g0 || !g0.pagado) return;
+    var q = db().from('gastos_internos').select('id,descripcion,monto_ars,pagado,ref_pago,datos_fc,proveedor_id,proyecto_id,proveedores(razon_social)')
+      .eq('pagado', g0.pagado).not('proveedor_id', 'is', null);
+    var r = await (g0.proyecto_id ? q.eq('proyecto_id', g0.proyecto_id) : q.eq('id', id)).order('id');
+    if (r.error) return toast(r.error.message, 'err');
+    var G = r.data || []; if (!G.length) return;
+    var pids = G.map(function (g) { return g.proveedor_id; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    var rc = await db().from('contactos').select('email').in('proveedor_id', pids);
+    var para = (rc.data || []).map(function (x) { return x.email; }).filter(Boolean).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(', ');
+    var pr = g0.proyecto_id ? (await db().from('v_proy_mapa').select('nombre,empresa').eq('id', g0.proyecto_id).maybeSingle()).data : null;
+    var n2 = function (v) { return Number(v || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var num = function (t) { return '<span style="font-family:\'Courier New\',monospace">' + esc(t) + '</span>'; };
+    var td = 'style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:left"', tdr = 'style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:right"';
+    var tot = G.reduce(function (a, g) { return a + (Number(g.monto_ars) || 0); }, 0);
+    var html = '<p>Hola,</p><p>Les confirmamos el pago' + (pr ? ' correspondiente a ' + esc(pr.empresa) + ' · ' + esc(pr.nombre) : '') + ', realizado el ' + num(ff(g0.pagado)) + ':</p>' +
+      '<table style="border-collapse:collapse;font-family:Montserrat,Arial,sans-serif;font-size:13px"><tr><th ' + td + '>Titular</th><th ' + td + '>Factura</th><th ' + tdr + '>Monto</th><th ' + td + '>Referencia</th></tr>' +
+      G.map(function (g) {
+        var fc = g.datos_fc ? [g.datos_fc.tipo, g.datos_fc.numero].filter(Boolean).join(' ') : '';
+        return '<tr><td ' + td + '>' + esc((g.proveedores && g.proveedores.razon_social) || '') + '</td><td ' + td + '>' + (fc ? num(fc) : '—') + '</td>' +
+          '<td ' + tdr + '>' + num('$ ' + n2(g.monto_ars)) + '</td><td ' + td + '>' + (g.ref_pago ? num(g.ref_pago) : '—') + '</td></tr>'; }).join('') +
+      (G.length > 1 ? '<tr><td ' + td + '><b>Total</b></td><td ' + td + '></td><td ' + tdr + '><b>' + num('$ ' + n2(tot)) + '</b></td><td ' + td + '></td></tr>' : '') +
+      '</table><p>Adjuntamos los comprobantes de transferencia.</p><p>Saludos,<br>GIWA {IA} · Administración</p>';
+    window.mailAdmin({ para: para, asunto: 'Pago' + (pr ? ' ' + pr.nombre : '') + ' · GIWA', html: html });
+    toast(para ? 'Adjuntá los comprobantes con «Adjuntar» antes de enviar' : 'El proveedor no tiene contactos con mail: completá «Para»', 'inf');
   }
   function htmlGastos(D) {
     var G = D.gastos, P = D.pro || {}, mesTxt = String(P.mes || '').split('-').reverse().join('/');
@@ -609,10 +677,14 @@
         var vencido = g.a_pagar && g.vence < isoMas(0);
         var pago = g.a_pagar ? ' <span class="u-s11 ' + (vencido ? 'ui-p-error' : 'ui-p-pendiente') + '">· a pagar, vence <span class="m">' + esc(ff(g.vence)) + '</span></span>' : '';
         return '<tr><td class="m u-tr">' + esc(ff(g.fecha)) + '</td><td>' + esc(g.categoria || '—') + '</td><td>' + esc(g.descripcion || '') + pago +
-          (g.link_fc ? ' <a class="ui-lnk ui-azul u-s11" href="' + esc(g.link_fc) + '" target="_blank" rel="noopener">factura</a>' : '') + '</td>' +
+          (g.link_fc ? ' <a class="ui-lnk ui-azul u-s11" href="' + esc(g.link_fc) + '" target="_blank" rel="noopener">factura</a>' : '') +
+          (g.link_pago ? ' <a class="ui-lnk ui-azul u-s11" href="' + esc(g.link_pago) + '" target="_blank" rel="noopener">comprobante</a>' : '') +
+          (g.ref_pago ? ' <span class="u-s11-mt">· ref. <span class="m">' + esc(g.ref_pago) + '</span></span>' : '') + '</td>' +
           '<td class="u-tr">' + fmt(g.monto_ars || 0) + '</td><td class="u-tr m m-usd">' + (Number(g.monto_usd) ? fmt(g.monto_usd, 'USD') : '') + '</td>' +
           '<td>' + esc(g.recurrencia || '') + '</td><td>' + esc(nomUsr(g.pagador)) + '</td><td>' + (g.prorratear ? 'Sí' : 'No') + '</td>' +
           '<td class="u-nw">' + (g.a_pagar ? '<button class="btn bg xs btn-ico" data-tip="Registrar pago" aria-label="Registrar pago" data-adm="gas-pago" data-id="' + esc(g.id) + '">' + ico('cobro') + '</button>' : '') +
+          // Avisar el pago (04/12/2026): el mail de Administración con el detalle, para revisar y enviar
+          (g.pagado && g.proveedor_id ? '<button class="btn bg xs btn-ico" data-tip="Avisar el pago" aria-label="Avisar el pago" data-adm="gas-aviso" data-id="' + esc(g.id) + '">' + ico('mail') + '</button>' : '') +
           '<button class="btn bg xs btn-ico" data-tip="Editar" aria-label="Editar" data-adm="gas-edit" data-id="' + esc(g.id) + '">' + ico('editar') + '</button>' +
           '<button class="btn bg xs btn-ico" data-tip="Duplicar" aria-label="Duplicar" data-adm="gas-dup" data-id="' + esc(g.id) + '">' + ico('repetir') + '</button></td></tr>';
       }).join('') + '</tbody></table></div>';
@@ -731,8 +803,11 @@
     var m = String(t).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
     if (!m) return toast('Escribí la fecha como dd/mm/aaaa', 'err');
     var f = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+    // 04/12/2026: el número de referencia de la transferencia (opcional), para el aviso al proveedor
+    var ref = await pedir('Número de referencia de la transferencia (opcional):', '', 'Registrar pago');
+    if (ref === null || ref === undefined || ref === false) ref = '';
     var al = await db().from('tareas').select('id').eq('origen', id).eq('alerta_tipo', 'Pago a proveedor');
-    var r; await conDeshacer('Registrar pago', 'gastos_internos', [id], async function () { r = await db().rpc('registrar_pago_gasto', { ids: [id], fecha: f }); return !r.error; },
+    var r; await conDeshacer('Registrar pago', 'gastos_internos', [id], async function () { r = await db().rpc('registrar_pago_gasto', { ids: [id], fecha: f, ref: String(ref).trim() || null }); return !r.error; },
       al.data && al.data.length ? { tabla: 'tareas', ids: al.data.map(function (x) { return x.id; }) } : null);
     if (r.error) return toast(r.error.message, 'err');
     toast('Pago registrado', 'ok'); alGuardar();
@@ -893,6 +968,8 @@
         toast(rb.data && rb.data.pedido ? 'Pedido al BCRA: los meses nuevos aparecen en unos minutos' : 'Índices al día', 'ok'); await cargarExtra('idx'); return pintar(el);
       }
       if (a === 'gas-pago') return pagarGasto(id, refrescar);
+      if (a === 'gas-aviso') return avisarPago(id);
+      if (a === 'prov-con') return contactoProveedor(id, b.getAttribute('data-c') || '');
       if (a === 'gas-nuevo' || a === 'gas-edit' || a === 'gas-dup') return abrirGasto(a === 'gas-nuevo' ? null : id, a === 'gas-dup', refrescar);
       if (a === 'regla-nueva') return nuevaRegla({}, { onSave: refrescar });
       if (a === 'rec-ver') { A.recAbierto = !A.recAbierto; return pintar(el); }

@@ -29,7 +29,7 @@
   async function cargar() {
     var r = await Promise.all([
       db().from('empresas').select('id,nombre,alias,tier_id,logo,web,rubro,localidad,provincia,tipo,drive_interno').order('nombre'),
-      db().from('contactos').select('id,nombre,apellido,empresa_id,email,telefono,area_trabajo,puesto').order('nombre'),
+      db().from('contactos').select('id,nombre,apellido,empresa_id,email,telefono,area_trabajo,puesto,proveedores(razon_social)').order('nombre'),
       db().from('v_clientes').select('*'),
       db().from('tier').select('id,multiplicador,empresa').order('id'),
       db().from('proyectos').select('empresa_id')
@@ -128,7 +128,7 @@
   var CON_COL = [['apellido', 'Apellido'], ['nombre', 'Nombre'], ['empresa', 'Empresa'], ['puesto', 'Puesto'], ['email', 'Mail'], ['telefono', 'Teléfono']];
   function htmlContactos() {
     var emp = {}; D.emps.forEach(function (e) { emp[e.id] = e.nombre; });
-    var L = D.cons.map(function (c) { return Object.assign({}, c, { empresa: emp[c.empresa_id] || 'Sin empresa' }); })
+    var L = D.cons.map(function (c) { return Object.assign({}, c, { empresa: emp[c.empresa_id] || (c.proveedores ? 'Proveedor · ' + c.proveedores.razon_social : 'Sin empresa') }); })   // contactos de proveedores (04/12/2026)
       .filter(function (c) { return coincide([c.nombre, c.apellido, c.empresa, c.puesto, c.area_trabajo, c.email, c.telefono].join(' ')); })
       .sort(function (a, b) {
         var k = CON.ord, r = String(a[k] || '').localeCompare(String(b[k] || ''), 'es', { sensitivity: 'base' }) ||
