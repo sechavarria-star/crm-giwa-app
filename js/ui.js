@@ -66,28 +66,48 @@ function uiPeriodo(p) {
   var m = /^(\d{4})-(\d{2})/.exec(p || '');
   return m ? ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'][+m[2] - 1] + ' ' + m[1] : (p || '');
 }
-// Reporte de soporte en PDF (04/12/2026): abre el reporte con el formato GIWA y la ventana de imprimir → «Guardar como PDF».
-// Lo usan el CRM y el portal. Nunca lleva montos. Estilos en línea: es un documento suelto, fuera de la app.
+// Reporte de soporte en PDF (04/12/2026): el formato de los informes de GIWA (banda navy con logo, título con línea azul,
+// secciones con barra violeta, viñetas ➔, pie navy). Abre la ventana de imprimir → «Guardar como PDF». Lo usan el CRM y
+// el portal; nunca lleva montos. El texto pegado se arma solo: renglón en MAYÚSCULAS = sección; renglón con -, •, * o ➔ = viñeta.
+// Estilos en línea: es un documento suelto, fuera de la app.
 function uiReportePdf(r) {
   var e = function (x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-  var num = function (n) { return '<span style="font-family:\'Courier New\',monospace">' + e(n) + '</span>'; };
+  var num = function (n) { return '<span class="n">' + e(n) + '</span>'; };
   var hs = function (h) { return num((Number(h) || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' h'); };
-  var bloque = function (t, x) { return x ? '<h2>' + t + '</h2><div class="tx">' + e(x) + '</div>' : ''; };
-  var h = r.horas, horas = h ? '<h2>Horas del mes</h2>' + (h.mantenimientos || []).map(function (m) { return '<p>' + e(m.titulo) + ': ' + hs(m.usadas) + ' de ' + hs(m.cupo) + '</p>'; }).join('') +
-    ((h.detalle || []).length ? '<ul>' + h.detalle.map(function (d) { return '<li>' + num(d.id) + ' ' + e(d.titulo) + ' · ' + hs(d.horas) + '</li>'; }).join('') + '</ul>' : '') : '';
+  var texto = function (x) {
+    var out = '', lista = false;
+    String(x || '').split(/\r?\n/).forEach(function (l) {
+      var t = l.trim(), vi = /^[-•*➔→]\s*/.test(t);
+      if (lista && !vi) { out += '</ul>'; lista = false; }
+      if (!t) return;
+      if (vi) { if (!lista) { out += '<ul>'; lista = true; } out += '<li>' + e(t.replace(/^[-•*➔→]\s*/, '')) + '</li>'; }
+      else if (t.length > 3 && t === t.toUpperCase() && /[A-ZÁÉÍÓÚÑ]/.test(t)) out += '<h3>' + e(t) + '</h3>';
+      else out += '<p>' + e(t) + '</p>';
+    });
+    return out + (lista ? '</ul>' : '');
+  };
+  var bloque = function (t, x) { return x ? '<h2>' + t + '</h2>' + texto(x) : ''; };
+  var h = r.horas, horas = h ? '<h2>Horas del período</h2><ul>' + (h.mantenimientos || []).map(function (m) { return '<li>' + e(m.titulo) + ': ' + hs(m.usadas) + ' de ' + hs(m.cupo) + '</li>'; }).join('') +
+    (h.detalle || []).map(function (d) { return '<li>' + num(d.id) + ' ' + e(d.titulo) + ' · ' + hs(d.horas) + '</li>'; }).join('') + '</ul>' : '';
   var tks = (r.tickets || []).length ? '<h2>Tickets resueltos</h2><ul>' + r.tickets.map(function (t) { return '<li>' + num(t.id) + ' ' + e(t.titulo) + '</li>'; }).join('') + '</ul>' : '';
   var w = window.open('', '_blank'); if (!w) return toast('El navegador bloqueó la ventana: permití las ventanas emergentes', 'err');
   w.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>' + e((r.titulo || 'Reporte') + ' · ' + uiPeriodo(r.periodo)) + '</title>' +
-    '<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500&display=swap" rel="stylesheet">' +
-    '<style>@page{margin:18mm}body{font-family:Montserrat,Arial,sans-serif;font-weight:300;color:#1a1a2e;font-size:12.5px;line-height:1.55;max-width:760px;margin:0 auto}' +
-    'header{background:#060716;padding:14px 20px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-    'header span{color:#fff;font-size:12px}h1{font-size:19px;font-weight:500;margin:22px 0 4px;color:#060716}.sub{color:#666;margin:0 0 10px}' +
-    'h2{font-size:13px;font-weight:500;color:#0090FF;margin:18px 0 6px;text-transform:uppercase;letter-spacing:.04em}.tx{white-space:pre-wrap}ul{padding-left:18px;margin:4px 0}' +
-    'footer{margin-top:28px;border-top:1px solid #eee;padding-top:8px;font-size:10.5px;color:#888}</style></head><body>' +
-    '<header><img src="' + location.origin + '/img/logo-giwa.png" alt="GIWA {IA}" style="height:28px"><span>' + e(r.empresa || '') + '</span></header>' +
-    '<h1>' + e(r.titulo || 'Reporte') + '</h1><p class="sub">' + num(uiPeriodo(r.periodo)) + (r.sistema ? ' · ' + e(r.sistema) : '') + '</p>' +
+    '<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&display=swap" rel="stylesheet"><style>' +
+    '@page{size:A4;margin:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+    'body{margin:0;font-family:Montserrat,Arial,sans-serif;font-weight:300;color:#1a1a2e;font-size:11.5pt;line-height:1.6}' +
+    '.cab,.pie{position:fixed;left:0;right:0;background:#060716;color:#fff}.cab{top:0;height:26mm;display:flex;justify-content:space-between;align-items:center;padding:0 16mm}' +
+    '.cab img{height:13mm}.cab div{text-align:right;font-size:9.5pt}.cab b{color:#0090FF;font-weight:500}' +
+    '.pie{bottom:0;height:24mm;text-align:center;font-size:8.5pt;padding-top:6mm;box-sizing:border-box}.pie b{color:#3AB8FF;font-weight:600;display:block;margin-bottom:4mm}' +
+    'table{width:100%;border-collapse:collapse}td{padding:0}.esp-a{height:34mm}.esp-b{height:30mm}main{padding:0 20mm}h1{font-size:17pt;font-weight:600;color:#060716;margin:0 0 4mm;padding-bottom:3mm;border-bottom:2px solid #0090FF;text-transform:uppercase}' +
+    '.per{font-style:italic;margin:0 0 3mm}h2{font-size:12pt;font-weight:600;color:#121640;text-transform:uppercase;margin:8mm 0 3mm;padding-left:3mm;border-left:3px solid #A855F7}' +
+    'h3{font-size:11pt;font-weight:600;color:#121640;margin:5mm 0 2mm}p{margin:0 0 2mm}ul{list-style:none;padding-left:6mm;margin:0 0 3mm}' +
+    'li{position:relative;margin-bottom:1.5mm}li:before{content:"➔";position:absolute;left:-6mm}.n{font-family:"Courier New",monospace}' +
+    '</style></head><body>' +
+    '<div class="cab"><img src="' + location.origin + '/img/logo-giwa.png" alt="GIWA {IA}"><div><b>Automatizamos tu operación con IA</b><br>Soluciones inteligentes</div></div>' +
+    '<div class="pie"><b>INSTAGRAM | LINKEDIN | POLÍTICA DE PRIVACIDAD</b>info@giwa-ia.com | www.giwa-ia.com | Moldes 1448, CABA, Argentina</div>' +
+    '<table><thead><tr><td><div class="esp-a"></div></td></tr></thead><tfoot><tr><td><div class="esp-b"></div></td></tr></tfoot><tbody><tr><td><main><h1>' + e(r.titulo || 'Resumen ejecutivo') + '</h1><p class="per">Período analizado: ' + num(uiPeriodo(r.periodo)) + (r.empresa ? ' · ' + e(r.empresa) : '') + (r.sistema ? ' · ' + e(r.sistema) : '') + '</p>' +
     bloque('Resumen', r.resumen) + bloque('Qué hicimos', r.hicimos) + bloque('Qué queda pendiente', r.pendiente) + bloque('Qué revisamos', r.revisamos) + tks + horas +
-    '<footer>GIWA {IA} · soporte@giwa-ia.com</footer></body></html>');
+    '</main></td></tr></tbody></table></body></html>');
   w.document.close();
   w.onload = function () { w.focus(); w.print(); };
 }
