@@ -146,6 +146,9 @@
     var mitad = document.getElementById('pc-mitad');
     set('pc-n', sel.length ? n(sel.length, 'seleccionada') : 'Ninguna seleccionada');
     set('pc-tot', fmt(tot)); set('pc-mitad', fmt(Math.round(tot * (Number(mitad.getAttribute('data-pct')) || 50) / 100)));
+    // 04/12/2026: lo del socio, neto de lo pagado a proveedores del proyecto (socio_estimado); el cálculo de arriba queda mientras responde
+    var ids = sel.map(function (x) { return x.getAttribute('data-id'); }), pedido = A.pcPedido = (A.pcPedido || 0) + 1;
+    if (ids.length) db().rpc('socio_estimado', { ids: ids }).then(function (r) { if (!r.error && r.data && pedido === A.pcPedido) set('pc-mitad', fmt(r.data.socio)); });
     document.querySelectorAll('#pc-wrap [data-adm=pc-reg]').forEach(function (b) { b.disabled = !sel.length; });
     document.querySelectorAll('#pc-wrap [data-pc=emp]').forEach(function (e) {
       var fs = document.querySelectorAll('#pc-wrap [data-pc=fc][data-e="' + e.getAttribute('data-e') + '"]');
@@ -173,10 +176,16 @@
         return '<div class="dep-fila"><span class="u-f1m">' + ((c.nro || c.nro_factura) ? 'FC <span class="m">' + esc(c.nro || c.nro_factura) + '</span>' : 'Sin comprobante') +
           (c.concepto ? ' · <span class="u-c-mt">' + esc(c.concepto) + '</span>' : '') + '</span><span class="m">' + fmt(c.monto) + '</span></div>'; }).join('') + '</div>' +
       '<div class="dep-imp"><div><span class="fl">Recibo del cliente</span><b class="m m-cobrado">' + fmt(tot) + '</b></div>' +
-        '<div><span class="fl">Le toca al socio (' + pct + '%)</span><b class="m m-pendiente">' + fmt(soc) + '</b></div></div>' +
+        '<div><span class="fl">Le toca al socio (' + pct + '%)</span><b class="m m-pendiente" id="dep-soc">' + fmt(soc) + '</b><div class="u-s10-mt" id="dep-des"></div></div></div>' +
       '<div class="g2"><div class="fg"><label class="fl" for="dep-f">Fecha del depósito del cliente <span class="req">*</span></label><input class="fc" type="date" id="dep-f" value="' + isoMas(0) + '"></div>' +
         '<div class="fg"><label class="fl" for="dep-s">Fecha de transferencia al socio</label><input class="fc" type="date" id="dep-s"></div></div>' +
       '<div class="ft-info">Si todavía no le transferiste, dejá la fecha vacía: queda en «Para transferirle a tu socio».</div>';
+    // 04/12/2026: neto de lo pagado a proveedores del proyecto
+    db().rpc('socio_estimado', { ids: ids }).then(function (r) {
+      if (r.error || !r.data) return;
+      set('dep-soc', fmt(r.data.socio));
+      if (Number(r.data.descuento) > 0) document.getElementById('dep-des').innerHTML = 'después de descontar <span class="m">' + fmt(r.data.descuento) + '</span> pagados a proveedores';
+    });
     var ok = document.getElementById('dep-ok'); ok.disabled = false;
     ok.onclick = async function () {
       var f = document.getElementById('dep-f').value, fs = document.getElementById('dep-s').value;
@@ -261,14 +270,16 @@
   function socio(D) {
     var p = D.rep.filter(function (c) { return !c.hecho; });
     if (!p.length) return '';
-    var pct = Number(p[0].pct) || 50, tot = suma(p, 'monto'), soc = suma(p, 'socio');
+    var pct = Number(p[0].pct) || 50, tot = suma(p, 'monto'), soc = suma(p, 'socio'), des = suma(p, 'descuento');
+    // 04/12/2026: el % es de lo cobrado menos lo pagado a proveedores del proyecto
     var h = '<div class="card card-tabla u-p0 u-ovx"><div class="u-row8 u-p10 u-s11-mt">Depositado sin repartir ' + fmt(tot) + ' · le corresponde el ' + pct + '%' +
+      (des > 0 ? ' de lo que queda después de pagar a proveedores (' + fmt(des) + ')' : '') +
       '<button class="btn bg xs u-mla" data-adm="socio-todo">' + ico('check') + ' Ya le transferí todo</button></div><table class="tbl"><tbody>' +
       p.map(function (c) {
         return '<tr><td class="u-nw u-fw6">' + (c.nro ? 'FC ' + esc(c.nro) : '—') + '</td>' +
           '<td class="u-c-mt pc-concepto">' + esc([c.empresa, c.concepto].filter(Boolean).join(' · ')) + '</td>' +
           '<td class="u-td-mt-r">depositó ' + esc(ff(c.deposito)) + '</td>' +
-          '<td class="m u-tr u-nw">' + fmt(c.monto) + '</td>' +
+          '<td class="m u-tr u-nw">' + fmt(c.monto) + (Number(c.descuento) > 0 ? '<div class="u-s10-mt">− proveedores <span class="m">' + fmt(c.descuento) + '</span></div>' : '') + '</td>' +
           '<td class="m m-pendiente u-tr" title="Lo que le tenés que transferir">' + fmt(c.socio) + '</td>' +
           '<td class="u-tr"><button class="btn bg xs" data-adm="socio" data-id="' + esc(c.id) + '" data-tip="Ya le transferí esta">' + ico('check') + ' Transferí</button></td></tr>';
       }).join('') +
@@ -631,6 +642,9 @@
           '<div class="fg"><label class="fl" for="ga-frec">Frecuencia</label><select class="fc" id="ga-frec"><option>Mensual</option><option>Anual</option><option>Único</option></select></div></div>' +
         '<div class="g2"><div class="fg"><label class="fl" for="ga-pro">Prorratear a proyectos</label><select class="fc" id="ga-pro"><option value="si">Sí</option><option value="no">No</option></select></div>' +
           '<div class="fg"><label class="fl" for="ga-con">Contratación</label><select class="fc" id="ga-con"></select></div></div>' +
+        // Proyecto (04/12/2026): el gasto es de ese proyecto; si está pagado, se descuenta antes del reparto al socio
+        '<div class="fg"><label class="fl" for="ga-proy">Proyecto</label><select class="fc" id="ga-proy"></select>' +
+          '<div class="ft-info">Opcional. Si es de un proyecto, no se prorratea y, una vez pagado, se descuenta de lo cobrado antes de repartir con tu socio.</div></div>' +
         '</div><div class="mf"><button class="btn bg u-c-rd" id="ga-del">' + ico('borrar') + ' Eliminar</button><span class="u-f1"></span>' +
         '<button class="btn bg" data-cerrar="m-gasto">Cancelar</button><button class="btn bp" id="ga-ok">Guardar</button></div></div>';
       document.body.appendChild(m);
@@ -653,6 +667,10 @@
     var con = await db().from('contrataciones').select('id,producto').order('producto');
     $g('ga-con').innerHTML = '<option value="">— Elegí la contratación —</option>' +(con.data || []).map(function (c) {
       return '<option value="' + esc(c.id) + '"' + (c.id === g.contratacion_id ? ' selected' : '') + '>' + esc(c.producto || c.id) + '</option>'; }).join('');
+    var prs = await db().from('v_proy_mapa').select('id,nombre,empresa').order('empresa').order('nombre');
+    $g('ga-proy').innerHTML = '<option value="">— Ninguno —</option>' + (prs.data || []).map(function (x) {
+      return '<option value="' + esc(x.id) + '"' + (x.id === g.proyecto_id ? ' selected' : '') + '>' + esc([x.empresa, x.nombre].filter(Boolean).join(' · ')) + '</option>'; }).join('');
+    $g('ga-proy').onchange = function () { $g('ga-pro').disabled = !!this.value; if (this.value) $g('ga-pro').value = 'no'; };
     $g('ga-pag').innerHTML = '<option value="">— Socio —</option>' + (A.d.users || []).map(function (u) { return '<option value="' + esc(u.mail) + '"' + (u.mail === g.pagador ? ' selected' : '') + '>' + esc(u.nombre) + '</option>'; }).join('');
     var usd = String(g.moneda || '').toUpperCase().indexOf('USD') >= 0;
     $g('ga-t').textContent = !id ? 'Nuevo gasto' : dup ? 'Duplicar gasto' : 'Editar gasto';
@@ -661,6 +679,7 @@
     $g('ga-monto').value = (usd ? g.monto_usd : g.monto_ars) || '';
     $g('ga-frec').value = /anual/i.test(g.recurrencia || '') ? 'Anual' : /[uú]nic/i.test(g.recurrencia || '') ? 'Único' : 'Mensual';
     $g('ga-pro').value = g.prorratear === false ? 'no' : 'si';
+    $g('ga-proy').onchange();
     $g('ga-del').hidden = !id || dup;
     $g('ga-ok').onclick = async function () {
       if (!$g('ga-desc').value.trim()) return toast('Descripción obligatoria', 'err');
@@ -686,7 +705,7 @@
         }
         var r = await db().rpc('guardar_gasto', { p: { id: id && !dup ? id : null, fecha: $g('ga-fecha').value, categoria: $g('ga-cat').value,
           descripcion: $g('ga-desc').value.trim(), moneda: $g('ga-mon').value, monto: Number($g('ga-monto').value) || 0, pagador: $g('ga-pag').value,
-          frecuencia: $g('ga-frec').value, prorratear: $g('ga-pro').value === 'si', contratacion: $g('ga-con').value,
+          frecuencia: $g('ga-frec').value, prorratear: $g('ga-pro').value === 'si', contratacion: $g('ga-con').value, proyecto: $g('ga-proy').value || null,
           proveedor: !d ? null : /^\d{11}$/.test(d.emisor_cuit || '') ? { cuit: d.emisor_cuit, razon_social: d.emisor_razon_social, condicion_iva: d.emisor_condicion_iva }
             : d.exterior && d.emisor_razon_social ? { razon_social: d.emisor_razon_social } : null,
           medio_pago: d ? $g('ga-medio').value : null, vence: d && $g('ga-medio').value === 'Transferencia' ? $g('ga-vence').value || null : null,

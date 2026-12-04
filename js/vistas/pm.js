@@ -382,7 +382,10 @@
       db().from('proyectos').select('fecha_cierre_probable,creado,fecha_aprobacion,fecha_propuesta_enviada,fecha_inicio,fecha_finalizado,minuta,sponsors,sponsor_id,recontactar').eq('id', id).maybeSingle(),
       db().from('cobros').select('desarrollo_id,cuota_nro,tipo_comprobante,comprobante_nro,comprobante_fecha,deposito_fecha,monto_ars,link_fc').eq('proyecto_id', id).order('comprobante_fecha'),
       db().from('desarrollos').select('id,monto_cotizado,mantenimiento_horas').eq('proyecto_id', id),
-      db().from('historial_proyecto').select('evento,fecha,prevista,detalle,quien').eq('proyecto_id', id).order('fecha', { ascending: false }).order('id', { ascending: false }).limit(60)
+      db().from('historial_proyecto').select('evento,fecha,prevista,detalle,quien').eq('proyecto_id', id).order('fecha', { ascending: false }).order('id', { ascending: false }).limit(60),
+      // Costos y pagos a proveedores del proyecto (04/12/2026)
+      db().from('proyecto_costos').select('id,descripcion,proveedor,unidad,total_usd,total_ars').eq('proyecto_id', id).order('orden'),
+      db().from('gastos_internos').select('id,fecha,descripcion,monto_ars,vence,pagado,datos_fc,proveedores(razon_social)').eq('proyecto_id', id).order('fecha')
     ]);
     var err = r.find(function (x) { return x.error; }); if (err) throw new Error(err.error.message);
     P.f = {
@@ -391,7 +394,7 @@
       // comentarios del proyecto (la columna puede traer varios, separados por coma), los más nuevos primero
       coms: r[1].data.filter(function (c) { return crmLista(c.proyecto_id).indexOf(id) >= 0; })
         .sort(function (a, b) { return String(b.fecha || '').localeCompare(String(a.fecha || '')) || (a.orden - b.orden); }),
-      cons: r[2].data, horas: r[3].data, analisis: r[4].data[0] || null, entregables: r[5].data, cierreProb: (r[6].data || {}).fecha_cierre_probable, pd: r[6].data || {}, hist: r[9].data || [], cobros: r[7].data, cotizado: r[8].data.reduce(function (o, d) { o[d.id] = Number(d.monto_cotizado) || 0; return o; }, {}), an: {}
+      cons: r[2].data, horas: r[3].data, analisis: r[4].data[0] || null, entregables: r[5].data, cierreProb: (r[6].data || {}).fecha_cierre_probable, pd: r[6].data || {}, hist: r[9].data || [], costos: r[10].data || [], pagos: r[11].data || [], cobros: r[7].data, cotizado: r[8].data.reduce(function (o, d) { o[d.id] = Number(d.monto_cotizado) || 0; return o; }, {}), an: {}
     };
     // Análisis económico (12/11/2026): el mismo del Cotizador (cot_analisis), por desarrollo con horas
     var mhs = {}; r[8].data.forEach(function (d) { mhs[d.id] = Number(d.mantenimiento_horas) || 0; });
@@ -670,6 +673,27 @@
     var sangria = function (L) { return L.length ? '<div style="padding-left:var(--e5)">' + L.map(fila).join('') + '</div>' : ''; };
     return raices.map(function (r) { return fila(r) + sangria(hijos[r.id] || []); }).join('') + sueltos.map(fila).join('') + alta;
   }
+  // Costos y pagos (04/12/2026): lo que cuesta el proyecto (proyecto_costos, en su moneda) y lo pagado a proveedores
+  // (gastos con este proyecto, Admin › Gastos). Los pagados se descuentan de lo cobrado antes del reparto al socio.
+  function costosPagos() {
+    var C = P.f.costos || [], G = P.f.pagos || [];
+    if (!C.length && !G.length) return '';
+    var monto = function (c) { return Number(c.total_usd) > 0 ? fmt(c.total_usd, 'USD') : fmt(c.total_ars); };
+    var pag = G.filter(function (g) { return g.pagado; }), totPag = sum(pag, function (g) { return Number(g.monto_ars) || 0; });
+    var h = (C.length ? '<div class="ui-li-sub">COSTOS</div>' + C.map(function (c) {
+        return '<div class="ui-li"><span class="ui-f1">' + esc(c.descripcion || c.proveedor || '—') + (c.unidad ? '<div class="ui-li-sub">' + esc(c.unidad) + '</div>' : '') + '</span>' +
+          '<span class="ui-num">' + monto(c) + '</span></div>'; }).join('') : '') +
+      '<div class="ui-li-sub u-mt10">PAGOS A PROVEEDORES</div>' + (G.length ? G.map(function (g) {
+        var prov = (g.proveedores && g.proveedores.razon_social) || g.descripcion || '—', fc = g.datos_fc && g.datos_fc.numero ? 'FC ' + g.datos_fc.numero : '';
+        var est = g.pagado ? '<span class="ui-p-cobrado">Pagado el <span class="ui-num">' + ff(g.pagado) + '</span></span>'
+          : '<span class="ui-p-pendiente">A pagar' + (g.vence ? ', vence el <span class="ui-num">' + ff(g.vence) + '</span>' : '') + '</span>';
+        return '<div class="ui-li"><span class="ui-f1">' + esc(prov) + '<div class="ui-li-sub">' + (fc ? '<span class="ui-num">' + esc(fc) + '</span> · ' : '') + est + '</div></span>' +
+          '<span class="ui-num">' + fmt(g.monto_ars) + '</span></div>'; }).join('') +
+        '<div class="ui-li"><span class="ui-f1">Total pagado</span><span class="ui-num">' + fmt(totPag) + '</span></div>'
+      : '<div class="ui-nota-t">Todavía no hay pagos cargados. Se cargan en Admin › Gastos, eligiendo este proyecto.</div>');
+    P.dsec = P.dsec || {};
+    return uiDesp({ t: 'Costos y pagos', open: !!P.dsec.costos, n: C.length + G.length, v: totPag ? '<span class="ui-num">' + fmt(totPag) + ' pagado</span>' : '', attrs: 'data-dsec="costos"' }, h);
+  }
   // Tareas y comentarios con la forma de HOY (js/tareas.js)
   function tabTareas(p) {
     var F = P.f, pid = esc(p.id);
@@ -873,7 +897,7 @@
         dato('Cronograma', rielCiclo(p, Object.assign({ fecha_cierre_probable: F.cierreProb }, d), F.hist, false) + (acc ? '<div class="ui-acc-der">' + acc + '</div>' : '')) +
         lateral(p)) +
       sec('cli', 'Información del cliente', contactos + tabDocs(p, true), String(otrosC.length + (F.entregables || []).length)) +
-      sec('devs', 'Desarrollos', tabDesarrollos(p), String((p.items || []).filter(function (it) { return !esMant(it); }).length),
+      sec('devs', 'Desarrollos', tabDesarrollos(p) + costosPagos(), String((p.items || []).filter(function (it) { return !esMant(it); }).length),
         mRecurrente(p) > 0 ? '<span class="ui-num ui-p-abono">' + fmt(mRecurrente(p)) + '/mes</span>' : '') +
       sec('tick', 'Tickets', tabTickets(p)) +
       sec('hist', 'Historial', histHTML(F.hist), String((F.hist || []).length));
