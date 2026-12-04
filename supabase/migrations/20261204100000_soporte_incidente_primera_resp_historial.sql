@@ -6,6 +6,7 @@
 -- 4 · TKT-0150 (Liquidaciones Odonto, RedSom, D-0022): el único ticket creado en AppSheet después de la
 --     migración. Se carga cerrado con sus 4 h; al cerrarse crea sola su línea a facturar (trigger linea_al_cerrar).
 set role crm_giwa_dev;
+set search_path = crm_giwa, public;
 
 -- 1
 update crm_giwa.cot_config set valor = replace(valor, 'Algo no funciona', 'Incidente') where clave = 'Soporte_TipoCliente';
@@ -25,7 +26,7 @@ declare o text; n text;
 begin
   o := pg_get_viewdef('crm_giwa.v_soporte_tickets'::regclass, true);
   n := regexp_replace(o,
-    'JOIN crm_giwa\.usuarios u ON u\.es_giwa AND crm_giwa\.norm_mail\(u\.mail\) = crm_giwa\.norm_mail\(n\.autor\)\s+WHERE n\.ticket_id = t\.id AND NOT n\.interna',
+    'JOIN (crm_giwa\.)?usuarios u ON u\.es_giwa AND (crm_giwa\.)?norm_mail\(u\.mail\) = (crm_giwa\.)?norm_mail\(n\.autor\)\s+WHERE n\.ticket_id = t\.id AND NOT n\.interna',
     'WHERE n.ticket_id = t.id AND NOT n.interna AND (crm_giwa.norm_mail(n.autor) LIKE ''%@giwa-ia.com'' OR EXISTS (SELECT 1 FROM crm_giwa.usuarios u WHERE u.es_giwa AND crm_giwa.norm_mail(u.mail) = crm_giwa.norm_mail(n.autor)))');
   if n = o then raise exception 'v_soporte_tickets: no encontré el cálculo de la primera respuesta'; end if;
   execute 'create or replace view crm_giwa.v_soporte_tickets as ' || n;
