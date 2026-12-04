@@ -56,6 +56,42 @@ function uiEstTicket(e, nombre) {
   return '<span class="ui-st ' + (d ? 'ui-e-' + d[0] : 'ui-p-neutro') + '">' + (d ? uiIco(d[1]) : '') + esc(nombre || e) + '</span>';
 }
 
+// Prioridad de un ticket: una bandera del color de su urgencia (04/12/2026)
+function uiPrioridad(p) {
+  var c = { 'Alta': 'ui-p-error', 'Media': 'ui-p-pendiente', 'Baja': 'ui-p-neutro' }[p];
+  return c ? '<span class="' + c + '" data-tip="Prioridad ' + esc(p) + '" aria-label="Prioridad ' + esc(p) + '">' + uiIco('bandera') + '</span> ' : '';
+}
+// «2026-10» → «Oct 2026»
+function uiPeriodo(p) {
+  var m = /^(\d{4})-(\d{2})/.exec(p || '');
+  return m ? ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'][+m[2] - 1] + ' ' + m[1] : (p || '');
+}
+// Reporte de soporte en PDF (04/12/2026): abre el reporte con el formato GIWA y la ventana de imprimir → «Guardar como PDF».
+// Lo usan el CRM y el portal. Nunca lleva montos. Estilos en línea: es un documento suelto, fuera de la app.
+function uiReportePdf(r) {
+  var e = function (x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var num = function (n) { return '<span style="font-family:\'Courier New\',monospace">' + e(n) + '</span>'; };
+  var hs = function (h) { return num((Number(h) || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' h'); };
+  var bloque = function (t, x) { return x ? '<h2>' + t + '</h2><div class="tx">' + e(x) + '</div>' : ''; };
+  var h = r.horas, horas = h ? '<h2>Horas del mes</h2>' + (h.mantenimientos || []).map(function (m) { return '<p>' + e(m.titulo) + ': ' + hs(m.usadas) + ' de ' + hs(m.cupo) + '</p>'; }).join('') +
+    ((h.detalle || []).length ? '<ul>' + h.detalle.map(function (d) { return '<li>' + num(d.id) + ' ' + e(d.titulo) + ' · ' + hs(d.horas) + '</li>'; }).join('') + '</ul>' : '') : '';
+  var tks = (r.tickets || []).length ? '<h2>Tickets resueltos</h2><ul>' + r.tickets.map(function (t) { return '<li>' + num(t.id) + ' ' + e(t.titulo) + '</li>'; }).join('') + '</ul>' : '';
+  var w = window.open('', '_blank'); if (!w) return toast('El navegador bloqueó la ventana: permití las ventanas emergentes', 'err');
+  w.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>' + e((r.titulo || 'Reporte') + ' · ' + uiPeriodo(r.periodo)) + '</title>' +
+    '<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500&display=swap" rel="stylesheet">' +
+    '<style>@page{margin:18mm}body{font-family:Montserrat,Arial,sans-serif;font-weight:300;color:#1a1a2e;font-size:12.5px;line-height:1.55;max-width:760px;margin:0 auto}' +
+    'header{background:#060716;padding:14px 20px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+    'header span{color:#fff;font-size:12px}h1{font-size:19px;font-weight:500;margin:22px 0 4px;color:#060716}.sub{color:#666;margin:0 0 10px}' +
+    'h2{font-size:13px;font-weight:500;color:#0090FF;margin:18px 0 6px;text-transform:uppercase;letter-spacing:.04em}.tx{white-space:pre-wrap}ul{padding-left:18px;margin:4px 0}' +
+    'footer{margin-top:28px;border-top:1px solid #eee;padding-top:8px;font-size:10.5px;color:#888}</style></head><body>' +
+    '<header><img src="' + location.origin + '/img/logo-giwa.png" alt="GIWA {IA}" style="height:28px"><span>' + e(r.empresa || '') + '</span></header>' +
+    '<h1>' + e(r.titulo || 'Reporte') + '</h1><p class="sub">' + num(uiPeriodo(r.periodo)) + (r.sistema ? ' · ' + e(r.sistema) : '') + '</p>' +
+    bloque('Resumen', r.resumen) + bloque('Qué hicimos', r.hicimos) + bloque('Qué queda pendiente', r.pendiente) + bloque('Qué revisamos', r.revisamos) + tks + horas +
+    '<footer>GIWA {IA} · soporte@giwa-ia.com</footer></body></html>');
+  w.document.close();
+  w.onload = function () { w.focus(); w.print(); };
+}
+
 function uiMarcaDet(tit) { return '<span class="ui-marca ui-e-detenido" data-tip="' + esc(tit || 'Detenido') + '" aria-label="' + esc(tit || 'Detenido') + '">' + uiIco('e_pausa') + '</span>'; }
 
 // ── C12 · Ícono de tipo de desarrollo, en el color de su estado ──

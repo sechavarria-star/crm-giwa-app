@@ -150,8 +150,8 @@ function htmlPedidos() {
 function htmlReportes() {
   if (!P.rep.length) return '<div class="empty">Todavía no hay reportes publicados.</div>';
   return '<div class="por-lista">' + P.rep.map(function (r) {
-    return '<button type="button" class="por-tk" data-prep="' + esc(r.id) + '"><div class="por-tk-h"><span class="m u-c-mt">' + esc(r.periodo || '') + '</span><span class="u-s11-mt">' + esc(r.tipo || '') + '</span></div>' +
-      '<div class="u-fw6">' + esc(r.titulo || '') + '</div><div class="u-s11-mt">' + esc([r.desarrollo, r.publicado ? 'publicado ' + ff(r.publicado) : ''].filter(Boolean).join(' · ')) + '</div></button>';
+    return '<button type="button" class="por-tk" data-prep="' + esc(r.id) + '"><div class="por-tk-h"><span class="m u-c-mt">' + esc(uiPeriodo(r.periodo)) + '</span></div>' +
+      '<div>' + esc(r.titulo || '') + '</div><div class="u-s11-mt">' + esc([r.desarrollo, r.publicado ? 'publicado ' + ff(r.publicado) : ''].filter(Boolean).join(' · ')) + '</div></button>';
   }).join('') + '</div>';
 }
 function adjP(a) {
@@ -182,9 +182,9 @@ async function verPedido(id) {
   var riel = '<div class="ui-riel">' + ['Nuevo', medio, 'Cerrado'].map(function (e, i) {
     return '<div class="ui-seg ui-e-' + UI_EST_TK[e][0] + (i <= paso ? ' on' : '') + '"><div class="ui-seg-b"></div><div class="ui-seg-l">' + esc(P_EST_TXT[e]) + '</div></div>'; }).join('') + '</div>';
   $('m-pt-c').innerHTML = riel +
-    '<div class="ft-meta"><span>' + uiIco('lista') + esc(t.desarrollo || '') + '</span><span>' + esc(t.tipo || '') + '</span><span>' + pEst(t.estado) + '</span><span class="m">' + esc(pfh(t.creado)) + '</span>' +
-      (t.relacionado_con ? '<span>Vuelve de ' + esc(t.relacionado_con) + '</span>' : '') + '</div>' +
-    (t.clasif_motivo ? uiMotivo(t.clasif_motivo) : '') + (t.se_factura ? uiAviso((t.motivo_factura || 'Este pedido se factura aparte.') + ' Te llega en la factura.', 'adv') : '') + cons +
+    '<div class="ft-meta"><span>Sistema: ' + esc(t.desarrollo || '—') + '</span><span>Tipo: ' + esc(t.tipo || '—') + '</span><span>Creado: <span class="m">' + esc(pfh(t.creado)) + '</span></span>' +
+      (t.relacionado_con ? '<span>Relacionado con <span class="m">' + esc(t.relacionado_con) + '</span></span>' : '') + '</div>' +
+    (t.clasif_motivo ? uiMotivo('Clasificación: ' + t.clasif_motivo) : '') + (t.se_factura ? uiAviso((t.motivo_factura || 'Este pedido se factura aparte.') + ' Te llega en la factura.', 'adv') : '') + cons +
     '<div class="sec u-mt10">Tu pedido</div><div class="ft-note-t">' + esc(t.descripcion || '—') + '</div>' +
     ((P.t.adjuntos || []).length ? '<div class="sop-adjs">' + P.t.adjuntos.map(adjP).join('') + '</div>' : '') +
     (cerr ? '<div class="sec u-mt10">Cómo se resolvió</div><div class="ft-note sop-final"><div class="ft-note-t">' + esc(t.respuesta_final || '—') + '</div></div>' : '') +
@@ -227,7 +227,7 @@ function nuevoPedido(rel) {
       return '<option value="' + esc(d.id) + '"' + (d.id === sel ? ' selected' : '') + '>' + esc(d.titulo + ' · ' + (conMant(d) ? 'Mantenimiento mensual' : 'Sin mantenimiento')) + '</option>'; }).join('') + '</optgroup>';
   }).join('');
   modal('m-pn'); set('m-pn-tit', rel ? 'Volvió a pasar · ' + rel.id : 'Nuevo ticket');
-  var tipos = (I.listas.tipo || []), ayuda = { 'Algo no funciona': 'Algo dejó de andar o da un error', 'Consulta': 'Una duda sobre cómo usar algo', 'Quiero algo nuevo': 'Una mejora o algo que hoy no hace: lo cotizamos' };
+  var tipos = (I.listas.tipo || []), ayuda = { 'Incidente': 'Algo dejó de andar o da un error', 'Consulta': 'Una duda sobre cómo usar algo', 'Quiero algo nuevo': 'Una mejora o algo que hoy no hace: lo cotizamos' };
   // Compacto (06/11/2026): entra en una pantalla sin scroll, con el mismo tamaño de letra
   $('m-pn-c').innerHTML = '<div class="por-compacto">' +
     '<div class="g2"><div class="fg"><label class="fl" for="pn-des">Sobre qué <span class="req">*</span></label><select class="fc" id="pn-des">' +
@@ -264,10 +264,15 @@ function verReporte(id) {
       return '<div class="u-s11-mt">' + esc(m.titulo) + ': <span class="m">' + phs(m.usadas) + '</span> de <span class="m">' + phs(m.cupo) + '</span>' + (pN(m.excedente) ? ' · <span class="ui-p-pendiente">' + phs(m.excedente) + ' exceden y se facturan aparte</span>' : '') + '</div>'; }).join('') +
       ((h.detalle || []).length ? '<ul class="sop-det">' + h.detalle.map(function (d) { return '<li><span class="m">' + esc(d.id) + '</span> ' + esc(d.titulo) + ' · <span class="m">' + phs(d.horas) + '</span> · ' + esc(d.tipo) + '</li>'; }).join('') + '</ul>' : '');
   }
-  $('m-pr-c').innerHTML = '<div class="ft-meta"><span class="m">' + esc(r.periodo || '') + '</span><span>' + esc(r.tipo || '') + '</span>' + (r.desarrollo ? '<span>' + esc(r.desarrollo) + '</span>' : '') + '</div>' +
+  $('m-pr-pie').innerHTML = '<button class="btn bp" id="pr-pdf">' + uiIco('documento') + ' Descargar PDF</button>';
+  $('m-pr-c').innerHTML = '<div class="ft-meta"><span class="m">' + esc(uiPeriodo(r.periodo)) + '</span>' + (r.desarrollo ? '<span>' + esc(r.desarrollo) + '</span>' : '') + '</div>' +
     bloque('Resumen', r.resumen) + bloque('Qué hicimos', r.hicimos) + bloque('Qué queda pendiente', r.pendiente) + bloque('Qué revisamos', r.revisamos) + horas +
     ((r.tickets || []).length ? '<div class="sec u-mt10">Pedidos incluidos</div><ul class="sop-det">' + r.tickets.map(function (t) { return '<li><span class="m">' + esc(t.id) + '</span> ' + esc(t.titulo) + '</li>'; }).join('') + '</ul>' : '') +
     ((r.adjuntos || []).length ? '<div class="sec u-mt10">Documentación</div><div class="sop-adjs">' + r.adjuntos.map(adjP).join('') + '</div>' : '');
+  $('pr-pdf').onclick = function () {
+    uiReportePdf({ titulo: r.titulo, periodo: r.periodo, empresa: (P.ini.empresa || {}).nombre, sistema: r.desarrollo, resumen: r.resumen, hicimos: r.hicimos,
+      pendiente: r.pendiente, revisamos: r.revisamos, tickets: r.tickets || [], horas: r.horas });
+  };
   openM('m-pr');
 }
 

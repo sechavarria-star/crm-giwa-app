@@ -60,7 +60,7 @@
       db().from('v_soporte_tickets').select('id,creado,actualizado,empresa_id,empresa_nombre,desarrollo_id,desarrollo_titulo,proyecto_nombre,tipo,titulo,prioridad,estado,clasificacion,responsable,solicitante,vence,horas,horas_facturables,costo,comentarios,cerrado').order('actualizado', { ascending: false }),
       db().from('empresas').select('id,nombre,logo').order('nombre'),
       db().from('usuarios').select('mail,nombre,es_giwa,activo').eq('es_giwa', true),
-      db().from('contactos').select('email,nombre,apellido,empresa_id'),
+      db().from('contactos').select('email,nombre,apellido,empresa_id,telefono'),
       db().from('cot_config').select('clave,valor').like('clave', 'Soporte_%'),
       db().from('v_soporte_cuentas_mes').select('*'),
       db().from('soporte_reportes').select('id,empresa_id,desarrollo_id,periodo,tipo,titulo,estado,publicado,enviado_a,actualizado').order('periodo', { ascending: false, nullsFirst: false }).order('creado', { ascending: false }),
@@ -178,10 +178,9 @@
     var fil = '<div class="u-row8 u-mb8"><select class="fc u-wauto" id="sop-emp" aria-label="Empresa">' + opts(S.d.emps.filter(function (e) { return e.id === S.emp || S.d.rep.some(function (r) { return r.empresa_id === e.id; }) || S.d.tk.some(function (t) { return t.empresa_id === e.id; }); }).map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Todas las empresas') + '</select>' +
       '<span class="u-s11-mt">Lo que le mostramos al cliente de su mantenimiento. Un borrador no lo ve nadie de afuera.</span></div>';
     if (!L.length) return fil + '<div class="empty">Todavía no hay reportes.</div>';
-    return fil + '<div class="card card-tabla u-p0 u-ovx"><table class="tbl"><thead><tr><th>Período</th><th>Empresa</th><th>Reporte</th><th>Tipo</th><th>Estado</th><th class="u-tr">Publicado</th><th></th></tr></thead><tbody>' +
+    return fil + '<div class="card card-tabla u-p0 u-ovx"><table class="tbl"><thead><tr><th>Período</th><th>Empresa</th><th>Reporte</th><th>Estado</th><th class="u-tr">Publicado</th><th></th></tr></thead><tbody>' +
       L.map(function (r) {
-        return '<tr><td class="m">' + esc(r.periodo ? nomMes(r.periodo) : '—') + '</td><td>' + esc(empNom(r.empresa_id)) + '</td><td class="u-fw6">' + esc(r.titulo || '') + '</td>' +
-          '<td class="u-c-mt">' + esc(r.tipo || '') + '</td><td>' + (r.estado === 'Publicado' ? '<span class="ui-st ui-e-finalizado">Publicado</span>' : '<span class="ui-st ui-p-neutro">Borrador</span>') + '</td>' +
+        return '<tr><td class="m">' + esc(r.periodo ? uiPeriodo(r.periodo) : '—') + '</td><td>' + esc(empNom(r.empresa_id)) + '</td><td>' + esc(r.titulo || '') + '</td><td>' + (r.estado === 'Publicado' ? '<span class="ui-st ui-e-finalizado">Publicado</span>' : '<span class="ui-st ui-p-neutro">Borrador</span>') + '</td>' +
           '<td class="m u-tr">' + esc(r.publicado ? ff(r.publicado) : '') + '</td><td class="u-tr">' + uiIb('editar', 'Abrir el reporte', 'edi', 'data-srep="' + esc(r.id) + '"') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -198,12 +197,11 @@
       if (q[0].error) return toast(q[0].error.message, 'err');
       r = q[0].data; adj = q[1].data || []; tks = (q[2].data || []).map(function (x) { return x.ticket_id; }); horas = q[3];
     }
-    S.r = { r: r, adj: adj, tks: tks };
+    S.r = { r: r, adj: adj, tks: tks, horas: horas };
     var L = function (k) { return lista(k); }, ta = function (k, l, ph) { return '<div class="fg"><label class="fl" for="sopr-' + k + '">' + l + '</label><textarea class="fc" id="sopr-' + k + '" rows="4" placeholder="' + esc(ph || '') + '">' + esc(r[k] || '') + '</textarea></div>'; };
     var izq = '<div class="g2"><div class="fg"><label class="fl" for="sopr-emp">Empresa <span class="req">*</span></label><select class="fc" id="sopr-emp"' + (id ? ' disabled' : '') + '>' + opts(S.d.emps.map(function (e) { return [e.id, e.nombre]; }), r.empresa_id, 'Elegí la empresa') + '</select></div>' +
         '<div class="fg"><label class="fl" for="sopr-des">Desarrollo</label><select class="fc" id="sopr-des"></select></div></div>' +
-      '<div class="g3"><div class="fg"><label class="fl" for="sopr-per">Período</label><input class="fc" type="month" id="sopr-per" value="' + esc(r.periodo || '') + '"></div>' +
-        '<div class="fg"><label class="fl" for="sopr-tipo">Tipo</label><select class="fc" id="sopr-tipo">' + opts(L('Soporte_TipoReporte'), r.tipo || 'Otro') + '</select></div>' +
+      '<div class="g2"><div class="fg"><label class="fl" for="sopr-per">Período</label><input class="fc" type="month" id="sopr-per" value="' + esc(r.periodo || '') + '"></div>' +
         '<div class="fg"><label class="fl">&nbsp;</label><label class="u-row6"><input type="checkbox" id="sopr-hs"' + (r.incluir_horas ? ' checked' : '') + '> Mostrar el consumo de horas del mes</label></div></div>' +
       '<div class="fg"><label class="fl" for="sopr-titulo">Título <span class="req">*</span></label><input class="fc" id="sopr-titulo" maxlength="200" value="' + esc(r.titulo || '') + '"></div>' +
       ta('resumen', 'Resumen', 'En dos líneas, cómo estuvo el mes') + ta('hicimos', 'Qué hicimos') + ta('pendiente', 'Qué no hicimos / qué queda pendiente') + ta('revisamos', 'Qué revisamos') +
@@ -216,6 +214,7 @@
       '<div class="sec u-mt10">Consumo de horas · ' + esc(r.periodo ? nomMes(r.periodo) : 'sin período') + '</div><div id="sopr-horas">' + htmlHorasRep(horas) + '</div>';
     $('sopr-cuerpo').innerHTML = '<div class="sop-ficha"><div>' + izq + '</div><div class="sop-lado">' + der + '</div></div>';
     $('sopr-pie').innerHTML = (id && r.estado !== 'Publicado' ? '<button class="btn bg" data-srac="borrar">' + ico('borrar') + ' Borrar</button>' : '') +
+      (id ? '<button class="btn bg" data-srac="pdf">' + ico('documento') + ' Descargar PDF</button>' : '') +
       '<span class="u-f1"></span><button class="btn bg" data-cerrar="m-sopr">Cancelar</button>' +
       '<button class="btn bg" data-srac="guardar">' + ico('guardar') + ' Guardar' + (r.estado === 'Publicado' ? '' : ' borrador') + '</button>' +
       (r.estado === 'Publicado' ? '' : '<button class="btn bp" data-srac="publicar">' + ico('subir') + ' Publicar</button>');
@@ -233,13 +232,17 @@
     var q = await db().from('v_soporte_desarrollos').select('id,titulo,tipo_nombre,es_mantenimiento').eq('empresa_id', emp).order('titulo');
     if (v('sopr-emp') !== emp) return;
     $('sopr-des').innerHTML = opts((q.data || []).map(function (d) { return [d.id, d.titulo + ' · ' + d.tipo_nombre]; }), r.desarrollo_id || ((q.data || []).find(function (d) { return d.es_mantenimiento; }) || {}).id || '', 'Todos los de la empresa');
-    var T = S.d.tk.filter(function (t) { return t.empresa_id === emp && S.r.tks.indexOf(t.id) < 0 && !t.cerrado; });
+    // 04/12/2026: también los ya cerrados (se suman al reporte sin horas ni cierre)
+    var T = S.d.tk.filter(function (t) { return t.empresa_id === emp && S.r.tks.indexOf(t.id) < 0; })
+      .sort(function (a, b) { return (a.cerrado === b.cerrado ? 0 : a.cerrado ? 1 : -1) || String(b.resuelto || '').localeCompare(String(a.resuelto || '')); });
     $('sopr-tks').innerHTML = T.length ? T.map(function (t) {
+      if (t.cerrado) return '<div class="sop-tk"><label class="u-row6"><input type="checkbox" data-stk="' + esc(t.id) + '"> <span class="m">' + esc(t.id) + '</span> ' + esc(t.titulo) +
+        ' <span class="u-s11-mt">cerrado <span class="m">' + esc(ff(t.resuelto)) + '</span></span></label></div>';
       return '<div class="sop-tk"><label class="u-row6"><input type="checkbox" data-stk="' + esc(t.id) + '"> <span class="m">' + esc(t.id) + '</span> ' + esc(t.titulo) + '</label>' +
         '<div class="u-row6 u-mt4"><input class="fc u-tr sop-tk-h" type="number" min="0" step="0.25" placeholder="Horas" data-stkh="' + esc(t.id) + '" aria-label="Horas de ' + esc(t.id) + '">' +
         '<input class="fc u-wauto" type="date" value="' + _hoyLocal() + '" data-stkf="' + esc(t.id) + '" aria-label="Fecha de ' + esc(t.id) + '">' +
         '<label class="u-s11-mt"><input type="checkbox" data-stkc="' + esc(t.id) + '" checked> cerrarlo</label></div></div>';
-    }).join('') : '<div class="u-s11-mt">No hay tickets abiertos de esta empresa.</div>';
+    }).join('') : '<div class="u-s11-mt">No hay tickets de esta empresa para sumar.</div>';
   }
   async function accionReporte(ev) {
     var b = ev.target.closest('[data-srac],[data-sadj]'); if (!b) return;
@@ -247,6 +250,11 @@
     var a = b.getAttribute('data-srac'), r = S.r.r, m = $('m-sopr');
     var sel = function (attr) { return Array.prototype.slice.call(m.querySelectorAll('[' + attr + ']')); };
     try {
+      if (a === 'pdf') {
+        var tkR = S.r.tks.map(function (id) { var x = S.d.tk.find(function (t) { return t.id === id; }) || {}; return { id: id, titulo: x.titulo || '' }; });
+        return uiReportePdf({ titulo: r.titulo, periodo: r.periodo, empresa: empNom(r.empresa_id), resumen: r.resumen, hicimos: r.hicimos, pendiente: r.pendiente,
+          revisamos: r.revisamos, tickets: tkR, horas: r.incluir_horas ? S.r.horas : null });
+      }
       if (a === 'borrar') {
         if (!(await ask('El borrador y sus archivos se borran.', '¿Borrar ' + r.id + '?', { ok: 'Borrar', peligro: true }))) return;
         var x = await rpc('soporte_borrar_reporte', { rid: r.id });
@@ -255,10 +263,10 @@
       }
       var tickets = sel('data-stk').filter(function (c) { return c.checked; }).map(function (c) {
         var id = c.getAttribute('data-stk'), q = function (k) { return m.querySelector('[' + k + '="' + id + '"]'); };
-        return { id: id, horas: q('data-stkh').value, fecha: q('data-stkf').value, cerrar: q('data-stkc').checked };
+        return q('data-stkh') ? { id: id, horas: q('data-stkh').value, fecha: q('data-stkf').value, cerrar: q('data-stkc').checked } : { id: id, horas: '', fecha: '', cerrar: false };
       });
       b.disabled = true;
-      var g = await rpc('soporte_guardar_reporte', { p: { id: r.id || '', empresa_id: v('sopr-emp') || r.empresa_id, desarrollo_id: v('sopr-des'), periodo: v('sopr-per'), tipo: v('sopr-tipo'),
+      var g = await rpc('soporte_guardar_reporte', { p: { id: r.id || '', empresa_id: v('sopr-emp') || r.empresa_id, desarrollo_id: v('sopr-des'), periodo: v('sopr-per'), tipo: r.tipo || 'Mantenimiento mensual',
         titulo: v('sopr-titulo'), resumen: v('sopr-resumen'), hicimos: v('sopr-hicimos'), pendiente: v('sopr-pendiente'), revisamos: v('sopr-revisamos'),
         incluir_horas: $('sopr-hs').checked, tickets: tickets, quitar_adjuntos: sel('data-squitar').filter(function (c) { return c.checked; }).map(function (c) { return c.getAttribute('data-squitar'); }) } });
       if ((g.borrar_rutas || []).length) await sb().storage.from('soporte').remove(g.borrar_rutas);
@@ -493,7 +501,7 @@
   }
   function pintarFicha() {
     var X = S.t, t = X.t, cerr = t.cerrado;
-    $('sop-tit').textContent = t.id + ' · ' + t.titulo;
+    $('sop-tit').innerHTML = uiPrioridad(t.prioridad) + esc(t.id + ' · ' + t.titulo);
     var adjDe = function (nid) { var L = X.adj.filter(function (a) { return (a.nota_id || null) === nid; }); return L.length ? '<div class="sop-adjs">' + L.map(adjHtml).join('') + '</div>' : ''; };
     // Ficha simple (03/12/2026, pedido de Vicky · APB): una banda con los datos y las fechas del SLA, la conversación
     // y una sola caja para responder (al cliente o interna) con «Cerrar ticket» al lado. El estado es automático:
@@ -502,24 +510,29 @@
     var celda = function (k, v) { return '<div><div class="fl">' + k + '</div><div>' + v + '</div></div>'; };
     var dur = function (a, b) {
       var m = Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000));
-      return '<div class="u-s11-mt"><span class="m">' + (m < 60 ? m + ' min' : m < 2880 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d') + '</span> desde que se creó</div>';
+      return '<span class="m">' + (m < 60 ? m + ' min' : m < 2880 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d') + '</span>';
     };
+    // 04/12/2026: riel de estado como en el portal; arriba quién y de dónde; el SLA en una línea (sin meta, sólo mide)
+    var paso = cerr ? 2 : t.estado === 'Nuevo' ? 0 : 1;
+    var riel = '<div class="ui-riel">' + ['Nuevo', 'En proceso', 'Cerrado'].map(function (e, i) {
+      return '<div class="ui-seg ui-e-' + UI_EST_TK[e][0] + (i <= paso ? ' on' : '') + '"><div class="ui-seg-b"></div><div class="ui-seg-l">' + esc(e) + '</div></div>'; }).join('') + '</div>';
+    var sol = String(t.solicitante || '').toLowerCase(), co = S.d.cons.find(function (x) { return String(x.email || '').toLowerCase() === sol; }) || {};
+    var cab = '<div class="ft-meta u-mb6"><span class="u-row6">' + uiLogo(em.nombre || t.empresa_nombre, em.logo) + esc(t.empresa_nombre || t.empresa_id) + '</span>' +
+      '<span>' + uiIco('lista') + (t.desarrollo_id || cerr ? esc(t.desarrollo_titulo || 'Sin desarrollo')
+        : '<select class="fc u-wauto" id="sop-des" aria-label="Desarrollo">' + opts(X.desa.map(function (d) { return [d.id, d.titulo + ' · ' + d.tipo_nombre]; }), '', 'Elegí el desarrollo') + '</select>') + '</span>' +
+      '<span>' + uiIco('persona') + esc(((co.nombre || '') + ' ' + (co.apellido || '')).trim() || nombre(t.solicitante)) + '</span>' +
+      (t.solicitante ? '<span>' + uiIco('mail') + '<a href="mailto:' + esc(t.solicitante) + '">' + esc(t.solicitante) + '</a></span>' : '') +
+      (co.telefono ? '<span>' + uiIco('whatsapp') + '<span class="m">' + esc(co.telefono) + '</span></span>' : '') + '</div>' +
+      '<div class="u-s11-mt u-mb8">Creado <span class="m">' + esc(fh(t.creado)) + '</span> · Primera respuesta ' + (t.primera_resp ? dur(t.creado, t.primera_resp) : '—') +
+        ' · Cierre ' + (t.resuelto ? dur(t.creado, t.resuelto) : '—') + '</div>';
     var banda = '<div class="g3 u-mb8">' +
-      celda('Cliente', '<span class="u-row6">' + uiLogo(em.nombre || t.empresa_nombre, em.logo) + esc(t.empresa_nombre || t.empresa_id) + '</span>') +
-      celda('Desarrollo', t.desarrollo_id || cerr ? esc(t.desarrollo_titulo || 'Sin desarrollo') + (t.proyecto_nombre ? '<div class="u-s11-mt">' + esc(t.proyecto_nombre) + '</div>' : '')
-        : '<select class="fc" id="sop-des" aria-label="Desarrollo">' + opts(X.desa.map(function (d) { return [d.id, d.titulo + ' · ' + d.tipo_nombre]; }), '', 'Elegí el desarrollo') + '</select>') +
-      celda('Estado', uiEstTicket(t.estado)) +
       celda('Responsable', cerr ? esc(t.responsable ? nombre(t.responsable) : 'Sin asignar')
         : '<select class="fc" id="sop-rsp" aria-label="Responsable">' + opts(S.d.usu.map(function (u) { return [String(u.mail).toLowerCase(), u.nombre]; }), String(t.responsable || '').toLowerCase(), 'Sin asignar') + '</select>') +
       celda('Clasificación', chip(t.clasificacion, COL_CLA) +
         (t.tarea_id ? '<div><button type="button" class="sop-link" data-starea="' + esc(t.tarea_id) + '">Tarea de cotización ' + esc(t.tarea_id) + '</button></div>' : '')) +
-      celda('Horas trabajadas', '<span class="m">' + hs(t.horas) + '</span>') +
-      celda('Creado', '<span class="m">' + esc(fh(t.creado)) + '</span>') +
-      celda('Primera respuesta', t.primera_resp ? '<span class="m">' + esc(fh(t.primera_resp)) + '</span>' + dur(t.creado, t.primera_resp) : '<span class="u-c-mt">Sin respuesta</span>') +
-      celda('Cerrado', t.resuelto ? '<span class="m">' + esc(fh(t.resuelto)) + '</span>' + dur(t.creado, t.resuelto) : '<span class="u-c-mt">Abierto</span>') + '</div>';
-    var meta = '<div class="ft-meta"><span>' + esc(t.tipo) + '</span><span>Prioridad ' + esc(t.prioridad || '—') + '</span>' +
-      '<span>' + uiIco('persona') + esc(nombre(t.solicitante)) + '</span>' +
-      (t.relacionado_con ? '<span>Vuelve de <button type="button" class="sop-link m" data-sver="' + esc(t.relacionado_con) + '">' + esc(t.relacionado_con) + '</button></span>' : '') + '</div>' +
+      celda('Horas trabajadas', '<span class="m">' + hs(t.horas) + '</span>') + '</div>';
+    var meta = '<div class="ft-meta"><span>Tipo: ' + esc(t.tipo) + '</span>' +
+      (t.relacionado_con ? '<span>Relacionado con <button type="button" class="sop-link m" data-sver="' + esc(t.relacionado_con) + '">' + esc(t.relacionado_con) + '</button></span>' : '') + '</div>' +
       uiMotivo(t.clasif_motivo || '');
     var notas = X.notas.map(function (n) {
       var rp = X.rep[n.id], parte = rp && N(n.horas) ? [N(rp.mant) ? hs(rp.mant) + ' del mantenimiento' : '', N(rp.fact) ? hs(rp.fact) + ' facturables' : '', N(rp.gar) ? hs(rp.gar) + ' sin cargo' : '', N(rp.sin) ? hs(rp.sin) + ' sin clasificar' : ''].filter(Boolean).join(' · ') : '';
@@ -538,7 +551,7 @@
           '<div class="fg"><label class="fl" for="sop-f">Fecha de trabajo</label><input class="fc" id="sop-f" type="date" value="' + _hoyLocal() + '"></div>' +
           '<div class="fg"><label class="fl" for="sop-arch">Archivos</label><input class="fc" id="sop-arch" type="file" multiple></div></div>' +
         '<div class="u-row8">' + uiBtn('Cerrar ticket', 'check', 's', 'data-sacc="cerrar"') + '<button class="btn bp sm u-mla" data-sacc="nota">' + ico('chat') + ' Responder</button></div>';
-    $('sop-cuerpo-t').innerHTML = banda + meta + '<div class="sec u-mt10">Pedido</div><div class="ft-note-t">' + esc(t.descripcion || '—') + '</div>' + adjDe(null) +
+    $('sop-cuerpo-t').innerHTML = riel + cab + banda + meta + '<div class="sec u-mt10">Pedido</div><div class="ft-note-t">' + esc(t.descripcion || '—') + '</div>' + adjDe(null) +
       '<div class="sec u-mt10">Conversación</div>' + notas + pie;
   }
 
@@ -600,7 +613,7 @@
     $('sopn-cuerpo').innerHTML =
       '<div class="g2"><div class="fg"><label class="fl" for="sopn-emp">Empresa <span class="req">*</span></label><select class="fc" id="sopn-emp">' + opts(S.d.emps.map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Elegí la empresa') + '</select></div>' +
         '<div class="fg"><label class="fl" for="sopn-des">Desarrollo</label><select class="fc" id="sopn-des"></select></div></div>' +
-      '<div class="g2"><div class="fg"><label class="fl" for="sopn-tip">Tipo</label><select class="fc" id="sopn-tip">' + opts(L('Soporte_TipoCliente').concat(L('Soporte_TipoGiwa')), 'Algo no funciona') + '</select></div>' +
+      '<div class="g2"><div class="fg"><label class="fl" for="sopn-tip">Tipo</label><select class="fc" id="sopn-tip">' + opts(L('Soporte_TipoCliente').concat(L('Soporte_TipoGiwa')), 'Incidente') + '</select></div>' +
         '<div class="fg"><label class="fl" for="sopn-pri">Prioridad</label><select class="fc" id="sopn-pri">' + opts(L('Soporte_Prioridad'), 'Media') + '</select></div></div>' +
       '<div class="fg"><label class="fl" for="sopn-sol">Quién lo pidió</label><select class="fc" id="sopn-sol"></select></div>' +
       '<div class="fg"><label class="fl" for="sopn-tit">Título <span class="req">*</span></label><input class="fc" id="sopn-tit" maxlength="200"></div>' +
