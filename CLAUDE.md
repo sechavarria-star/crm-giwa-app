@@ -166,6 +166,9 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Política económica y Funcionalidades: sólo Sebas y Vicky (`es_revisor_fun`). Valores de mercado es una sección de Política
   económica; «Actualizar» propone con Gemini y no guarda hasta revisar (sólo Vicky).
 - Funcionalidades: lo que tiene cada proyecto, con los estados de la Política; referencia a USD 40 × TC de la venta (o de hoy si no se vendió).
+- Simulador Costos Meta (`js/mensajeria.js`): calculadora y comparativa de canales, sólo en Herramientas. Tarifas de WhatsApp desde
+  `contrataciones` (Canales), USD × TC del día; SMS y RCS, valores a confirmar en el código. Pendientes: conectarlo al Cotizador y
+  pasar el enlace público `simulador.html`, que sigue con `js/simulador.js`.
 - Solicitudes de mejoras: pedidos y feedback, con aviso por Telegram a Administración.
 
 **Pendientes**

@@ -1,12 +1,11 @@
 /* ══════════════════════════════════════════════════════════════════════
    vistas/her.js · Herramientas (27/10/2026)
    ──────────────────────────────────────────────────────────────────────
-     Simulador Costos Meta   = js/simulador.js (lo comparte con simulador.html); la web app «Analisis Meta y Horas» (Apps Script),
-                               con sus 4 pestañas: Calculadora, Probalo en vivo,
-                               MRR y conveniencia, Comparativa con Telegram.
-   Es una calculadora para reuniones comerciales: todo se calcula acá con los
-   números que se tipean; de la base sólo se lee el TC de hoy (v_tipo_cambio_hoy),
-   en lugar de DolarAPI. No guarda nada. Mismas fórmulas que el original.
+     Simulador Costos Meta   = js/mensajeria.js (09/12/2026):
+                               Calculadora de consumo y Comparativa de canales.
+   Es una calculadora para reuniones comerciales: de la base sólo se leen el TC de
+   hoy (v_tipo_cambio_hoy) y las tarifas (contrataciones, categoría Canales). No
+   guarda nada. El enlace público simulador.html sigue con js/simulador.js.
 
      NDA (02/11/2026)        = el convenio de confidencialidad en Word, con la
                                plantilla plantillas/NDA_GIWA.docx. Se elige
@@ -29,13 +28,14 @@
   var SUBS = [['meta', 'Simulador Costos Meta'], ['nda', 'NDA'], ['pol', 'Política económica'], ['analisis', 'Análisis'], ['mejoras', 'Solicitudes de mejoras'], ['fun', 'Funcionalidades']];
   var MJ = { filas: null }, MK = { filas: null, tipo: '' }, EV = { categoria: 'Hosting', backend: true, db: true, evitar_tarjeta: false, presupuesto: 'Bajo', complejidad: 'Baja', costo_max: '' };
   function subValida(s) { if (s === 'mercado') s = 'pol'; return SUBS.some(function (x) { return x[0] === s; }) ? s : 'meta'; }
-  var S = { sub: 'meta' };
+  var S = { sub: 'meta' }, DM = { tc: 0, fecha: '', tar: [] };   // DM: lo que necesita el simulador de mensajería
 
   async function cargar() {
-    var r = await db().from('v_tipo_cambio_hoy').select('valor,fecha').maybeSingle();
-    if (r.error) throw new Error(r.error.message);
+    var q = await Promise.all([db().from('v_tipo_cambio_hoy').select('valor,fecha').maybeSingle(),
+      db().from('contrataciones').select('id,producto,costo_usd').eq('categoria', 'Canales').order('id')]), r = q[0];
+    if (r.error || q[1].error) throw new Error((r.error || q[1].error).message);
     var v = Number(r.data && r.data.valor);
-    SIM.tc(v || _tcDefault(), v ? r.data.fecha : '');
+    DM = { tc: v || 0, fecha: v ? r.data.fecha : '', tar: q[1].data || [], ok: true };
   }
   function $(id) { return document.getElementById(id); }
   function put(id, h) { var e = $(id); if (e) e.innerHTML = h; }
@@ -280,7 +280,7 @@
     if (S.sub === 'mejoras') return pintarMejoras(el);
     if (S.sub === 'fun') return FUN.pintar(el);   // vistas/fun.js (20/11/2026)
     marcarSub('meta');
-    SIM.pintar(el);
+    MSJ.montar(el, { tc: DM.tc, tcFecha: DM.fecha, contrataciones: DM.tar });
   }
 
   VISTAS.her = async function (el, op) {
@@ -289,17 +289,15 @@
     S.sub = subValida(subPedida());
     if (op && op.forzar) N.ok = false;
     await abrirModulo(el, { id: 'her', texto: 'Cargando Herramientas…', forzar: op && op.forzar, cargar: cargar,
-      cargado: function () { return SIM.tcActual() > 0; }, firma: function () { return String(SIM.tcActual()); }, pintar: function () { pintar(el); } });
+      cargado: function () { return !!DM.ok; }, firma: function () { return JSON.stringify(DM); }, pintar: function () { pintar(el); } });
     el.oninput = function (ev) {
       if (_montado !== 'her') return;
-      if (S.sub === 'pol' && POL.entrada(ev)) return;
-      SIM.entrada(ev);
+      if (S.sub === 'pol') POL.entrada(ev);
     };
     el.onchange = function (ev) {
       var id = ev.target.id;
       if (id === 'mk-tipo') { MK.tipo = ev.target.value; return pintar(el); }
       if (S.sub === 'pol' && (ev.target.hasAttribute('data-pol-tipo') || ev.target.hasAttribute('data-enl'))) return POL.cambio(ev, el, function () { pintar(el); });
-      SIM.cambio(ev);
       if (id === 'nd-emp') elegirEmp(ev.target.value);
       if (id === 'nd-cont') elegirCont(ev.target.value);
       if (id === 'nd-soc') elegirSoc(ev.target.value);
@@ -311,7 +309,6 @@
       var mj = ev.target.closest('[data-mj]'); if (mj) return accionMejoras(el, mj);
       var mk = ev.target.closest('[data-mk-act]'); if (mk) return actualizarMk(el, mk.getAttribute('data-mk-act'));
       if (S.sub === 'pol' && ev.target.closest('[data-pol],[data-pol-enl-borrar]')) return POL.clic(ev, el, function () { pintar(el); });
-      SIM.clic(ev, el);
     };
   };
   VISTAS.her.irA = function (s) {
