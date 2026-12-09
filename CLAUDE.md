@@ -132,6 +132,11 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Menciones con `@`: las resuelve `comentar()` en la base, avisan por Telegram y aparecen en Hoy.
 - Novedades en Hoy: lo cargado en Mockups y propuestas (14 días). No manda Telegram.
 - Tareas rápidas: se editan en Configuración › Listas.
+- Hoy: el título de cada línea abre el módulo y la ventana donde se resuelve (`irADonde`, `abrirEnAdmin`); la flecha despliega. Manda el tipo
+  de alerta, no el texto. Menciones: sólo las no leídas. Cada uno ve las alertas que tiene asignadas.
+- Reunión mensual de mantenimiento: una por cliente, a cargo de Diego y visible para los tres. Si llega la fecha de la siguiente sin hacerse,
+  queda un ticket interno cerrado en Soporte (`reuniones_no_hechas`), que el cliente no ve en su portal.
+- «Cargar gastos del mes»: uno solo abierto; el del mes nuevo le corre la fecha.
 
 **Proyectos**
 - Ficha del proyecto única, sin pestañas, con secciones plegables. El desarrollo abierto, sin recuadro ni pestañas:
@@ -154,6 +159,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Facturación tiene dos cargas: «Carga manual» abre Nueva factura para completar (el adjunto no se lee) y «Carga con IA» pide el archivo,
   lo lee y la abre completa para corregir (`abrirFacturaIA`). Propone el desarrollo sólo si hay uno posible. «Facturar» por línea sigue igual.
 - Nueva factura: Cliente y, por línea, Proyecto, Desarrollo, Concepto, Cuota y Monto. Aprobado sin arrancar no aparece: se factura al iniciar.
+- Un abono sin cargar sigue pendiente aunque cambie el mes. La cuota que se muestra es la cargada en el cobro.
 - Registrar pago es por línea. Recibo cuenta 0 y Nota de crédito resta (`signo_comprobante`).
 - El PDF va a la carpeta de Drive de quien factura y el mail queda como borrador en Gmail: nunca se envía solo.
 - Editar un cobro sin pagar: el mismo modal de Nueva factura, con una sola línea (`editar_cobro`). Uno pagado sólo se comenta.
@@ -161,6 +167,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
   con `armarModal` y `openM`; si aplica en vivo, define `alDescartar` para deshacer.
 - Ajuste por IPC: un único modal (`abrirAjusteIPC`, como el del Apps Script) desde Administración y la alerta de IPC.
   Desde/Hasta en meses, cuota y hora extra editables, se aplica lo tildado. La alerta trimestral pasa sola a la próxima.
+  Para facturar un mes se usan los índices de 4 a 2 meses antes (enero: septiembre, octubre y noviembre); el arranque sale de `ipc_desde`.
 
 **Estado financiero**
 - Análisis por Cliente: unifica las dos vistas, despliega proyectos y excluye a Giwa-IA. Sin Margen, Bonificación ni Con 12 meses.

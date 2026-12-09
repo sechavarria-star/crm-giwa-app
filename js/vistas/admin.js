@@ -232,9 +232,9 @@
     var g = { toca: [], prox: [], sin: [] };
     // Toca facturar si la fecha del aviso ya llegó o el abono es de este mes o anterior; si no, Próximas (17/11/2026).
     // Antes «Próximas» era «el aviso ya se mandó», y una factura vencida con aviso enviado quedaba fuera de Toca facturar.
-    var hoyIso = isoMas(0), h1 = new Date(), mesK = h1.getFullYear() + '-' + String(h1.getMonth() + 1).padStart(2, '0');
+    var hoyIso = isoMas(0);
     fil.forEach(function (f) { var a = altPorItem[f.item]; f.vence = a ? a.fecha : ''; f.alerta = a ? a.id : '';
-      (a ? ((String(a.fecha || '').slice(0, 10) <= hoyIso || (f.pk && f.pk <= mesK)) ? g.toca : g.prox) : g.sin).push(f); });
+      (a ? ((String(a.fecha || '').slice(0, 10) <= hoyIso || (f.pk && periodoLlego(f.pk))) ? g.toca : g.prox) : g.sin).push(f); });
     var porVence = function (x, y) { return String(x.vence).localeCompare(String(y.vence)); };
     g.toca.sort(porVence); g.prox.sort(porVence);
     // Cada grupo (Toca facturar · Sin alerta · Próximas) es un desplegable con el mismo encabezado: flecha, título, cantidad y total
@@ -369,15 +369,14 @@
     var err = r.find(function (x) { return x.error; }); if (err) throw new Error(err.error.message);
     var logos = {}, alias = {}; r[1].data.forEach(function (e) { logos[e.id] = e.logo; alias[e.id] = e.alias || ''; });
     var nombres = {}; r[2].data.forEach(function (u) { nombres[String(u.mail || '').trim().toLowerCase()] = u.nombre; });
-    // Cuota (01/12/2026): se cuenta por fecha de factura dentro de cada desarrollo, «n de N» (N = sus cuotas o meses);
-    // el número cargado a mano en cada cobro no se usa porque está mal en varios. Las notas de crédito no son cuota.
+    // Cuota (09/12/2026): el número cargado en cada cobro, «n de N» (N = sus cuotas o meses). No se cuenta por fecha:
+    // una factura anulada corría a las demás. Las notas de crédito no son cuota.
     var cant = {}; r[3].data.forEach(function (d) { cant[d.id] = Number(d.q_cuotas) || Number(d.meses_contrato) || 0; });
     var porD = {}, cuota = {};
     r[0].data.filter(function (c) { return c.monto > 0 && c.item_id; }).forEach(function (c) { (porD[c.item_id] = porD[c.item_id] || []).push(c); });
     Object.keys(porD).forEach(function (k) {
-      var L = porD[k].sort(function (a, b) { return String(a.fecha_comp || '').localeCompare(String(b.fecha_comp || '')) || String(a.id).localeCompare(String(b.id)); });
-      var N = Math.max(cant[k] || 0, L.length);
-      L.forEach(function (c, i) { cuota[c.id] = (i + 1) + ' de ' + N; });
+      var L = porD[k], N = L.reduce(function (a, c) { return Math.max(a, Number(c.cuota_nro) || 0); }, cant[k] || 0);
+      L.forEach(function (c) { if (c.cuota_nro) cuota[c.id] = Number(c.cuota_nro) + ' de ' + N; });
     });
     A.f = { cobros: r[0].data, logos: logos, nombres: nombres, alias: alias, cuota: cuota };
   }
@@ -915,6 +914,7 @@
   }
 
   VISTAS.admin = async function (el, op) {
+    var pedido = A.pedido; A.pedido = null;
     var leer = async function () { await cargar(); if (A.sub === 'fact') await cargarFact(); if (A.sub === 'idx' || A.sub === 'imp') await cargarExtra(A.sub); };
     var refrescar = async function () { await leer(); pintar(el); };
     // Entrar a Administración (sin subpantalla) es el Dashboard: no está en el menú porque es la portada
@@ -1009,7 +1009,25 @@
         toast('Pospuesta al ' + ff(fp), 'ok'); return refrescar();
       }
     };
+    if (pedido) await atenderPedido(pedido, refrescar);
   };
+  // Desde una alerta de Hoy (09/12/2026): va a la subpantalla y abre la ventana o la sección pedida.
+  // o.abrir: factura {item_id, empresa} · gasto · pago {id del gasto} · ipc {item_id} · sec {cob, fact}
+  window.abrirEnAdmin = function (sub, o) {
+    A.pedido = o; if (o.abrir === 'sec') A.abiertos[o.sec] = true;
+    location.hash = '#/admin' + (sub ? '/' + sub : '');
+  };
+  async function atenderPedido(o, refrescar) {
+    if (_montado !== 'admin') return;
+    if (o.abrir === 'factura') return abrirFactura({ item_id: o.item_id || '', empresa: o.empresa || '' }, { onSave: refrescar });
+    if (o.abrir === 'ipc') return abrirAjusteIPC({ item_ids: [o.item_id], alerta_id: o.alerta_id, onSave: refrescar });
+    if (o.abrir === 'gasto') return abrirGasto(null, false, refrescar);
+    if (o.abrir === 'pago') {
+      if (!A.d.gastos.some(function (g) { return g.id === o.id; })) await refrescar();   // gasto cargado después de la última lectura
+      return A.d.gastos.some(function (g) { return g.id === o.id; }) ? pagarGasto(o.id, refrescar) : toast('No encontré el gasto de esa alerta', 'err');
+    }
+    var d = document.querySelector('#vista details[data-sec="' + o.sec + '"]'); if (d) d.scrollIntoView({ block: 'start' });
+  }
   // Del menú lateral: otra subpantalla, sin releer (Facturación se lee la primera vez que se abre)
   VISTAS.admin.irA = async function (s) {
     if (!s) s = 'dash';                         // tocar «Administración» = el Dashboard

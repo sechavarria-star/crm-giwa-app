@@ -317,6 +317,13 @@ function cuenta(lista, filtro) {
   return n;
 }
 
+// ¿El período de un abono ya llegó (este mes o antes)? periodo_key viene de la base
+// como año-mes con el mes de 0 a 11 y sin cero: «2026-11» es diciembre de 2026.
+function periodoLlego(pk) {
+  var p = String(pk || '').split('-'), h = new Date();
+  return p.length === 2 && Number(p[0]) * 12 + Number(p[1]) <= h.getFullYear() * 12 + h.getMonth();
+}
+
 // VALOR ESPERADO de un negocio: lo cotizado por su probabilidad. Estaba
 // escrito a mano adentro de un reduce en el Portal; es la misma idea que
 // mPipelinePonderado pero sobre la lista de negocios a seguir, no de

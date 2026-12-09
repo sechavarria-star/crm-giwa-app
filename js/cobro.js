@@ -574,7 +574,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
 
 /* ── Ajuste por IPC (03/12/2026) · el modal del Apps Script (_AjusteIPC), en el CRM ──
    abrirAjusteIPC({ item_ids: […], alerta_id, onSave })
-   Desde y Hasta en meses; sin Desde, cada desarrollo arranca el mes siguiente a su último ajuste.
+   Desde y Hasta en meses; sin Desde, cada desarrollo arranca en el primer índice que le falta aplicar.
    crm_giwa.ipc_calcular propone; ipc_aplicar guarda sólo lo tildado, con fecha de ajuste = fin del mes Hasta.
    La cuota y la hora extra se editan y el % de la fila pasa a decir lo que de verdad se aplica.
    La alerta trimestral de IPC pasa sola a la próxima (disparador _ipc_ajustado): no se cierra. */
@@ -613,7 +613,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       A.r.items.forEach(function (x) { A.sel[x.id] = x.pct > 0 && !x.sin_fecha; });
     }
     $('aj-info').innerHTML = 'Último índice cargado: ' + num(mes(A.r.ultimo)) + '. ' +
-      ($('aj-desde').value ? 'Todos desde ' + num(mes($('aj-desde').value)) + '.' : 'Sin Desde, cada desarrollo arranca el mes siguiente a su último ajuste.');
+      ($('aj-desde').value ? 'Todos desde ' + num(mes($('aj-desde').value)) + '.' : 'Sin Desde, cada desarrollo arranca en el primer índice que le falta aplicar.');
     pintar();
   }
   function pintar() {

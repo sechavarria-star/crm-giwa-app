@@ -26,6 +26,10 @@
    abierta ✓ · Delegar · Postergar · Recordatorio (sólo tareas). Las que cambian
    algo piden confirmación.
 
+   09/12/2026: el título de cada línea lleva a donde se resuelve (irADonde); la
+   flecha y el resto de la fila despliegan. Las reuniones mensuales las ven los
+   tres. Menciones: sólo las no leídas.
+
    PENDIENTE: la agenda (Google Calendar) llega con el puente de Google.
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
@@ -45,21 +49,47 @@
       db().from('v_soporte_tickets').select('id,empresa_nombre,desarrollo_titulo,titulo,estado,responsable,creado').eq('cerrado', false)
     ]);
     var err = r.find(function (x) { return x.error; }); if (err) throw new Error(err.error.message);
+    // Reunión mensual que no se hizo y ya le toca la siguiente: queda el registro en Soporte y la tarea pasa de mes
+    if (r[0].data.some(function (t) { return !t.closed && esReunionMensual(t) && t.due && mesDespues(t.due) <= isoMas(0); })) {
+      var rn = await db().rpc('reuniones_no_hechas');
+      if (!rn.error && rn.data) { var rt = await db().from('v_tareas').select('*').eq('hidden', false); if (!rt.error) r[0] = rt; }
+    }
     H.tareas = r[0].data; H.menc = r[6].data; H.tk = r[9].data;
     var nomP = {}; r[8].data.forEach(function (p) { nomP[p.id] = p.nombre; });
-    H.nov = r[7].data.map(function (e) { var a = (e.accesos || [])[0] || {}; return { proy: nomP[e.proyecto_id] || e.proyecto_id, tipo: e.tipo || '', titulo: e.titulo || a.nombre || '', url: String(a.url || ''), creado: e.creado }; });
+    H.nov = r[7].data.map(function (e) { var a = (e.accesos || [])[0] || {}; return { pid: e.proyecto_id, proy: nomP[e.proyecto_id] || e.proyecto_id, tipo: e.tipo || '', titulo: e.titulo || a.nombre || '', url: String(a.url || ''), creado: e.creado }; });
     H.users = r[5].data.map(function (u) { return { mail: String(u.mail || '').trim().toLowerCase(), name: u.nombre || u.mail }; });
     var dv = Number(r[4].data) || 30;
-    // Abonos a facturar: sólo los del mes en curso. La vista da el primer mes sin factura; si ya se facturó, es el siguiente (12/11/2026)
-    var h0 = new Date(), mesK = h0.getFullYear() + '-' + String(h0.getMonth() + 1).padStart(2, '0');   // mes 1-12 y con dos dígitos (17/11/2026)
+    // Abonos a facturar: los de este mes y los atrasados. La vista da el primer mes sin factura de cada uno
     H.plata = { venc: r[1].data.filter(function (c) { return c.dias !== null && c.dias >= dv; }).length,
-                mens: r[2].data.filter(function (m) { return String(m.periodo_key || '') <= mesK; }).length, saldos: r[3].data.length };
+                mens: r[2].data.filter(function (m) { return periodoLlego(m.periodo_key); }).length, saldos: r[3].data.length };
     H.ok = true;
   }
 
   function yo() { return String((CRM_USUARIO && CRM_USUARIO.mail) || '').trim().toLowerCase(); }
   function corto(iso) { var d = _pd(iso); return d ? String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') : ''; }
 
+  function esReunionMensual(t) { return /reuni/i.test(t.type || '') && /mensual/i.test(t.frequency || ''); }
+  function mesDespues(iso) {                      // como en la base: el 31 pasa al último día del mes siguiente
+    var p = String(iso).slice(0, 10).split('-').map(Number), d = new Date(p[0], p[1], Math.min(p[2], new Date(p[0], p[1] + 1, 0).getDate()));
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  // A dónde lleva el título de una tarea o alerta: al módulo y la ventana donde se resuelve.
+  // Manda el tipo de alerta; el texto sólo decide en las que no lo tienen («factura» en el título de una tarea común no alcanza).
+  function irADonde(t, alGuardar) {
+    var tipo = t.alert_type || '', item = (t.item_ids || [])[0] || '', proy = (t.project_ids || [])[0] || '';
+    var tk = /^cotizar/i.test(t.title) && String(t.detail || '').match(/TKT-\d+/);
+    if (t.closed) return verTarea(t.id, alGuardar);
+    if (tipo === 'Pago a proveedor' && t.origin) return abrirEnAdmin('gastos', { abrir: 'pago', id: t.origin });
+    if (tipo === 'Facturación' || /^facturaci[oó]n ·/i.test(t.title)) return abrirEnAdmin('fact', { abrir: 'factura', item_id: item, empresa: item ? '' : t.client_name });
+    if (t.cat === 'gasto') return abrirEnAdmin('gastos', { abrir: 'gasto' });
+    if (t.is_alert && t.cat === 'ipc') return abrirEnAdmin('', item ? { abrir: 'ipc', item_id: item, alerta_id: t.id } : { abrir: 'sec', sec: 'aj' });
+    if (t.is_alert && t.cat === 'cobro') return abrirEnAdmin('', { abrir: 'sec', sec: 'cob' });
+    if (tk) return abrirTicket(tk[0]);
+    if (esReunionMensual(t) && t.client_id) return verFichaEmpresa(t.client_id, alGuardar);
+    if (proy) { location.hash = '#/pm/' + proy; return; }
+    if (t.client_id) return verFichaEmpresa(t.client_id, alGuardar);
+    return verTarea(t.id, alGuardar);
+  }
   function esMia(t) { return String(t.assignees || '').toLowerCase().split(',').map(function (x) { return x.trim(); }).indexOf(yo()) >= 0; }
   function nombreDe(m) { var u = H.users.find(function (x) { return x.mail === String(m || '').trim().toLowerCase(); }); return u ? u.name : String(m || '').split('@')[0]; }
   function fila(t, hoy) {
@@ -74,7 +104,7 @@
       : acc('manana', 'manana', 'Pasar a mañana') + (esMia(t) ? acc('hecho', 'check', fin, ' h-ok') : '');
     var h = '<div class="hoy-item' + (ab ? ' ab' : '') + '"><div class="hoy-row" data-hoy="tog" data-id="' + id + '"><span class="hoy-bar ' + barra + '"></span>' +
       '<span class="chev">' + ico('derecha') + '</span>' +
-      '<div class="hoy-main"><div class="hoy-t" title="' + esc(t.title) + '">' + esc(t.title) + '</div>' +
+      '<div class="hoy-main"><div class="hoy-t" data-hoy="ir" data-id="' + id + '" title="' + esc(t.title) + '">' + esc(t.title) + '</div>' +
         (sub ? '<div class="hoy-t2">' + esc(sub) + '</div>' : '') + '</div>' +
       '<span class="hoy-due m' + (t.overdue ? ' late' : t.due === hoy ? ' today' : '') + '">' + esc(due) + '</span>' +
       '<span class="hoy-acc">' + acciones + '</span></div>';
@@ -112,15 +142,16 @@
     return L.map(function (n) {
       var web = /^https?:\/\//i.test(n.url);
       return '<div class="hoy-men nueva"><span class="hoy-men-h"><span>' + esc(n.proy) + ' · ' + esc(n.tipo) + '</span><span class="m u-nw">' + esc(ff(n.creado)) + '</span></span>' +
-        '<span class="hoy-men-t">' + (web ? '<a class="ui-lnk ui-azul" href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.titulo) + '</a>' : esc(n.titulo)) + '</span></div>'; }).join('');
+        '<span class="hoy-men-t">' + (web ? '<a class="ui-lnk ui-azul" href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.titulo) + '</a>' :
+          '<a class="ui-lnk ui-azul" href="#/pm/' + esc(n.pid) + '">' + esc(n.titulo || 'Ver el proyecto') + '</a>') + '</span></div>'; }).join('');
   }
 
-  // Dónde me mencionaron: quién, en qué tarea, qué dijo y cuándo. Un clic abre la conversación.
+  // Dónde me mencionaron y todavía no leí: quién, en qué tarea, qué dijo y cuándo. Un clic abre la conversación.
   function menciones() {
-    var L = H.menc || []; if (!L.length) return '<div class="hoy-vacio">Nadie te mencionó todavía.</div>';
+    var L = (H.menc || []).filter(function (m) { return !m.leida; }); if (!L.length) return '<div class="hoy-vacio">Sin menciones nuevas.</div>';
     return L.map(function (m) {
       var d = new Date(m.creado), hora = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-      return '<button class="hoy-men' + (m.leida ? '' : ' nueva') + '" data-hoy="men" data-t="' + esc(m.tarea_id) + '"><span class="hoy-men-h"><span>' + esc(nombreDe(m.creador)) + ' · ' + esc(m.titulo || m.tarea_id) + '</span>' +
+      return '<button class="hoy-men nueva" data-hoy="men" data-t="' + esc(m.tarea_id) + '"><span class="hoy-men-h"><span>' + esc(nombreDe(m.creador)) + ' · ' + esc(m.titulo || m.tarea_id) + '</span>' +
         '<span class="m u-nw">' + esc(ff(d)) + ' ' + hora + '</span></span><span class="hoy-men-t">' + resaltarMenciones(esc(m.texto)) + '</span></button>'; }).join('');
   }
 
@@ -157,7 +188,7 @@
     var pasan = H.tareas.filter(function (t) {
       if (H.tipo && String(t.type || '').toLowerCase().indexOf(H.tipo) < 0) return false;
       if (H.cli && t.client_id !== H.cli) return false;
-      if (H.who && String(t.assignees || '').toLowerCase().indexOf(H.who) < 0) return false;
+      if (H.who && !esReunionMensual(t) && String(t.assignees || '').toLowerCase().indexOf(H.who) < 0) return false;
       return !q || [t.title, t.detail, t.client_name, t.project_name, t.item_name, t.id].join(' ').toLowerCase().indexOf(q) >= 0;
     });
     var alertasAb = pasan.filter(function (t) { return !t.closed && t.is_alert; }).sort(function (a, b) { return String(a.due || '9999').localeCompare(String(b.due || '9999')); });
@@ -217,9 +248,9 @@
       sec('menciones', 'chat', 'Menciones', sinLeer, menciones(), '', '', !sinLeer) +
       sec('agenda', 'reloj', 'Agenda de hoy', null, '<div class="hoy-vacio">La agenda de Google Calendar llega con el puente de Google.</div>') +
       sec('plata', 'plata', 'Plata', null,
-        '<div class="hoy-plata"><span>Cobros vencidos</span><b class="m' + (P.venc ? ' u-c-rd' : '') + '">' + P.venc + '</b></div>' +
-        '<div class="hoy-plata"><span>Abonos a facturar</span><b class="m">' + P.mens + '</b></div>' +
-        '<div class="hoy-plata"><span>Desarrollos a facturar</span><b class="m">' + P.saldos + '</b></div>', '<a class="hoy-go" href="#/admin">Administración</a>') +
+        '<div class="hoy-plata" data-hoy="plata" data-s="cob"><span>Cobros vencidos</span><b class="m' + (P.venc ? ' u-c-rd' : '') + '">' + P.venc + '</b></div>' +
+        '<div class="hoy-plata" data-hoy="plata" data-s="fact"><span>Abonos a facturar</span><b class="m">' + P.mens + '</b></div>' +
+        '<div class="hoy-plata" data-hoy="plata" data-s="fact"><span>Desarrollos a facturar</span><b class="m">' + P.saldos + '</b></div>', '<a class="hoy-go" href="#/admin">Administración</a>') +
       '</div></div>';
     el.innerHTML = h;
   }
@@ -273,6 +304,7 @@
         if (k === 'plata') { location.hash = '#/admin'; return; }
         H.kpi = H.kpi === k ? '' : k; return pintar(el);
       }
+      if (a === 'plata') return abrirEnAdmin('', { abrir: 'sec', sec: b.getAttribute('data-s') });
       if (a === 'nueva') return nuevaTarea({}, alGuardar);
       if (a === 'men') {
         var tid = b.getAttribute('data-t');
@@ -280,6 +312,7 @@
         pintar(el); return verTarea(tid, { ir: 'comentar', onSave: alGuardar.onSave });
       }
       if (!t) return;
+      if (a === 'ir') return irADonde(t, alGuardar);
       if (a === 'tog') { H.ab[t.id] = !H.ab[t.id]; if (H.ab[t.id] && H.coms[t.id] === undefined) comentarios(el, t.id); return pintar(el); }
       if (a === 'hecho') return tareaHecha(t, alGuardar);
       if (a === 'manana') return mover(el, t, isoMas(1), 'Pasar a mañana');

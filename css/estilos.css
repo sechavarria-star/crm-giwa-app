@@ -1116,6 +1116,8 @@ th,summary{font-weight:400}   /* el navegador los pone en negrita solo */
 .hoy-ev-h{font-family:var(--mono);font-size:11px;color:var(--mt);min-width:44px}
 .hoy-plata{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 13px;border-bottom:1px solid var(--b-suave);font-size:12px;color:var(--mt)}
 .hoy-plata:last-child{border-bottom:none}
+.hoy-plata[data-hoy]{cursor:pointer}
+.hoy-plata[data-hoy]:hover{color:var(--blue)}
 .hoy-vacio{padding:14px 13px;font-size:12px;color:var(--mt)}
 
 /* FICHA DE TAREA (_FichaTarea) · era un <style> propio; mudado acá el 09/10/2026. */
