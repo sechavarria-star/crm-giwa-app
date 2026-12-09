@@ -313,12 +313,10 @@ input.ui-monto { text-align: right; font-family: var(--f-num); }
 .nv-std .ui-kv:last-of-type { border-bottom: 0; }
 .nv-crea { margin-top: var(--e3); }
 
-/* Cotizador · cuestionario en tres columnas: Preguntas · Respuestas · Lo que suma (03/11/2026) */
+/* Cotizador · Funcionalidades */
 .md.md-xl { max-width: min(1280px, 96vw); }
 .cot-fun { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr); gap: var(--e5); align-items: start; }
-.cot-q { padding: var(--e3) 0; border-bottom: 1px solid var(--marco); }
-.cot-q-t { font-size: var(--t-l); margin-bottom: var(--e2); display: flex; align-items: center; gap: var(--e3); }
-/* Cuestionario en tres columnas (mock aprobado 12/11/2026): Preguntas en azul · Seleccionado violeta punteado · Lo que suma verde */
+/* Recuadros: Análisis en azul · Seleccionado violeta punteado · Lo que suma verde */
 .cot-c1, .cot-c2, .cot-c3 { border-radius: var(--r); padding: var(--e4); min-width: 0; }
 .cot-c1 { border: 1px solid var(--principal); }
 .cot-c2 { border: 1px dashed var(--secundaria); }
@@ -334,9 +332,6 @@ input.ui-monto { text-align: right; font-family: var(--f-num); }
 .cot-s:last-child { border-right: 0; }
 .cot-s .ui-ico { width: 13px; height: 13px; }
 .cot-s.on { background: var(--principal); color: #fff; }
-.cot-q-t .ui-lnk { flex: none; }
-.cot-res { display: flex; width: 100%; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 0 4px var(--e4); color: var(--texto2); font-family: var(--f-texto); font-size: var(--t-m); text-align: left; cursor: pointer; }
-.cot-res .ui-ico { width: 12px; height: 12px; flex: none; }
 .cot-op-l { display: flex; align-items: center; gap: 8px; }
 /* Abono por tareas y enlatados en el Cotizador (01/12/2026) */
 .cot-tarea { display: flex; align-items: center; gap: 8px; padding: var(--e1) 0; font-size: var(--t-m); }
@@ -356,12 +351,52 @@ input.ui-monto { text-align: right; font-family: var(--f-num); }
 .fc.cot-est { width: auto; height: 26px; padding: 0 6px; font-size: var(--t-s); flex: none; }
 .cot-est-x { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 2px 0 var(--e2) var(--e4); font-size: var(--t-s); color: var(--texto2); }
 .fc.cot-est-n { width: 64px; height: 26px; padding: 0 6px; font-size: var(--t-s); text-align: right; }
-.cot-omit { display: flex; align-items: center; gap: 8px; padding: var(--e2) 0; color: var(--texto2); font-size: var(--t-m); border-bottom: 1px solid var(--marco); }
 .cot-sel-t { display: flex; align-items: center; gap: 10px; margin-top: var(--e3); font-size: var(--t-l); }
 .cot-sel-i { padding-left: var(--e3); }
 .cot-sel-n { padding-left: var(--e3); font-size: var(--t-s); color: var(--texto2); }
 .cot-sub { display: block; font-size: var(--t-s); color: var(--texto2); margin-top: 2px; }
-.cot-sel-pie { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: var(--e4); padding-top: var(--e3); border-top: 1px solid var(--marco); }
+/* Funcionalidades en 2 columnas (04/12/2026): Seleccionado (cada línea se corrige con un clic) · Lo que suma; columnas más oscuras que el modal */
+.cot-fun.cot-fun-2 { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+#m-fun .cot-c2, #m-fun .cot-c3 { background: var(--fondo); }
+.cot-fun-hd { display: flex; align-items: center; gap: var(--e2); margin-bottom: var(--e1); }
+.cot-fun-hd > .ui-f1, .cot-sel-t > .ui-f1, .cot-li > .ui-f1 { flex: 1 1 auto; min-width: 0; }
+.cot-li { display: flex; align-items: center; gap: var(--e3); width: calc(100% + 16px); margin: 0 -8px; padding: 5px 8px; box-sizing: border-box; background: none; border: 0; border-radius: 6px;
+  font-family: inherit; font-size: var(--t-s); color: var(--texto2); text-align: left; cursor: pointer; }
+.cot-li:hover { background: var(--caja); color: var(--texto); }
+.cot-li .ui-num { min-width: 40px; text-align: right; }
+.cot-li-c { display: inline-flex; vertical-align: middle; color: var(--brillo); } .cot-li-c .ui-ico { width: 12px; height: 12px; }
+.cot-li-pe > .ui-f1 { color: var(--p-pendiente); } .cot-li-f2 > .ui-f1 { color: var(--secundaria-txt); }
+.cot-ed .cot-li > .ui-f1::before { content: '•'; color: var(--texto2); margin-right: 8px; }
+/* La encuesta (04/12/2026): un bloque por solapa, opciones en dos columnas, marcas de un clic (Ya está · Fase II · A definir · Nota) */
+.cot-enc-tabs { flex-wrap: wrap; row-gap: 0; }
+.cot-enc-tabs .ui-tab { white-space: nowrap; padding: var(--e2) var(--e3); text-transform: none; letter-spacing: 0; }
+.cot-enc-tabs .cot-enc-ok:not(.on) { color: var(--texto); } .cot-enc-tabs .cot-enc-pe { color: var(--p-pendiente); } .cot-enc-tabs .cot-enc-om:not(.on) { opacity: .5; }
+.cot-enc-cu { min-height: 360px; }
+.cot-enc-q { margin-bottom: var(--e5); }
+.cot-enc-qt { font-size: var(--t-m); color: var(--texto); margin-bottom: var(--e2); }
+.cot-enc-sub { margin: calc(-1 * var(--e3)) 0 var(--e4) var(--e5); }
+.cot-enc-ops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--e6); row-gap: 2px; padding-left: var(--e4); }
+.cot-enc-otros { padding-left: var(--e4); display: flex; flex-direction: column; gap: 2px; max-width: 560px; }
+.cot-eo { display: flex; align-items: center; gap: 2px; padding: 3px 6px; border-radius: 6px; font-size: var(--t-s); color: var(--texto2); outline: none; min-width: 0; }
+.cot-eo:focus, .cot-eo:focus-within { background: var(--caja); }
+.cot-eo label { min-width: 0; flex: 1 1 auto; }
+.cot-eo-n { min-width: 0; } .cot-eo-h { opacity: .7; }
+.cot-mk { flex: none; background: none; border: 0; padding: 2px 5px; font-family: inherit; font-size: var(--t-xs); color: var(--texto2); opacity: .45; cursor: pointer; border-radius: 4px; }
+.cot-mk:hover { opacity: 1; color: var(--texto); }
+.cot-mk.on { opacity: 1; } .cot-mk-y.on { color: var(--e-finalizado); } .cot-mk-f.on { color: var(--secundaria-txt); } .cot-mk-d.on { color: var(--p-pendiente); } .cot-mk-n.on { color: var(--brillo); }
+.cot-eo-f .cot-eo-n { color: var(--secundaria-txt); } .cot-eo-d .cot-eo-n, .cot-eo-d > .ui-f1 { color: var(--p-pendiente); }
+.cot-eo-nota { grid-column: 1 / -1; padding: 2px 6px 6px 28px; } .cot-eo-nota .fc, .cot-enc-otro { max-width: 520px; }
+.cot-enc-om-t { display: flex; align-items: center; gap: var(--e3); padding: var(--e4) 0; }
+.cot-enc-pie { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; margin-right: auto; font-size: var(--t-s); color: var(--texto); }
+.cot-enc-teclas { margin-left: var(--e4); opacity: .7; }
+/* Corregir una línea, responder un Por definir, cotizar un Otro pedido */
+.cot-sang { margin: 4px 0 0 22px; }
+@media (max-width: 900px) { .cot-fun.cot-fun-2, .cot-enc-ops { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .cot-eo { flex-wrap: wrap; } .cot-eo label { flex-basis: 100%; } .cot-eo label + .cot-mk { margin-left: 18px; } }
+.cot-fc-sec { margin-top: var(--e4); padding-top: var(--e4); border-top: 1px solid var(--marco); }
+.cot-fc-ops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px var(--e5); }
+.cot-fc-nt { padding-top: 8px; }
+.btn.cot-pie-izq { margin-right: auto; color: var(--p-error); }
 .cot-pf-in { font-size: var(--t-num); color: var(--p-contratado); text-align: right; }
 .cot-pf-sug { align-self: flex-start; }
 /* Ventana de edición (mock aprobado 12/11/2026): datos y desarrollos · análisis económico (azul) · Lo que suma (verde), fijos al bajar */
@@ -391,7 +426,6 @@ input.ui-monto { text-align: right; font-family: var(--f-num); }
 .cot-lat .ui-kv .ui-num.ui-p-error { color: var(--p-error); }
 .cot-lat .ui-kv .ui-num.ui-p-abono { color: var(--p-abono); }
 .cot-lat .ui-kv .ui-num.ui-p-contratado { color: var(--p-contratado); }
-.cot-hijas { margin: var(--e2) 0; }
 .cot-op { padding: var(--e1) 0 var(--e1) calc(var(--niv, 0) * var(--e4)); font-size: var(--t-m); }
 .cot-nota { margin-top: var(--e2); min-height: 0; }
 .ui-btn.on { border-color: var(--principal); background: var(--suave-principal); color: var(--texto); }

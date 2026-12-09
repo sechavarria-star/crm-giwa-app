@@ -24,8 +24,6 @@
              ['pendientes', 'Pendientes'], ['proximos', 'Próximos pasos'], ['decision', 'Fecha de decisión']];
   // Costos que paga GIWA (12/11/2026): infraestructura, consumo de IA y, si se ofrece, Meta (la absorbe GIWA: es costo, 19/11/2026)
   var TER_CAT = ['Canales', 'Consumo (IA)', 'Infraestructura'];
-  // Respuestas en íconos chicos (12/11/2026): Sí verde · Por definir ámbar · No gris
-  var RESP = [['Sí', 'check', 'Sí', 'si'], ['Pendiente', 'arena', 'Por definir', 'pe'], ['No', 'cerrar', 'No', 'no']];
 
   // ── datos ────────────────────────────────────────────────────
   async function rpc(fn, args) { var r = await db().rpc(fn, args || {}); if (r.error) throw new Error(r.error.message); return r.data; }
@@ -43,7 +41,7 @@
   // Tipo de agente IA (11/11/2026): la base sale de cot_config (completo 32 h, sencillo y evolución configurables)
   var ESCALA = { completo: 'Completo', sencillo: 'Sencillo', evolucion: 'Evolución de uno existente' };
   // ── la cotización en memoria (mismos campos que el Apps Script) ──
-  function vacio() { return { id: '', tipo: '', titulo: '', objetivo: '', mejora: false, escala: '', r: {}, cant: {}, etapa: {}, hs: {}, reu: {}, notas: {}, ext: {}, base: {}, na: {}, precio: 0,
+  function vacio() { return { id: '', tipo: '', titulo: '', objetivo: '', mejora: false, escala: '', r: {}, cant: {}, etapa: {}, hs: {}, reu: {}, notas: {}, ext: {}, base: {}, na: {}, otros: [], precio: 0,
     moneda: 'ARS', forma_pago: '', mant: { on: false, id: '', hs: 6, exc: 0, ipc: true, abono: 0, manual: false, comparte: null }, est: null, ref: null }; }
   function nuevo() { return { pid: '', estado: 'Borrador', empresa: '', nombre: '', sponsors: [], owners: [], minuta: {}, devs: [], i: 0, borrados: [] }; }
   function dev() { return CN.devs[CN.i]; }
@@ -111,7 +109,7 @@
     _t[i] = setTimeout(async function () {
       var v = CN.devs[i]; if (!v || !v.tipo) return;
       try {
-        v.est = await rpc('estimar_desarrollo', { tipo: v.tipo, empresa_id: CN.empresa || '', opts: { sel: sel(v), cant: v.cant, mejora: !!v.mejora, escala: v.escala || '', estado: v.etapa, hs: v.hs || {} } });
+        v.est = await rpc('estimar_desarrollo', { tipo: v.tipo, empresa_id: CN.empresa || '', opts: { sel: sel(v), cant: v.cant, mejora: !!v.mejora, escala: v.escala || '', estado: v.etapa, hs: v.hs || {}, otros: v.otros || [] } });
         if (!v.est.ok) { v.err = v.est.msg; v.est = null; } else v.err = '';
         if (v.est && !v.mant.manual) { v.mant.hs = mantHs(v); v.mant.abono = Math.round(v.mant.hs * horaAbono(v)); }
         v.mant.exc = Math.round(horaAbono(v));
@@ -136,7 +134,7 @@
     el.innerHTML = uiHd('Cotizador', 'Cotizar un proyecto por funcionalidad, guardarlo como borrador y crearlo como prospecto.',
       uiBtn('Reutilizar proyecto', 'repetir', 's', 'data-cot="reutilizar"') + uiBtn('Nuevo proyecto sin cotizar', 'mas', 's', 'data-cot="rapida"')) + tabs + '<div id="cot-c">' + cuerpo + '</div>';
   }
-  function repintar() { var c = document.getElementById('cot-c'); if (!c || C.sub !== 'nuevo') return; edGuardar(); c.innerHTML = htmlEditor(); if (abierto('m-fun')) funPintar(); if (abierto('m-cor')) corPintar(); }
+  function repintar() { var c = document.getElementById('cot-c'); if (!c || C.sub !== 'nuevo') return; edGuardar(); c.innerHTML = htmlEditor(); if (abierto('m-fun')) funPintar(); if (abierto('m-enc')) encPie(); }
   // Qué desplegables de la ventana de edición están abiertos (se conserva al repintar)
   C.edAb = {};
   function edGuardar() { document.querySelectorAll('#cot-c [data-ed]').forEach(function (d) { C.edAb[d.getAttribute('data-ed')] = d.classList.contains('open'); }); }
@@ -166,7 +164,7 @@
     if (!CN) CN = recuperar() || nuevo();
     var e = empresa(), alta = !CN.pid, ds = CN.devs.filter(function (d) { return d.tipo; });
     var tot = ds.reduce(function (s, d) { return s + total(d); }, 0), ab = ds.reduce(function (s, d) { return s + (propio(d) ? d.mant.abono || 0 : 0); }, 0);
-    var npend = ds.reduce(function (s, d) { return s + pend(d).length; }, 0);
+    var npend = ds.reduce(function (s, d) { return s + pendTot(d); }, 0);
     // La minuta es una exportación: aparece recién cuando el proyecto está guardado (12/11/2026)
     var acc = (alta ? '' : uiBtn('Exportar minuta', 'documento', 's', 'data-cot="minuta"')) +
       (alta ? uiBtn('Guardar borrador', 'guardar', 's', 'data-cot="guardar"') + uiBtn('Crear proyecto', 'check', 'p', 'data-cot="crear"') + uiIb('borrar', 'Descartar lo cargado', 'bor', 'data-cot="descartar"')
@@ -247,7 +245,7 @@
         fg('dv-gar', 'Días de garantía', '<input class="fc u-tr ui-num" type="number" min="0" id="dv-gar" data-cot-v="garantia" value="' + esc(v.garantia || '') + '">') + '</div>' +
       fg('dv-desc', 'Descripción', '<textarea class="fc" rows="2" id="dv-desc" data-cot-v="objetivo">' + esc(v.objetivo || '') + '</textarea>') +
       '<div class="ui-nota-t">Valor hora <span class="ui-num">' + fmt(Math.round(vh(v))) + '</span> · ' + esc((v.est && v.est.tier) || 'sin Tier') + ' · <span class="ui-num">' + h1(v.est ? v.est.horas : 0) + '</span> h estimadas</div>');
-    h += info + uiDesp({ th: '<span class="ui-lat-h">Stack asociado</span>', open: edOpen('stack', false), attrs: 'data-ed="stack"', v: uiBtn('Editar stack', 'editar', 's', 'data-cot="fun"') },
+    h += info + uiDesp({ th: '<span class="ui-lat-h">Stack asociado</span>', open: edOpen('stack', false), attrs: 'data-ed="stack"', v: '' },
       st ? '<div class="cot-bul">' + st + '</div><div class="cot-sub">Sale de las respuestas del cuestionario: dónde corre, canales, modelo de IA e integraciones.</div>' : '<div class="ui-nota-t">Se arma con las respuestas del cuestionario.</div>');
     if (!v.mant.on) h += '<div class="cot-fila"><span class="cot-fila-l">Mantenimiento</span><span class="ui-f1 ui-nota-t">Sin mantenimiento mensual.</span>' + uiBtn('Mantenimiento', 'mas', 's', 'data-cot="mant-on"') + '</div>';
     // Costos asociados: lo que paga GIWA y lo que paga el cliente; un solo botón «+ Costos»
@@ -259,10 +257,10 @@
         v: '<span class="ui-nota-t">GIWA <span class="ui-num">' + fmt(extMes(v, 'GIWA')) + '/mes</span> · Cliente <span class="ui-num">' + fmt(extMes(v, 'Cliente')) + '/mes</span></span>' + uiBtn('Editar costos', 'editar', 's', 'data-cot="ter"') },
       its.length ? grp('GIWA') + grp('Cliente') : '<div class="ui-nota-t">Sin costos asociados. Tocá «Editar costos».</div>');
     // FUNCIONALIDADES: lo seleccionado, por funcionalidad, con el lápiz que abre «Corregir»
-    var fs = Object.keys(sel(v)).filter(function (id) { var m = mod(v, id); return m && m.horas > 0 && !esBase(m); }), npe = pend(v).length;
+    var fs = Object.keys(sel(v)).filter(function (id) { var m = mod(v, id); return m && m.horas > 0 && !esBase(m); }), npe = pendTot(v);
     h += uiDesp({ th: '<span class="ui-lat-h">Funcionalidades</span> <span class="ui-nota-t cot-nt">· <span class="ui-num">' + fs.length + '</span> tildadas · <span class="ui-num">' + h1(v.est ? v.est.horas : 0) + '</span> h' +
         (npe ? ' · <span class="ui-p-pendiente"><span class="ui-num">' + npe + '</span> por definir</span>' : '') + '</span>', open: edOpen('fun', true), attrs: 'data-ed="fun"',
-        v: uiBtn('Abrir cuestionario', 'lista', 's', 'data-cot="fun"') }, '<div class="cot-c2">' + seleccion(v, true) + '</div>');
+        v: uiBtn('Funcionalidades', 'lista', 's', 'data-cot="fun"') }, '<div class="cot-c2">' + seleccion(v) + '</div>');
     return h;
   }
   // Análisis económico (cot_analisis): referencia de mercado, alertas y qué conviene sumar o sacar. Son sugerencias: no cambian nada.
@@ -286,7 +284,7 @@
         '<span class="ui-num">' + fmt(x.valor) + '</span>' + (d != null && d !== 0 ? '<span class="cot-sub ' + (d < 0 ? 'ui-p-pendiente' : 'ui-e-finalizado') + '">tu precio, ' + (d < 0 ? 'por debajo' : 'por encima') + ' en <span class="cot-n">' + fmt(Math.abs(d)) + '</span></span>' : '')); }).join('');
     h += enlatadosHtml(v);
     if (v.ref) h += row('Parecido a lo que ya vendiste · ' + esc(v.ref.cliente || '') + ' · ' + esc(v.ref.que || ''), '<span class="ui-num">' + fmt(v.ref.cobrado) + '</span>');
-    var al = (a.alertas || []).slice(), np = pend(v).length;
+    var al = (a.alertas || []).slice(), np = pendTot(v);
     h += '<div class="ui-lat-h u-mt10">Alertas</div>';
     if (!al.length && !np) h += '<div class="ui-nota-t">Sin alertas.</div>';
     al.forEach(function (x) { h += row(dot(x.nivel === 'error' ? 'ui-p-error' : 'ui-p-pendiente') + esc(x.texto) + (x.sop ? ' (<span class="cot-n">' + fmt(x.sop) + '</span> contra <span class="cot-n">' + fmt(x.costo_h) + '</span>)' : ''),
@@ -354,12 +352,13 @@
       if (q.error) return toast(q.error.message, 'err');
       closeM('m-enl'); toast('Enlatados guardados', 'ok'); estimar(CN.i); };
   }
-  // Estado de pantalla del cuestionario (no se guarda): qué pregunta está abierta, qué notas se ven, filtro
-  var UI = { abre: {}, nota: {}, solo: false };
+  // Estado de pantalla del cuestionario (no se guarda): el filtro «Ver solo lo que falta definir»
+  var UI = { solo: false };
   function h1(n) { return String(Math.round((Number(n) || 0) * 10) / 10).replace('.', ','); }
   // Horas de una funcionalidad con la misma cuenta del motor: lo repetible va con la reutilización (evolución)
-  function hMod(v, m) { var r = m.replicable && v.est ? Number(v.est.reutilizacion) || 1 : 1;
-    var h = Math.round(m.horas * m.factor * (m.instancia ? (v.cant[m.id] || 1) : 1) * r * 100) / 100;
+  function hCat(v, m) { var r = m.replicable && v.est ? Number(v.est.reutilizacion) || 1 : 1;
+    return Math.round(m.horas * m.factor * (m.instancia ? (v.cant[m.id] || 1) : 1) * r * 100) / 100; }
+  function hMod(v, m) { var h = hCat(v, m);
     return v.etapa[m.id] === 'simple' && (v.hs || {})[m.id] > 0 ? Math.min(h, v.hs[m.id]) : h; }
   // Selector de estado de una funcionalidad tildada, y lo que pide cada estado
   function estSel(v, id) { var e = v.etapa[id] || '';
@@ -426,104 +425,289 @@
     if (CN.devs.filter(function (d) { return d.tipo; }).length > 1) h += kv('Total del proyecto', fmt(CN.devs.reduce(function (s, d) { return s + (d.tipo ? total(d) : 0); }, 0)), 'ui-p-contratado');
     // Sin análisis interno (Política de precios, 26/11/2026): no hay costo ni margen hasta tener el costo real de la hora
     // Fase 2: cotizada aparte con el mismo valor hora; no suma al precio de hoy
-    var fut = mods(v).filter(function (m) { return si(v, m.id) && v.etapa[m.id] === 'futura' && !madreFut(v, m.id); });
+    var fut = mods(v).filter(function (m) { return si(v, m.id) && v.etapa[m.id] === 'futura' && !madreFut(v, m.id); }), oF = otrosDe(v).filter(function (o) { return o.f2; });
     h += '<div class="ui-lat-h u-mt10 cot-t-vi">Fase 2</div><div class="ui-nota-t">Precio propio · no suma al precio de hoy</div>' +
-      (fut.length ? fut.map(function (m) { var hx = hMod(v, m) + tildadas(v, m.id, true).reduce(function (s, x) { return s + hMod(v, x); }, 0);
+      (fut.length || oF.length ? fut.map(function (m) { var hx = hMod(v, m) + tildadas(v, m.id, true).reduce(function (s, x) { return s + hMod(v, x); }, 0);
         return kv(esc(nom(m)) + ' · <span class="cot-n">' + h1(hx) + '</span> h', fmt(Math.round(hx * vh(v))), 'ui-p-abono'); }).join('') +
+        oF.map(function (o) { var ho = Number(o.h) || 0; return kv(esc(o.t) + (ho ? ' · <span class="cot-n">' + h1(ho) + '</span> h' : ''), ho ? fmt(Math.round(ho * vh(v))) : 'sin horas', 'ui-p-abono'); }).join('') +
         '<div class="ui-barra u-mt10">' + uiBtn('Crear desarrollo con estas mejoras', 'mas', 's', 'data-cot="fut-dev" data-i="' + CN.devs.indexOf(v) + '"') + '</div>' : '<div class="ui-nota-t">Nada por ahora.</div>');
     return h;
   }
 
-  // ── Cuestionario (Funcionalidades), tres columnas (mock aprobado 12/11/2026):
-  //    Preguntas (azul) · Seleccionado (violeta, sólo lectura) · Lo que suma (verde) ──
+  // ── Funcionalidades (04/12/2026, mocks aprobados) ──
+  //    Vista de 2 columnas: Seleccionado (cada línea se corrige con un clic) · Lo que suma.
+  //    «Cargar funcionalidades» abre la encuesta: un bloque por solapa; se tilda y se marca de un clic
+  //    (Ya está · Fase II · A definir · Nota) y al final de cada bloque va «Otro pedido».
   function bloques(v) { var o = []; raices(v).forEach(function (m) { if (!esBase(m) && o.indexOf(m.bloque) < 0) o.push(m.bloque); }); return o; }
   function madresDe(v, b) { return raices(v).filter(function (m) { return m.bloque === b && !esBase(m); }); }
-  function faltan(v, b) { return v.na[b] ? [] : madresDe(v, b).filter(function (m) { var s = est(v, m.id); return !s || s === 'Pendiente'; }); }
-  function funAbrir() {
+  // Otros pedidos: {id, t (qué pidió), b (bloque), h (horas), f2}; el comentario va en notas[id]. Sin horas = por definir.
+  function otrosDe(v) { return v.otros || (v.otros = []); }
+  function otroDe(v, id) { return otrosDe(v).filter(function (o) { return o.id === id; })[0] || null; }
+  function pendTot(v) { return pend(v).filter(function (m) { return !v.na[m.bloque]; }).length + otrosDe(v).filter(function (o) { return !(Number(o.h) > 0) && !o.f2; }).length; }
+  function funAbrir(enc) {
     var v = dev(); if (!v || !v.tipo) return aviso('Cargá un desarrollo.');
     var m = modal('m-fun', 'Funcionalidades · ' + tipoNom(v.tipo) + ' · ' + ((empresa() || {}).nombre ? empresa().nombre + ' · ' : '') + (v.titulo || 'Sin título'), '<div id="fun-b"></div>',
-      '<button class="btn bp" data-cerrar="m-fun">Listo</button>', 'md-xl');
-    UI.abre = {}; m.onclick = clickFun; m.onchange = changeFun; m.oninput = function (ev) { if (ev.target.id === 'fun-bus') buscar(ev.target.value); };
-    funPintar();
+      '<button class="btn bp" data-cerrar="m-fun">Cerrar</button>', 'md-xl');
+    m.onclick = clickFun; m.onchange = changeFun;
+    funPintar(); if (enc) encAbrir();
   }
   function funPintar() {
     var b = document.getElementById('fun-b'), v = dev(); if (!b || !v) return;
-    var ab = {}; b.querySelectorAll('[data-bl]').forEach(function (d) { ab[d.getAttribute('data-bl')] = d.classList.contains('open'); });
-    var bus = (document.getElementById('fun-bus') || {}).value || '';
-    // Base del agente con las horas del motor (completo, sencillo o evolución)
-    var HB = hEst(v), hb = function (m) { return HB[m.id] != null ? HB[m.id] : m.horas * m.factor; };
-    var base = raices(v).filter(esBase), hB = base.reduce(function (s, m) { return s + (si(v, m.id) ? hb(m) : 0); }, 0);
-    var bl = bloques(v), primero = bl.filter(function (x) { return faltan(v, x).length; })[0];
-    var falta = function (m) { var s = est(v, m.id), hs = hijas(v, m.id); return !s || s === 'Pendiente' || (si(v, m.id) && hs.length && !hs.some(function (x) { return est(v, x.id); })); };
-    var preg = '<div class="ui-lat-h cot-t-az">Preguntas</div>' +
-      '<div class="cot-tools"><input class="ui-campo ui-f1" id="fun-bus" placeholder="Buscar en el cuestionario…" aria-label="Buscar" value="' + esc(bus) + '">' +
-        '<label class="u-row6 u-s11"><input type="checkbox" id="fun-solo"' + (UI.solo ? ' checked' : '') + '> Ver solo lo que falta definir</label></div>' +
-      uiDesp({ t: 'Base del agente · siempre incluida', n: h1(hB) + ' h', attrs: 'data-bl="__base"', open: !!ab.__base },
-        base.map(function (m) { return '<div class="ui-linea"><label class="u-row6 ui-f1"><input type="checkbox"' + (si(v, m.id) ? ' checked' : '') + ' data-resp="' + esc(m.id) + '" data-k="base"> ' + esc(nom(m)) + '</label>' +
-          '<span class="ui-num ui-nota-t">' + h1(hb(m)) + ' h</span></div>'; }).join('')) +
-      bl.map(function (x, i) {
-        if (v.na[x]) return '<div class="cot-omit"><span class="ui-f1">' + (i + 1) + '. ' + esc(x) + ' · omitido</span><button type="button" class="ui-lnk ui-gris" data-fun="reabrir" data-b="' + esc(x) + '">Reabrir</button></div>';
-        var ms = madresDe(v, x), f = faltan(v, x), vis = UI.solo ? ms.filter(falta) : ms;
-        if (UI.solo && !vis.length) return '';
-        return uiDesp({ t: (i + 1) + '. ' + x, n: f.length ? (ms.length - f.length) + ' de ' + ms.length : 'Listo', open: ab[x] !== undefined ? ab[x] : x === primero, attrs: 'data-bl="' + esc(x) + '"',
-            v: f.length ? '<button type="button" class="ui-lnk ui-gris" data-fun="omitir" data-b="' + esc(x) + '">Omitir bloque</button>' : '' },
-          vis.map(function (m) { return madre(v, m); }).join(''));
-      }).join('');
-    b.innerHTML = '<div class="cot-fun"><div class="cot-c1">' + preg + '</div><div class="cot-c2">' + seleccion(v, false) + '</div><div class="cot-c3 cot-lat">' + lateral(v) + '</div></div>';
-    if (bus) buscar(bus);
+    b.innerHTML = '<div class="cot-fun cot-fun-2"><div class="cot-c2"><div class="cot-fun-hd"><span class="ui-lat-h cot-t-vi ui-f1">Seleccionado</span>' +
+      uiBtn('Cargar funcionalidades', 'lista', 's', 'data-fun="enc"') + '</div><div class="ui-nota-t u-mb6">Un clic en una línea para corregirla.</div>' + seleccion(v) + '</div>' +
+      '<div class="cot-c3 cot-lat">' + lateral(v) + '</div></div>';
   }
-  // Una pregunta madre: Sí · No · Por definir en un grupo de íconos (el elegido en azul) y «Nota» a pedido.
-  // Respondida, sus opciones se cierran en una línea con lo elegido; un clic las vuelve a abrir.
-  // Lo sugerido se marca, pero no suma hasta que se tilda.
-  function madre(v, m) {
-    var s = est(v, m.id), q = esc(m.id), sii = s === 'Sí' || s === 'Futura', hs0 = hijas(v, m.id);
-    var seg = '<span class="cot-seg" role="group" aria-label="Respuesta">' + RESP.map(function (k) { var on = s === k[0] || (k[0] === 'Sí' && s === 'Futura');
-      return '<button type="button" class="cot-s' + (on ? ' on' : '') + '" data-resp="' + q + '" data-k="' + (on ? '' : k[0]) + '" aria-pressed="' + on + '" data-tip="' + k[2] + '" aria-label="' + k[2] + '">' + uiIco(k[1]) + '</button>'; }).join('') + '</span>';
-    var conHijas = (sii || s === 'Pendiente') && hs0.length;
-    var abierta = conHijas && (UI.abre[m.id] || (sii && !hs0.some(function (x) { return est(v, x.id); })));
-    var cuerpo = '';
-    if (conHijas && abierta) cuerpo = '<div class="cot-hijas">' + opciones(v, m.id, 1) + '</div>';
-    else if (conHijas) { var t = mods(v).filter(function (x) { return si(v, x.id) && esDe(v, x, m.id); });
-      cuerpo = '<button type="button" class="cot-res" data-fun="abre" data-id="' + q + '">' + uiIco('derecha') + '<span class="ui-f1">' +
-        (t.length ? t.map(function (x) { return '<span' + (v.etapa[x.id] === 'futura' ? ' class="ui-p-abono"' : '') + '>' + esc(nom(x)) + '</span>'; }).join(' · ') : 'Elegí las opciones') + '</span>' +
-        (sii && v.est ? '<span class="ui-num">' + h1(horasDe(v, m.id)) + ' h</span>' : '') + '</button>'; }
-    var fut = sii && !hs0.length && !madreFut(v, m.id) ? estSel(v, m.id) : '';
-    return '<div class="cot-q" data-txt="' + esc(((m.pregunta || '') + ' ' + m.nombre).toLowerCase()) + '"><div class="cot-q-t"><span class="ui-f1' + (s === 'Futura' ? ' ui-p-abono' : '') + '">' + esc(m.pregunta || m.nombre) +
-      (m.horas ? ' <span class="ui-num ui-nota-t">' + h1(hMod(v, m)) + ' h</span>' : '') + (m.sugerido && !s ? ' <span class="ui-nota-t">· sugerido</span>' : '') + '</span>' +
-      fut + '<button type="button" class="ui-lnk ui-gris" data-fun="nota" data-id="' + q + '">Nota</button>' + seg + '</div>' + (fut ? estExtra(v, m) : '') +
-      (sii && (abierta || !hs0.length) ? extras(v, m) : '') + cuerpo + (UI.nota[m.id] || v.notas[m.id] ? nota(v, m) : '') + '</div>';
-  }
-  // Seleccionado: por funcionalidad (el bloque), lo tildado con sus notas; Por definir; Etapa futura.
-  // lapiz: en la ventana de edición cada funcionalidad tiene el lápiz que abre «Corregir».
-  function seleccion(v, lapiz) {
-    var H = hEst(v), por = {}, ord = [], h = lapiz ? '' : '<div class="ui-lat-h cot-t-vi">Seleccionado</div>';
-    var hx = function (x) { return H[x.id] != null ? H[x.id] : hMod(v, x); };
-    raices(v).filter(function (m) { return !esBase(m) && !v.na[m.bloque] && si(v, m.id) && v.etapa[m.id] !== 'futura'; })
-      .forEach(function (m) { if (!por[m.bloque]) { por[m.bloque] = []; ord.push(m.bloque); } por[m.bloque].push(m); });
-    if (!ord.length) h += '<div class="ui-nota-t">Lo que contestes con Sí aparece acá.</div>';
-    ord.forEach(function (b) {
-      var ids = mods(v).filter(function (x) { return x.bloque === b && si(v, x.id) && v.etapa[x.id] !== 'futura'; });
-      var tot = ids.reduce(function (s, x) { return s + (H[x.id] || 0); }, 0) || por[b].reduce(function (s, m) { return s + horasDe(v, m.id); }, 0);
-      var lin = [];
-      por[b].forEach(function (m) { if (v.notas[m.id]) lin.push('<div class="cot-sel-n">' + esc(v.notas[m.id]) + '</div>');
-        var t = tildadas(v, m.id); (t.length ? t : (hijas(v, m.id).length ? [] : [m])).forEach(function (x) {
-          lin.push('<div class="ui-kv cot-sel-i"><span>' + esc(nom(x)) + (x.instancia && v.cant[x.id] > 1 ? ' ×' + v.cant[x.id] : '') +
-            (v.etapa[x.id] && v.etapa[x.id] !== 'futura' ? ' <span class="ui-nota-t">· ' + (ESTADOS.filter(function (k) { return k[0] === v.etapa[x.id]; })[0] || ['', ''])[1].toLowerCase() + '</span>' : '') +
-            (x !== m && v.notas[x.id] ? '<span class="cot-sub">' + esc(v.notas[x.id]) + '</span>' : '') + '</span>' + (hx(x) ? '<span class="ui-num">' + h1(hx(x)) + ' h</span>' : '<span></span>') + '</div>'); }); });
-      h += '<div class="cot-sel-t"><span class="ui-f1">' + esc(b) + '</span><span class="ui-num ui-nota-t">' + h1(tot) + ' h</span>' +
-        (lapiz ? uiIb('editar', 'Corregir ' + b, 'edi', 'data-cot="corregir" data-b="' + esc(b) + '"') : '') + '</div>' + lin.join('');
+  // Seleccionado: por bloque, lo que suma; Por definir; Fase 2. Cada línea es un botón que abre su corrección.
+  // Lo que suma desde una pregunta hacia abajo: con horas propias o sin opciones (la pregunta que sólo agrupa no es una línea)
+  function suman(v, m) { if (!si(v, m.id) || v.etapa[m.id] === 'futura') return []; var hs = hijas(v, m.id);
+    return hs.reduce(function (o, x) { return o.concat(suman(v, x)); }, m.horas > 0 || !hs.length ? [m] : []); }
+  function seleccion(v) {
+    var H = hEst(v), h = '', hx = function (x) { return H[x.id] != null ? H[x.id] : hMod(v, x); };
+    var li = function (acc, id, txt, hs, cls) { return '<button type="button" class="cot-li' + (cls ? ' ' + cls : '') + '" data-fun="' + acc + '" data-id="' + esc(id) + '"><span class="ui-f1">' + txt +
+      (v.notas[id] ? ' <span class="cot-li-c" aria-label="Tiene comentario">' + uiIco('chat') + '</span>' : '') + '</span><span class="ui-num">' + (hs === '' ? '' : h1(hs) + ' h') + '</span></button>'; };
+    var como = function (x) { var e = v.etapa[x.id];
+      return e === 'simple' ? ' <span class="ui-nota-t">· se simplifica · de <span class="ui-num">' + h1(hCat(v, x)) + '</span></span>' : e === 'bonif' ? ' <span class="ui-nota-t">· se bonifica</span>'
+        : e === 'reuso' ? ' <span class="ui-nota-t">· ya está</span>' : ''; };
+    var nomX = function (x) { return esc(nom(x)) + (x.instancia && v.cant[x.id] > 1 ? ' ×' + v.cant[x.id] : ''); };
+    var base = raices(v).filter(function (m) { return esBase(m) && si(v, m.id); });
+    if (base.length) h += '<div class="cot-sel-t"><span class="ui-f1">Base del agente</span><span class="ui-num ui-nota-t">' + h1(base.reduce(function (s, m) { return s + hx(m); }, 0)) + ' h</span></div>' +
+      li('enc', '__base', esc(base.map(nom).join(', ')), base.reduce(function (s, m) { return s + hx(m); }, 0));
+    var hay = false;
+    bloques(v).forEach(function (b) {
+      if (v.na[b]) return;
+      var L = []; madresDe(v, b).forEach(function (m) { if (!si(v, m.id) || v.etapa[m.id] === 'futura') return; L = L.concat(suman(v, m)); });
+      var O = otrosDe(v).filter(function (o) { return o.b === b && Number(o.h) > 0 && !o.f2; });
+      if (!L.length && !O.length) return; hay = true;
+      var tot = L.reduce(function (s, x) { return s + hx(x); }, 0) + O.reduce(function (s, o) { return s + Number(o.h); }, 0);
+      h += '<div class="cot-sel-t"><span class="ui-f1">' + esc(b) + '</span><span class="ui-num ui-nota-t">' + h1(tot) + ' h</span></div>' +
+        L.map(function (x) { return li('cor', x.id, nomX(x) + como(x), hx(x)); }).join('') +
+        O.map(function (o) { return li('otro', o.id, esc(o.t) + ' <span class="ui-nota-t">· otro pedido</span>', Number(o.h)); }).join('');
     });
-    var pe = raices(v).filter(function (m) { return !esBase(m) && !v.na[m.bloque] && est(v, m.id) === 'Pendiente'; });
-    if (pe.length) h += '<div class="ui-lat-h u-mt10 ui-p-pendiente">Por definir · <span class="cot-n">' + pe.length + '</span></div>' +
-      pe.map(function (m) { return '<div class="ui-kv cot-sel-i"><span class="ui-p-pendiente">' + esc(m.pregunta || nom(m)) + '</span>' +
-        (lapiz ? uiIb('editar', 'Corregir', 'edi', 'data-cot="corregir" data-b="' + esc(m.bloque) + '"') : '<span></span>') + '</div>'; }).join('');
-    var fu = mods(v).filter(function (m) { return si(v, m.id) && v.etapa[m.id] === 'futura' && !madreFut(v, m.id); });
-    h += '<div class="ui-lat-h u-mt10 cot-t-vi">Fase 2</div>' + (fu.length ? fu.map(function (m) {
-      return '<div class="ui-kv cot-sel-i"><span class="ui-p-abono">' + esc(m.bloque) + ' · ' + esc(nom(m)) + '</span><span class="ui-num">' + h1(hMod(v, m)) + ' h</span></div>'; }).join('')
-      : '<div class="ui-nota-t">Nada por ahora · se elige «Fase 2» en el estado de cada opción tildada.</div>');
-    if (!lapiz) h += '<div class="cot-sel-pie"><span class="ui-nota-t">La minuta sale de acá: lo relevado, por definir y la Fase 2.</span>' +
-      (CN.pid ? uiBtn('Exportar minuta', 'documento', 's', 'data-fun="minuta"') : '<span class="ui-nota-t">Disponible al guardar.</span>') + '</div>';
+    if (!hay && !base.length) h += '<div class="ui-nota-t">Lo que tildes en el cuestionario aparece acá.</div>';
+    // Por definir: las opciones marcadas, las preguntas en Sí sin opción elegida y los otros pedidos sin horas
+    var pe = pend(v).filter(function (m) { return !v.na[m.bloque]; }), oP = otrosDe(v).filter(function (o) { return !(Number(o.h) > 0) && !o.f2; });
+    if (pe.length || oP.length) h += '<div class="ui-lat-h u-mt10 ui-p-pendiente">Por definir · <span class="cot-n">' + (pe.length + oP.length) + '</span></div>' +
+      pe.map(function (m) { var q = m.padre ? mod(v, m.padre) : null, fh = si(v, m.id) ? hijas(v, m.id) : [];
+        if (fh.length) return li('def', m.id, esc(nom(m) + ' · ' + (fh.length === 1 ? fh[0].pregunta || nom(fh[0]) : 'elegí las opciones')), '', 'cot-li-pe');
+        return li('def', m.id, esc(q ? (q.pregunta || nom(q)) + ' · ' + (m.pregunta || nom(m)) : (m.pregunta || nom(m))), '', 'cot-li-pe'); }).join('') +
+      oP.map(function (o) { return li('otro', o.id, 'Otro pedido · ' + esc(o.t), '', 'cot-li-pe'); }).join('');
+    var fu = mods(v).filter(function (m) { return si(v, m.id) && v.etapa[m.id] === 'futura' && !madreFut(v, m.id); }), oF = otrosDe(v).filter(function (o) { return o.f2; });
+    if (fu.length || oF.length) h += '<div class="ui-lat-h u-mt10 cot-t-vi">Fase 2</div>' +
+      fu.map(function (m) { return li('cor', m.id, nomX(m), hMod(v, m) + tildadas(v, m.id, true).reduce(function (s, x) { return s + hMod(v, x); }, 0), 'cot-li-f2'); }).join('') +
+      oF.map(function (o) { return li('otro', o.id, esc(o.t) + ' <span class="ui-nota-t">· otro pedido</span>', Number(o.h) || '', 'cot-li-f2'); }).join('');
     return h;
+  }
+
+  // ── La encuesta ──
+  var ENC = { b: '', f: '', nota: '', otro: '', ir: false };   // solapa abierta, línea con foco, nota abierta, otro pedido a medio escribir, volver el foco a la línea
+  function encAbrir(b) {
+    var v = dev(); if (!v || !v.tipo) return;
+    ENC.b = b || bloques(v).filter(function (x) { return !v.na[x] && !madresDe(v, x).some(function (m) { return est(v, m.id); }); })[0] || bloques(v)[0] || '__base'; ENC.f = ''; ENC.nota = '';
+    var m = modal('m-enc', 'Cuestionario · ' + tipoNom(v.tipo) + ' · ' + ((empresa() || {}).nombre ? empresa().nombre + ' · ' : '') + (v.titulo || 'Sin título'), '<div id="enc-b"></div>',
+      '<span class="ui-f1 cot-enc-pie" id="enc-pie"></span><button class="btn bg" data-fun="omitir" id="enc-omi">Omitir bloque</button><button class="btn bp" data-fun="sig" id="enc-sig">Siguiente</button>', 'md-xl');
+    m.onclick = clickFun; m.onchange = changeFun; m.onkeydown = encTecla;
+    m.addEventListener('focusin', function (ev) { var l = ev.target.closest && ev.target.closest('.cot-eo[data-eo]'); if (l) ENC.f = l.getAttribute('data-eo'); });
+    m.oninput = function (ev) { if (ev.target.id === 'enc-bus') { limpio(); clearTimeout(_t.bus); _t.bus = setTimeout(encPintar, 200); } };
+    encPintar();
+  }
+  function encBloques(v) { return (raices(v).some(esBase) ? ['__base'] : []).concat(bloques(v)); }
+  // Pie: lo que va sumando
+  function encPie() {
+    var v = dev(); if (!v) return;
+    var nF = mods(v).filter(function (m) { return si(v, m.id) && v.etapa[m.id] === 'futura' && !madreFut(v, m.id); }).length + otrosDe(v).filter(function (o) { return o.f2; }).length,
+        nY = mods(v).filter(function (m) { return si(v, m.id) && v.etapa[m.id] === 'reuso'; }).length, nD = pendTot(v);
+    set('enc-pie', '<span class="ui-num">' + h1(v.est ? v.est.horas : 0) + '</span> h · <span class="ui-num">' + fmt(total(v)) + '</span><span class="ui-nota-t"> · ' +
+      '<span class="ui-p-pendiente"><span class="ui-num">' + nD + '</span> a definir</span> · <span class="ui-p-abono"><span class="ui-num">' + nF + '</span> Fase II</span> · <span class="ui-num">' + nY + '</span> ya está</span>' +
+      '<span class="ui-nota-t cot-enc-teclas">↑ ↓ · Espacio tilda · Y F D N · Enter siguiente</span>');
+  }
+  function encPintar() {
+    var b = document.getElementById('enc-b'), v = dev(); if (!b || !v) return;
+    ENC.otro = (document.getElementById('enc-otro') || {}).value || '';
+    var foco = document.activeElement && b.contains(document.activeElement) ? document.activeElement : null, fid = foco && foco.id;
+    var bus = ((document.getElementById('enc-bus') || {}).value || '').toLowerCase().trim(), BL = encBloques(v);
+    var pe = function (x) { return mods(v).some(function (m) { return m.bloque === x && v.r[m.id] === 'Pendiente'; }) || otrosDe(v).some(function (o) { return o.b === x && !(Number(o.h) > 0) && !o.f2; }); };
+    var tab = function (x, i) { var st = x === '__base' ? ' cot-enc-ok' : v.na[x] ? ' cot-enc-om' : pe(x) ? ' cot-enc-pe' : madresDe(v, x).some(function (m) { return est(v, m.id); }) ? ' cot-enc-ok' : '';
+      return '<button type="button" class="ui-tab' + (x === ENC.b ? ' on' : '') + st + '" data-fun="enc-b" data-b="' + esc(x) + '"><span class="ui-num">' + (i + 1) + '</span> ' + esc(x === '__base' ? 'Base' : x) + '</button>'; };
+    var h = '<div class="cot-tools"><input class="ui-campo ui-f1" id="enc-bus" placeholder="Buscar en el cuestionario…" aria-label="Buscar" value="' + esc(bus) + '">' +
+      '<label class="u-row6 u-s11"><input type="checkbox" id="fun-solo"' + (UI.solo ? ' checked' : '') + '> Ver solo lo que falta definir</label></div>' +
+      '<div class="ui-tabs cot-enc-tabs">' + BL.map(tab).join('') + '</div><div class="cot-enc-cu">';
+    if (bus) h += bloques(v).map(function (x) { var q = encBloque(v, x, bus); return q ? '<div class="cot-sel-t"><span class="ui-f1">' + esc(x) + '</span></div>' + q : ''; }).join('') || '<div class="ui-nota-t">Nada coincide con la búsqueda.</div>';
+    else if (ENC.b === '__base') { var HB = hEst(v);
+      h += '<div class="cot-enc-q"><div class="cot-enc-qt">Base del agente · siempre incluida</div><div class="cot-enc-ops">' + raices(v).filter(esBase).map(function (m) {
+        return '<div class="cot-eo"><label class="u-row6 ui-f1"><input type="checkbox"' + (si(v, m.id) ? ' checked' : '') + ' data-resp="' + esc(m.id) + '" data-k="base"> <span class="cot-eo-n">' + esc(nom(m)) +
+          ' <span class="ui-num cot-eo-h">(' + h1(HB[m.id] != null ? HB[m.id] : m.horas * m.factor) + ' h)</span></span></label></div>'; }).join('') + '</div></div>'; }
+    else if (v.na[ENC.b]) h += '<div class="cot-enc-om-t"><span class="ui-nota-t ui-f1">Bloque omitido: todo queda en No.</span>' + uiBtn('Volver a contestar', 'repetir', 's', 'data-fun="reabrir" data-b="' + esc(ENC.b) + '"') + '</div>';
+    else h += encBloque(v, ENC.b, '');
+    b.innerHTML = h + '</div>';
+    if (ENC.otro) { var ot = document.getElementById('enc-otro'); if (ot) ot.value = ENC.otro; }
+    encPie();
+    var ult = BL.indexOf(ENC.b) === BL.length - 1, sig = document.getElementById('enc-sig'), omi = document.getElementById('enc-omi');
+    if (sig) sig.textContent = ult ? 'Terminar' : 'Siguiente';
+    if (omi) omi.disabled = ENC.b === '__base' || !!v.na[ENC.b];
+    // El foco vuelve a donde estaba: la línea, la nota o el campo
+    var f = ENC.nota ? b.querySelector('[data-nota="' + ENC.nota + '"]') : fid ? document.getElementById(fid) : ENC.f ? b.querySelector('[data-eo="' + ENC.f + '"]') : null;
+    if (f && (foco || ENC.nota || ENC.ir)) { ENC.ir = false; f.focus(); if (f.id === 'enc-bus') f.setSelectionRange(f.value.length, f.value.length); }
+  }
+  // Un bloque: sus preguntas numeradas, las opciones en dos columnas y «Otro pedido» al final
+  function encBloque(v, b, bus) {
+    var n = 0, nb = encBloques(v).indexOf(b) + 1, qs = madresDe(v, b).filter(function (m) {
+      if (bus) return _normEst((m.pregunta || '') + ' ' + m.nombre + ' ' + hijas(v, m.id).map(function (x) { return (x.pregunta || '') + ' ' + x.nombre; }).join(' ')).indexOf(_normEst(bus)) >= 0;
+      if (!UI.solo) return true; var dl = function (x) { return v.r[x.id] === 'Pendiente' || hijas(v, x.id).some(dl); }; return dl(m);
+    });
+    var h = qs.map(function (m) { n++; return encPreg(v, m, nb + '.' + n); }).join('');
+    if (bus) return h;
+    var O = otrosDe(v).filter(function (o) { return o.b === b; });
+    return h + '<div class="cot-enc-q"><div class="cot-enc-qt"><span class="ui-num">' + nb + '.' + (n + 1) + '</span> ¿Pidió algo más que no esté en la lista?</div><div class="cot-enc-otros">' +
+      O.map(function (o) { var hh = Number(o.h) > 0;
+        return '<div class="cot-eo' + (o.f2 ? ' cot-eo-f' : hh ? '' : ' cot-eo-d') + '"><span class="ui-f1 cot-eo-n">' + esc(o.t) + ' <span class="ui-nota-t">· ' + (hh ? '<span class="ui-num">' + h1(o.h) + '</span> h' : 'se cotiza después') + '</span></span>' +
+          uiIb('cerrar', 'Quitar', '', 'data-fun="otro-quitar" data-id="' + esc(o.id) + '"') + '</div>'; }).join('') +
+      '<input class="fc cot-enc-otro" id="enc-otro" placeholder="Otro pedido · Enter para agregar" maxlength="200"></div></div>';
+  }
+  // Una pregunta: título (naranja si algo quedó a definir) y sus opciones; lo tildado con preguntas propias abre las suyas debajo
+  // (sub). Una pregunta con horas propias es también una línea para tildar.
+  function encPreg(v, m, num, sub) {
+    var hs = hijas(v, m.id), dl = function (x) { return v.r[x.id] === 'Pendiente' || hijas(v, x.id).some(dl); };
+    var h = '<div class="cot-enc-q"><div class="cot-enc-qt' + (dl(m) ? ' ui-p-pendiente' : '') + '"><span class="ui-num">' + num + '</span> ' + esc(m.pregunta || nom(m)) + '</div>' +
+      '<div class="cot-enc-ops">' + lineas(v, m, sub).map(function (x) { return encLinea(v, x); }).join('') + '</div></div>';
+    hs.forEach(function (x, k) { if (si(v, x.id) && hijas(v, x.id).length) h += '<div class="cot-enc-sub">' + encPreg(v, x, num + '.' + (k + 1), true) + '</div>'; });
+    return h;
+  }
+  function lineas(v, m, sub) { var hs = hijas(v, m.id); return hs.length ? (m.horas > 0 && !sub ? [m] : []).concat(hs) : [m]; }
+  // Una línea: tilde, nombre (horas) y las marcas de un clic
+  function encLinea(v, x) {
+    var q = esc(x.id), r = v.r[x.id], e = v.etapa[x.id], on = r === 'Sí', st = r === 'Pendiente' ? 'd' : on && e === 'reuso' ? 'y' : on && e === 'futura' ? 'f' : '';
+    var mk = function (k, t, tip, act) { return '<button type="button" class="cot-mk cot-mk-' + k + (act ? ' on' : '') + '" data-fun="mk" data-k="' + k + '" data-id="' + q + '" data-tip="' + tip + '" tabindex="-1">' + t + '</button>'; };
+    return '<div class="cot-eo' + (st ? ' cot-eo-' + st : '') + '" tabindex="-1" data-eo="' + q + '"><label class="u-row6 ui-f1"><input type="checkbox" tabindex="-1"' + (on ? ' checked' : '') + ' data-resp="' + q + '" data-k="op">' +
+      ' <span class="cot-eo-n">' + esc(x.pregunta && x.padre ? x.pregunta : nom(x)) + ' <span class="ui-num cot-eo-h">(' + h1(hMod(v, x)) + ' h)</span></span></label>' +
+      mk('y', 'Ya está', 'Ya lo tenemos: se reutiliza (Y)', st === 'y') + mk('f', 'Fase II', 'Fase II: no suma al precio de hoy (F)', st === 'f') +
+      mk('d', 'A definir', 'Por definir: no suma hasta definirse (D)', st === 'd') + mk('n', 'Nota', 'Nota rápida (N)', !!v.notas[x.id]) + '</div>' +
+      (ENC.nota === x.id ? '<div class="cot-eo-nota"><input class="fc" data-nota="' + q + '" value="' + esc(v.notas[x.id] || '') + '" placeholder="Nota rápida · Enter para cerrar" maxlength="500"></div>' : '');
+  }
+  // Tildar una opción: su línea de madres queda en Sí; destildar la última opción deja la pregunta sin contestar
+  function tildar(v, id, on) {
+    if (on) { v.r[id] = 'Sí'; if (madreFut(v, id)) v.etapa[id] = 'futura';
+      var m = mod(v, id); while (m && m.padre) { var q = mod(v, m.padre); if (!q) break; if (v.r[q.id] !== 'Sí') v.r[q.id] = 'Sí'; m = q; } }
+    else { delete v.r[id]; delete v.etapa[id]; limpiar(v, id); soltar(v, id); }
+  }
+  function soltar(v, id) { var m = mod(v, id), q = m && m.padre ? mod(v, m.padre) : null; if (!q || esBase(q) || q.horas > 0 || v.r[q.id] !== 'Sí') return;
+    if (!hijas(v, q.id).some(function (x) { return si(v, x.id); })) { delete v.r[q.id]; delete v.etapa[q.id]; soltar(v, q.id); } }
+  // A definir: no suma, ni ella ni la pregunta que sólo estaba en Sí por ella
+  function aDefinir(v, id) { delete v.etapa[id]; limpiar(v, id); v.r[id] = 'Pendiente'; soltar(v, id); }
+  // Guardar un Por definir lo cierra: lo que quedó sin tildar es No
+  function cerrarDef(v, qid) { var q = mod(v, qid), hs = hijas(v, qid);
+    hs.forEach(function (x) { if (!si(v, x.id) && (v.r[x.id] === 'Pendiente' || !v.r[x.id])) { v.r[x.id] = 'No'; delete v.etapa[x.id]; limpiar(v, x.id); } });
+    if (!hs.some(function (x) { return si(v, x.id); }) && !(q.horas > 0 && si(v, q.id))) { v.r[q.id] = 'No'; delete v.etapa[q.id]; limpiar(v, q.id); } }
+  // Las marcas: Ya está (se reutiliza) · Fase II · A definir · Nota. Tocar la marca prendida la apaga.
+  function marcar(v, id, k) {
+    if (k === 'n') { ENC.nota = ENC.nota === id ? '' : id; ENC.f = id; return encPintar(); }
+    ENC.nota = '';
+    if (k !== 'd' && madreFut(v, id)) return toast('Está en Fase II porque su pregunta lo está', 'inf');
+    var r = v.r[id], e = v.etapa[id], ya = k === 'd' ? r === 'Pendiente' : r === 'Sí' && e === (k === 'y' ? 'reuso' : 'futura');
+    if (e === 'futura') futHijas(v, id, false);
+    if (k === 'd') { if (ya) tildar(v, id, false); else aDefinir(v, id); }
+    else if (ya) delete v.etapa[id];
+    else { tildar(v, id, true); v.etapa[id] = k === 'y' ? 'reuso' : 'futura'; if (k === 'f') futHijas(v, id, true); if (v.hs) delete v.hs[id]; }
+    if (v.reu && v.etapa[id] !== 'reuso') delete v.reu[id];
+    ENC.f = id; ENC.ir = true; cambio();
+  }
+  // Omitir: todo el bloque queda en No. Lo que ya estaba cargado se borra, con aviso: si no, seguiría sumando sin verse.
+  async function omitir(v, b) {
+    if (!b || b === '__base') return;
+    var ids = []; (function baja(L) { L.forEach(function (m) { ids.push(m.id); baja(hijas(v, m.id)); }); })(madresDe(v, b));
+    var O = otrosDe(v).filter(function (o) { return o.b === b; }), n = ids.filter(function (id) { return v.r[id] === 'Pendiente' || (si(v, id) && (mod(v, id).horas > 0 || !hijas(v, id).length)); }).length + O.length;
+    if (n && !(await ask('«' + b + '» tiene ' + n + (n === 1 ? ' respuesta cargada. Se borra' : ' respuestas cargadas. Se borran') + ' y el bloque queda en No.', 'Omitir bloque', { ok: 'Omitir' }))) return;
+    ids.forEach(function (id) { delete v.r[id]; delete v.etapa[id]; });
+    v.otros = otrosDe(v).filter(function (o) { return o.b !== b; }); O.forEach(function (o) { delete v.notas[o.id]; });
+    v.na[b] = true; ENC.nota = ''; cambio();
+  }
+  function encIr(d) { var v = dev(), BL = encBloques(v), i = BL.indexOf(ENC.b) + d;
+    if (i >= BL.length) return closeM('m-enc');
+    ENC.b = BL[Math.max(0, i)]; ENC.f = ''; ENC.nota = ''; var bu = document.getElementById('enc-bus'); if (bu) bu.value = '';
+    encPintar(); var c = document.querySelector('#enc-b .cot-eo[data-eo]'); if (c) { c.focus(); ENC.f = c.getAttribute('data-eo'); } }
+  // Teclado: ↑ ↓ recorren, Espacio tilda, Y F D N marcan, Enter pasa al bloque siguiente
+  function encTecla(ev) {
+    var t = ev.target, v = dev();
+    if (t.hasAttribute && t.hasAttribute('data-nota') && ev.key === 'Enter') { ev.preventDefault(); t.blur(); ENC.nota = ''; ENC.ir = true; return encPintar(); }
+    if (t.id === 'enc-otro' && ev.key === 'Enter') { ev.preventDefault(); var tx = t.value.trim(); if (!tx) return;
+      var nn = otrosDe(v).reduce(function (s, o) { return Math.max(s, Number(String(o.id).replace(/\D/g, '')) || 0); }, 0) + 1;
+      otrosDe(v).push({ id: 'OTRO-' + nn, t: tx, b: ENC.b, h: 0, f2: false }); t.value = ''; cambio(); var o2 = document.getElementById('enc-otro'); if (o2) o2.focus(); return; }
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'checkbox') return;
+    var l = t.closest && t.closest('.cot-eo[data-eo]'), L = [].slice.call(document.querySelectorAll('#enc-b .cot-eo[data-eo]')), i = L.indexOf(l);
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); var n = L[Math.max(0, Math.min(L.length - 1, i + (ev.key === 'ArrowDown' ? 1 : -1)))]; if (n) { n.focus(); ENC.f = n.getAttribute('data-eo'); } return; }
+    if (ev.key === 'Enter' && !t.closest('button')) { ev.preventDefault(); return encIr(1); }
+    if (!l) return; var id = l.getAttribute('data-eo');
+    if (ev.key === ' ') { ev.preventDefault(); ENC.f = id; ENC.nota = ''; ENC.ir = true; tildar(v, id, !si(v, id)); return cambio(); }
+    var k = ev.key.toLowerCase(); if ('yfdn'.indexOf(k) >= 0 && k.length === 1 && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); marcar(v, id, k); }
+  }
+
+  // ── Corregir una línea (ventana A), responder un Por definir y cotizar un Otro pedido ──
+  //    Los cambios se ven en el momento; Cancelar vuelve a como estaba al abrir.
+  var FC = null;
+  function fcAbrir(tipo, id) {
+    var v = dev(); if (!v) return;
+    FC = { tipo: tipo, id: id, snap: JSON.stringify({ r: v.r, etapa: v.etapa, hs: v.hs || {}, reu: v.reu || {}, notas: v.notas, cant: v.cant, ext: v.ext, na: v.na, otros: otrosDe(v) }) };
+    var x = mod(v, id), q = x;
+    // Por definir: se contesta la pregunta de la opción marcada, o la propia si ya está en Sí y le faltan las suyas
+    if (tipo === 'def') { if (v.r[id] === 'Pendiente' && x.padre && mod(v, x.padre)) q = mod(v, x.padre); FC.q = q.id; }
+    var tit = tipo === 'otro' ? 'Otro pedido' : tipo === 'def' ? (q.pregunta || nom(q)) : nom(x);
+    var izq = tipo === 'def' ? '' : '<button class="btn bg cot-pie-izq" data-fc="quitar">' + ico('borrar') + ' Quitar</button>';
+    var m = modal('m-fc', tit, '<div id="fc-b"></div>', izq + '<button class="btn bg" data-fc="cancelar">Cancelar</button><button class="btn bp" data-fc="ok">Guardar</button>', 'md-sm');
+    m.onclick = function (ev) { if (ev.target.closest('[data-cerrar]')) return fcAccion('cancelar');   // la cruz también descarta
+      var b = ev.target.closest('[data-fc]'); if (!b || b.tagName === 'INPUT') return clickFun(ev); fcAccion(b.getAttribute('data-fc')); };
+    m.onmousedown = function (ev) { if (ev.target === m) ev.stopPropagation(); };   // un clic afuera no la cierra: se sale con Guardar, Cancelar o la cruz
+    m.onchange = function (ev) { var t = ev.target;
+      if (t.getAttribute('data-fc') === 'def') { var vv = dev(); if (t.checked) aDefinir(vv, FC.id); else tildar(vv, FC.id, true); return cambio(); }
+      if (t.getAttribute('data-fc') === 'f2') { var v2 = dev(); tildar(v2, FC.id, true); if (t.checked) v2.etapa[FC.id] = 'futura'; else delete v2.etapa[FC.id]; futHijas(v2, FC.id, t.checked); return cambio(); }
+      if (FC.tipo !== 'otro') return changeFun(ev); };
+    fcPintar();
+  }
+  function fcPintar() {
+    var b = document.getElementById('fc-b'), v = dev(); if (!b || !FC || !v) return;
+    var fg = function (l, c, id) { return '<div class="fg"><label class="fl"' + (id ? ' for="' + id + '"' : '') + '>' + l + '</label>' + c + '</div>'; };
+    var com = function (id) { return fg('Comentario', '<textarea class="fc" rows="2" maxlength="500" id="fc-com" data-nota="' + esc(id) + '" placeholder="Lo que dijo el cliente, dudas, condiciones…">' + esc(v.notas[id] || '') + '</textarea>', 'fc-com'); };
+    var chk = function (k, on, t, ayuda) { return '<div class="fg"><label class="u-row6"><input type="checkbox" data-fc="' + k + '"' + (on ? ' checked' : '') + '> ' + t + '</label><div class="ui-nota-t cot-sang">' + ayuda + '</div></div>'; };
+    if (FC.tipo === 'otro') { var o = otroDe(v, FC.id) || {};
+      b.innerHTML = fg('Qué pidió', '<input class="fc" id="fc-ot-t" maxlength="200" value="' + esc(o.t || '') + '">', 'fc-ot-t') +
+        '<div class="g2">' + fg('Bloque', '<select class="fc" id="fc-ot-b">' + bloques(v).map(function (x) { return '<option' + (x === o.b ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>', 'fc-ot-b') +
+        fg('Horas', '<input class="fc ui-num" type="number" min="0" step="0.5" id="fc-ot-h" value="' + (Number(o.h) > 0 ? o.h : '') + '" placeholder="Sin horas: queda por definir">', 'fc-ot-h') + '</div>' +
+        fg('Comentario', '<textarea class="fc" rows="2" maxlength="500" id="fc-ot-c">' + esc(v.notas[FC.id] || '') + '</textarea>', 'fc-ot-c') +
+        '<label class="u-row6"><input type="checkbox" id="fc-ot-f2"' + (o.f2 ? ' checked' : '') + '> Pasar a Fase II</label>';
+      return; }
+    var x = mod(v, FC.id); if (!x) return;
+    if (FC.tipo === 'def') { var q = mod(v, FC.q), L = lineas(v, q, si(v, q.id));
+      b.innerHTML = '<div class="ui-nota-t u-mb6">Tildá lo que confirmó el cliente: suma. Al guardar, lo que quede sin tildar es No.</div><div class="cot-fc-ops">' +
+        L.map(function (y) { return '<label class="u-row6"><input type="checkbox"' + (si(v, y.id) ? ' checked' : '') + ' data-resp="' + esc(y.id) + '" data-k="op"> <span' + (v.r[y.id] === 'Pendiente' ? ' class="ui-p-pendiente"' : '') + '>' +
+          esc(y === q ? 'Sí, lo quiere' : (y.pregunta || nom(y))) + ' <span class="ui-num ui-nota-t">(' + h1(hMod(v, y)) + ' h)</span></span></label>'; }).join('') + '</div>' +
+        '<div class="cot-fc-sec">' + com(q.id) + '</div>';
+      return; }
+    var e = v.etapa[x.id] || '', fu = e === 'futura', u = (v.reu || {})[x.id] || {}, q2 = esc(x.id);
+    var h = '<div class="ui-nota-t u-mb6">Catálogo <span class="ui-num">' + h1(hCat(v, x)) + ' h</span> · queda en <span class="ui-num">' + h1(si(v, x.id) && !fu ? hMod(v, x) : 0) + ' h</span></div>' + com(x.id) +
+      chk('def', v.r[x.id] === 'Pendiente', 'Requiere definición', 'No suma horas hasta definirse.') +
+      (madreFut(v, x.id) ? '<div class="ui-nota-t">Está en Fase II porque su pregunta lo está.</div>' : chk('f2', fu, 'Pasar a Fase II', 'Se cotiza aparte y baja el precio de hoy.'));
+    if (si(v, x.id) && !fu) {
+      var sel = '<select class="fc" id="fc-est" data-est="' + q2 + '">' + ESTADOS.filter(function (k) { return k[0] !== 'futura'; }).map(function (k) { return '<option value="' + k[0] + '"' + (k[0] === e ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') + '</select>';
+      var dato = e === 'simple' ? fg('Horas reducidas · de <span class="ui-num">' + h1(hCat(v, x)) + '</span>', '<input class="fc ui-num" type="number" min="0" step="0.5" data-hs="' + q2 + '" value="' + esc((v.hs || {})[x.id] || '') + '">')
+        : e === 'reuso' ? fg('Viene de', '<select class="fc" data-reu-de="' + q2 + '"><option value="otro"' + (u.de !== 'cliente' ? ' selected' : '') + '>Otro cliente o GIWA</option><option value="cliente"' + (u.de === 'cliente' ? ' selected' : '') + '>Este cliente</option></select>') +
+            '</div><div class="g2">' + fg('Horas reales de adaptación', '<input class="fc ui-num" type="number" min="0" step="0.5" data-reu-h="' + q2 + '" value="' + esc(u.h != null ? u.h : '') + '">') + '<div></div>'
+        : e === 'bonif' ? fg('&nbsp;', '<div class="ui-nota-t cot-fc-nt">El cliente la ve bonificada.</div>') : '<div></div>';
+      var sub = hijas(v, x.id);
+      h += '<div class="cot-fc-sec">' + (sub.length ? '<div class="cot-fc-ops u-mb10">' + sub.map(function (y) { return '<label class="u-row6"><input type="checkbox"' + (si(v, y.id) ? ' checked' : '') + ' data-resp="' + esc(y.id) + '" data-k="op"> <span>' +
+          esc(y.pregunta || nom(y)) + ' <span class="ui-num ui-nota-t">(' + h1(hCat(v, y)) + ' h)</span></span></label>'; }).join('') + '</div>' : '') +
+        '<div class="g2">' + fg('Estado', sel, 'fc-est') + dato + '</div>' +
+        (x.instancia ? '<div class="g2">' + fg('Cantidad', '<input class="fc ui-num" type="number" min="1" id="fc-cant" data-cant="' + q2 + '" value="' + (v.cant[x.id] || 1) + '">', 'fc-cant') + '<div></div></div>' : '') +
+        (conServ(x) ? '<div class="fg"><label class="fl">Servicios o licencias</label>' + extServ(v, x) + '</div>' : '') + '</div>';
+    }
+    b.innerHTML = h;
+  }
+  function fcAccion(a) {
+    var v = dev(); if (!FC) return closeM('m-fc');
+    if (a === 'cancelar') { Object.assign(v, JSON.parse(FC.snap)); FC = null; closeM('m-fc'); return cambio(); }
+    if (FC.tipo === 'otro' && a === 'ok') { var o = otroDe(v, FC.id), g = function (id) { return document.getElementById(id); };
+      if (o) { o.t = g('fc-ot-t').value.trim() || o.t; o.b = g('fc-ot-b').value; o.h = Math.max(0, Number(g('fc-ot-h').value) || 0); o.f2 = g('fc-ot-f2').checked;
+        var c = g('fc-ot-c').value.trim(); if (c) v.notas[o.id] = c; else delete v.notas[o.id]; } }
+    if (FC.tipo === 'def' && a === 'ok') cerrarDef(v, FC.q);
+    if (a === 'quitar') { if (FC.tipo === 'otro') { v.otros = otrosDe(v).filter(function (o) { return o.id !== FC.id; }); delete v.notas[FC.id]; } else tildar(v, FC.id, false); }
+    FC = null; closeM('m-fc'); cambio();
   }
   function opciones(v, id, niv) {
     return hijas(v, id).map(function (m) { var on = si(v, m.id), fu = v.etapa[m.id] === 'futura', hh = hMod(v, m);
@@ -534,10 +718,11 @@
   }
   function nota(v, m) { return '<textarea class="fc cot-nota" rows="1" maxlength="500" placeholder="Nota…" data-nota="' + esc(m.id) + '">' + esc(v.notas[m.id] || '') + '</textarea>'; }
   // Cantidad (por instancia) y servicios o licencias con quién los paga
-  function extras(v, m) {
+  function extras(v, m) { return (m.instancia ? '<div class="u-row8 u-s11-mt">Cantidad <input class="fc u-wauto" type="number" min="1" value="' + (v.cant[m.id] || 1) + '" data-cant="' + esc(m.id) + '"></div>' : '') + extServ(v, m); }
+  function conServ(m) { return m.efecto === 'Licencia' || m.efecto === 'Integración'; }
+  function extServ(v, m) {
     var h = '';
-    if (m.instancia) h += '<div class="u-row8 u-s11-mt">Cantidad <input class="fc u-wauto" type="number" min="1" value="' + (v.cant[m.id] || 1) + '" data-cant="' + esc(m.id) + '"></div>';
-    if (m.efecto === 'Licencia' || m.efecto === 'Integración') {
+    if (conServ(m)) {
       var x = v.ext[m.id] || { paga: 'Cliente', items: [] }, L = C.ini.contrataciones;
       items(x).forEach(function (y, i) { var c = L.filter(function (k) { return k.id === y.cid; })[0]; if (!c) return;
         h += '<div class="u-row8 u-s11-mt"><span class="ui-f1">' + esc(c.producto) + '</span><input class="fc u-wauto" type="number" min="0" value="' + y.cantidad + '" data-extq="' + esc(m.id) + '" data-i="' + i + '">' +
@@ -550,62 +735,44 @@
     }
     return h;
   }
-  function buscar(t) {
-    t = String(t || '').toLowerCase().trim();
-    document.querySelectorAll('#fun-b [data-bl]').forEach(function (d) {
-      if (d.getAttribute('data-bl') === '__base') return; var hay = false, cu = d.nextElementSibling;
-      (cu ? cu.querySelectorAll('.cot-q') : []).forEach(function (q) { var ok = !t || q.getAttribute('data-txt').indexOf(t) >= 0 || q.textContent.toLowerCase().indexOf(t) >= 0; q.hidden = !ok; if (ok) hay = true; });
-      d.hidden = !!t && !hay; if (cu) cu.hidden = !!t && !hay; if (t && hay) d.classList.add('open');
-    });
-  }
   // Responder: Sí / No / Por definir (madres) o tildar (opciones). Si la madre va a etapa futura, lo de abajo también.
   function limpiar(v, id) { hijas(v, id).forEach(function (x) { delete v.r[x.id]; delete v.etapa[x.id]; limpiar(v, x.id); }); }
   function futHijas(v, id, on) { hijas(v, id).forEach(function (x) { if (v.r[x.id] === 'Sí') { if (on) v.etapa[x.id] = 'futura'; else delete v.etapa[x.id]; } futHijas(v, x.id, on); }); }
   function madreFut(v, id) { var m = mod(v, id); while (m && m.padre) { if (v.etapa[m.padre] === 'futura') return true; m = mod(v, m.padre); } return false; }
   function responder(id, k) {
-    var v = dev(), m0 = mod(v, id);
-    if (m0 && !esBase(m0) && !(m0.padre && mod(v, m0.padre))) { UI.abre = {}; if (k === 'Sí' || k === 'Pendiente') UI.abre[id] = true; }
+    var v = dev();
     if (!k) { delete v.r[id]; delete v.etapa[id]; limpiar(v, id); }
     else { v.r[id] = k; if (k === 'Sí' && madreFut(v, id)) v.etapa[id] = 'futura'; if (k !== 'Sí') { delete v.etapa[id]; limpiar(v, id); } }
     cambio();
   }
-  function refrescar() { if (abierto('m-fun')) funPintar(); if (abierto('m-cor')) corPintar(); }
-  function cambio() { refrescar(); repintar(); estimar(CN.i); auto(); }
-  // Corregir (mock aprobado): una funcionalidad con sus preguntas y opciones; Ok deja el cambio aplicado, Cancelar lo descarta
-  var COR = null;
-  function corregir(b) {
-    var v = dev(); if (!v) return;
-    COR = { b: b, snap: JSON.stringify({ r: v.r, etapa: v.etapa, hs: v.hs || {}, reu: v.reu || {}, notas: v.notas, cant: v.cant, ext: v.ext, na: v.na }) };
-    var m = modal('m-cor', 'Corregir · ' + b, '<div id="cor-b"></div><div class="ui-nota-t u-mt10">Al tocar Ok el cambio queda aplicado: se actualizan las funcionalidades seleccionadas y Lo que suma. Cancelar lo descarta.</div>',
-      '<button class="btn bg" data-cor="cancelar">Cancelar</button><button class="btn bp" data-cor="ok">Ok</button>', 'md-sm');
-    UI.abre = {};
-    m.onclick = function (ev) { var x = ev.target.closest('[data-cor]');
-      if (x) { if (x.getAttribute('data-cor') === 'cancelar' && COR) Object.assign(dev(), JSON.parse(COR.snap)); COR = null; closeM('m-cor'); return cambio(); }
-      clickFun(ev); };
-    m.onchange = changeFun;
-    corPintar();
-  }
-  function corPintar() { var b = document.getElementById('cor-b'), v = dev(); if (!b || !COR || !v) return;
-    b.innerHTML = madresDe(v, COR.b).map(function (m) { return madre(v, m); }).join('') || '<div class="ui-nota-t">Esta funcionalidad no tiene preguntas.</div>'; }
+  function refrescar() { if (abierto('m-fun')) funPintar(); if (abierto('m-enc')) encPintar(); if (abierto('m-fc')) fcPintar(); }
+  // La vista y la encuesta aplican al momento: al cerrarlas no hay nada sin guardar que avisar
+  function limpio() { ['m-fun', 'm-enc'].forEach(function (id) { var m = document.getElementById(id); if (m) delete m.dataset.sucio; }); }
+  function cambio() { limpio(); refrescar(); repintar(); estimar(CN.i); auto(); }
   function clickFun(ev) {
     var b = ev.target.closest('[data-resp],[data-fun]'); if (!b || b.tagName === 'INPUT') return;
     var v = dev();
     if (b.hasAttribute('data-resp')) return responder(b.getAttribute('data-resp'), b.getAttribute('data-k'));
     var a = b.getAttribute('data-fun'), id = b.getAttribute('data-id');
-    if (a === 'omitir') { v.na[b.getAttribute('data-b')] = true; return cambio(); }
-    if (a === 'abre') { var ya = UI.abre[id]; UI.abre = {}; if (!ya) UI.abre[id] = true; return refrescar(); }
-    if (a === 'nota') { UI.nota[id] = !UI.nota[id]; return refrescar(); }
-    if (a === 'minuta') return minuta();
+    if (a === 'enc') return encAbrir(id === '__base' ? '__base' : '');
+    if (a === 'enc-b') { ENC.b = b.getAttribute('data-b'); ENC.f = ''; ENC.nota = ''; var bu = document.getElementById('enc-bus'); if (bu) bu.value = ''; return encPintar(); }
+    if (a === 'sig') return encIr(1);
+    if (a === 'mk') return marcar(v, id, b.getAttribute('data-k'));
+    if (a === 'omitir') return omitir(v, ENC.b);
     if (a === 'reabrir') { delete v.na[b.getAttribute('data-b')]; return cambio(); }
-    if (a === 'futura') { var fu = v.etapa[id] === 'futura'; if (fu) delete v.etapa[id]; else v.etapa[id] = 'futura'; futHijas(v, id, !fu); return cambio(); }
+    if (a === 'otro-quitar') { v.otros = otrosDe(v).filter(function (o) { return o.id !== id; }); delete v.notas[id]; return cambio(); }
+    if (a === 'cor' || a === 'def' || a === 'otro') return fcAbrir(a, id);
     if (a === 'ext-quitar') { extSet(id, function (x) { x.items.splice(Number(b.getAttribute('data-i')), 1); }); return; }
     if (a === 'eval') return evaluar(id);
   }
   function changeFun(ev) {
     var t = ev.target, v = dev();
-    if (t.id === 'fun-solo') { UI.solo = t.checked; return refrescar(); }
+    if (t.id === 'fun-solo') { UI.solo = t.checked; limpio(); return refrescar(); }
+    if (t.hasAttribute('data-resp') && t.type === 'checkbox' && t.getAttribute('data-k') === 'op') { var op = t.getAttribute('data-resp'); ENC.f = op; ENC.nota = ''; tildar(v, op, t.checked); return cambio(); }
     if (t.hasAttribute('data-resp') && t.type === 'checkbox') return responder(t.getAttribute('data-resp'), t.checked ? 'Sí' : (t.getAttribute('data-k') === 'base' ? 'No' : ''));
-    if (t.hasAttribute('data-nota')) { var id = t.getAttribute('data-nota'); if (t.value.trim()) v.notas[id] = t.value.trim(); else delete v.notas[id]; return cambio(); }
+    if (t.hasAttribute('data-nota')) { var id = t.getAttribute('data-nota'); if (t.value.trim()) v.notas[id] = t.value.trim(); else delete v.notas[id];
+      var mn = document.querySelector('#enc-b .cot-mk-n[data-id="' + id + '"]'); if (mn) mn.classList.toggle('on', !!v.notas[id]);
+      limpio(); repintar(); return auto(); }
     if (t.hasAttribute('data-est')) { var ei = t.getAttribute('data-est'), ea = v.etapa[ei] || '', en = t.value;
       if (en) v.etapa[ei] = en; else delete v.etapa[ei];
       if ((ea === 'futura') !== (en === 'futura')) futHijas(v, ei, en === 'futura');
@@ -738,7 +905,7 @@
     var src = de >= 0 ? CN.devs[de] : null, futIds = src ? Object.keys(src.r).filter(function (id) { return si(src, id) && (src.etapa[id] === 'futura' || madreFut(src, id)); }) : [];
     if (src) v = null;
     var pre = src ? { tipo: src.tipo, titulo: 'Mejoras de ' + (src.titulo || tipoNom(src.tipo)),
-      alcance: 'Incluye: ' + mods(src).filter(function (m) { return si(src, m.id) && src.etapa[m.id] === 'futura' && !madreFut(src, m.id); }).map(nom).join(', ') + '.' } : null;
+      alcance: 'Incluye: ' + mods(src).filter(function (m) { return si(src, m.id) && src.etapa[m.id] === 'futura' && !madreFut(src, m.id); }).map(nom).concat(otrosDe(src).filter(function (o) { return o.f2; }).map(function (o) { return o.t; })).join(', ') + '.' } : null;
     var proys = (C.ini.lista || []).concat([]);   // los del Cotizador; Reutilizar (entrega 4) trae todos
     var m = modal('m-dev', v ? 'Datos del desarrollo' : 'Nuevo desarrollo',
       '<div class="fg"><label class="fl" for="dv-tipo">Tipo <span class="req">*</span></label><select class="fc" id="dv-tipo"' + (con ? ' disabled' : '') + '><option value="">— Tipo —</option>' +
@@ -787,6 +954,8 @@
       nv.tipo = tipo; nv.titulo = document.getElementById('dv-tit').value.trim(); nv.objetivo = document.getElementById('dv-obj').value.trim(); nv.escala = tipo === 'IA' ? document.getElementById('dv-esc').value : '';
       nv.mejora = tipo === 'IA' ? nv.escala === 'evolucion' : document.getElementById('dv-mej').checked;
       if (src && tipo === src.tipo) futIds.forEach(function (id) { nv.r[id] = 'Sí'; if (src.cant[id] != null) nv.cant[id] = src.cant[id]; delete src.r[id]; delete src.etapa[id]; });
+      if (src && tipo === src.tipo) { otrosDe(src).filter(function (o) { return o.f2; }).forEach(function (o) { otrosDe(nv).push(Object.assign({}, o, { f2: false })); if (src.notas[o.id]) { nv.notas[o.id] = src.notas[o.id]; delete src.notas[o.id]; } });
+        src.otros = otrosDe(src).filter(function (o) { return !o.f2; }); }
       if (reuse && !Object.keys(nv.r).length) { reuse.ids.forEach(function (x) { nv.r[x] = 'Sí'; }); nv.cant = Object.assign({}, reuse.cant || {}); nv.base = { de: reuse.id }; }
       CN.i = CN.devs.indexOf(nv); closeM('m-dev');
       catalogo(tipo).then(function () {
@@ -805,13 +974,15 @@
     var et = function (m) { var t = estTxt(v, m.id); return t ? ' (' + t + ')' : ''; };
     var li = function (arr) { if (enLinea) return '<div class="ui-li u-mb6">' + (arr.map(function (m) { return esc(nom(m)) + (m.instancia && v.cant[m.id] > 1 ? ' ×' + v.cant[m.id] : '') + et(m) + (v.notas[m.id] ? ' (' + esc(v.notas[m.id]) + ')' : ''); }).join(' · ') || '—') + '</div>';
       return arr.length ? '<ul>' + arr.map(function (m) { return '<li>' + esc(nom(m)) + (m.instancia && v.cant[m.id] > 1 ? ' ×' + v.cant[m.id] : '') + et(m) + (v.notas[m.id] ? ' — ' + esc(v.notas[m.id]) : '') + '</li>'; }).join('') + '</ul>' : '<div class="ui-nota-t">—</div>'; };
-    var M = mods(v);
+    // Otros pedidos (04/12/2026): con horas en la fase que corresponda; sin horas, en Pendientes
+    var O = (v.otros || []).map(function (o) { return { id: o.id, nombre: o.t, h: Number(o.h) || 0, f2: !!o.f2 }; });
+    var M = mods(v), oF = function (f) { return O.filter(f); };
     return (v.objetivo ? '<div class="u-s11">' + esc(v.objetivo) + '</div>' : '') +
-      '<div class="u-s11"><b>Alcance · Fase 1</b></div>' + li(M.filter(function (m) { return si(v, m.id) && v.etapa[m.id] !== 'futura'; })) +
-      '<div class="u-s11"><b>Fase 2</b></div>' + li(M.filter(function (m) { return si(v, m.id) && v.etapa[m.id] === 'futura'; })) +
-      '<div class="u-s11"><b>No incluye</b></div>' + li(M.filter(function (m) { return v.r[m.id] === 'No'; })) +
+      '<div class="u-s11"><b>Alcance · Fase 1</b></div>' + li(M.filter(function (m) { return si(v, m.id) && v.etapa[m.id] !== 'futura'; }).concat(oF(function (o) { return o.h > 0 && !o.f2; }))) +
+      '<div class="u-s11"><b>Fase 2</b></div>' + li(M.filter(function (m) { return si(v, m.id) && v.etapa[m.id] === 'futura'; }).concat(oF(function (o) { return o.f2; }))) +
+      '<div class="u-s11"><b>No incluye</b></div>' + li(M.filter(function (m) { return v.r[m.id] === 'No' && !/Requisito|Dependencia/.test(m.efecto); })) +
       (v.mant.on ? '<div class="u-s11">Incluye mantenimiento: <span class="ui-num">' + v.mant.hs + '</span> h por mes (' + mantTxt(v) + '), ajuste por IPC cada <span class="ui-num">3</span> meses.</div>' : '') +
-      '<div class="u-s11 ui-p-pendiente"><b>Pendientes</b></div>' + li(pend(v));
+      '<div class="u-s11 ui-p-pendiente"><b>Pendientes</b></div>' + li(pend(v).concat(oF(function (o) { return !o.h && !o.f2; })));
   }
   function relevado() {
     return CN.devs.filter(function (v) { return v.tipo; }).map(function (v) {
@@ -997,7 +1168,7 @@
     }
     if (a === 'cuest') {   // el mismo cuestionario de Nuevo proyecto
       if (CN && !CN.pid && CN.devs.some(function (d) { return d.tipo; }) && !(await ask('Lo que tenés cargado en Nuevo proyecto se reemplaza.', 'Abrir el cuestionario', { ok: 'Reemplazar' }))) return;
-      CN = reCotizacion(); RE = null; C.sub = 'nuevo'; pintar(el); auto(); estimar(0); return funAbrir();
+      CN = reCotizacion(); RE = null; C.sub = 'nuevo'; pintar(el); auto(); estimar(0); return funAbrir(true);
     }
     if (!RE.est) return toast('Esperá que termine de calcular', 'inf');
     if (a === 'nuevo') {
@@ -1079,7 +1250,7 @@
     var d = { pid: CN.pid, empresa: CN.empresa, nombre: CN.nombre, fecha_cierre: CN.fecha_cierre || '', sponsor: CN.sponsors.join(','), owner: CN.owners[0] || '', resumen: CN.minuta.texto || '', minuta: CN.minuta, borrados: CN.borrados,
       devs: con.map(function (v) { var mt = Object.assign({}, v.mant), c = propio(v) ? null : CN.devs[v.mant.comparte];
         mt.comparte = c ? con.indexOf(c) : null;
-        return { id: v.id, tipo: v.tipo, titulo: v.titulo, objetivo: v.objetivo, mejora: !!v.mejora, escala: v.escala || '', r: v.r, cant: v.cant, etapa: v.etapa, hs: v.hs || {}, reu: v.reu || {}, notas: v.notas, ext: v.ext, base: v.base, na: v.na,
+        return { id: v.id, tipo: v.tipo, titulo: v.titulo, objetivo: v.objetivo, mejora: !!v.mejora, escala: v.escala || '', r: v.r, cant: v.cant, etapa: v.etapa, hs: v.hs || {}, reu: v.reu || {}, notas: v.notas, ext: v.ext, base: v.base, na: v.na, otros: v.otros || [],
                  precio: v.precio || 0, mant: mt, moneda: v.moneda || 'ARS', forma_pago: v.forma_pago || '', inicio: v.inicio || '', vh: v.vh || null, vh_sop: v.vh_sop || null, semanas: v.semanas || '', garantia: v.garantia || '' }; }) };
     return todo || !CN.orig ? d : soloCambios(d, CN.orig);
   }
@@ -1094,7 +1265,7 @@
       var a = v.id && d.empresa === o.empresa ? o.devs.filter(function (y) { return y.id === v.id; })[0] : null; if (!a) return v;
       var mi = mant(v.mant) === mant(a.mant), ks = Object.keys(v).filter(function (k) { return k !== 'mant'; });
       return Object.assign({}, v, { igual: mi && partes(v, ks) === partes(a, ks),
-        func_igual: partes(v, ['tipo', 'r', 'cant', 'etapa', 'hs', 'mejora', 'escala']) === partes(a, ['tipo', 'r', 'cant', 'etapa', 'hs', 'mejora', 'escala']), ext_igual: j(v.ext) === j(a.ext),
+        func_igual: partes(v, ['tipo', 'r', 'cant', 'etapa', 'hs', 'mejora', 'escala', 'otros']) === partes(a, ['tipo', 'r', 'cant', 'etapa', 'hs', 'mejora', 'escala', 'otros']), ext_igual: j(v.ext) === j(a.ext),
         mant: Object.assign({}, v.mant, { igual: mi && v.titulo === a.titulo }) });
     });
     return r;
@@ -1134,6 +1305,7 @@
     el.onclick = async function (ev) {
       if (_montado !== 'cot') return;
       var bre = ev.target.closest('[data-re]'); if (bre) return reClick(bre.getAttribute('data-re'), el);
+      if (ev.target.closest('.cot-ed [data-fun]')) return clickFun(ev);   // las líneas de Funcionalidades en la ficha
       var b = ev.target.closest('[data-cot]'); if (!b) return;
       var a = b.getAttribute('data-cot'), id = b.getAttribute('data-id');
       if (a === 'reutilizar') return reutilizar(el);
@@ -1167,7 +1339,6 @@
       if (a === 'fun') return funAbrir();
       if (a === 'mant') return mantPop();
       if (a === 'ter') return terPop();
-      if (a === 'corregir') return corregir(b.getAttribute('data-b'));
       if (a === 'precio-sug') { dev().precio = 0; return cambio(); }
       if (a === 'enl-buscar') return enlBuscar(b);
       if (a === 'mant-i' || a === 'mant-quitar') { CN.i = Number(b.getAttribute('data-i')); if (a === 'mant-i') return mantPop(); dev().mant.on = false; return cambio(); }
