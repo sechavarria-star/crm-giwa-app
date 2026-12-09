@@ -43,7 +43,7 @@
   // ── la cotización en memoria (mismos campos que el Apps Script) ──
   function vacio() { return { id: '', tipo: '', titulo: '', objetivo: '', mejora: false, escala: '', r: {}, cant: {}, etapa: {}, hs: {}, reu: {}, notas: {}, ext: {}, base: {}, na: {}, otros: [], precio: 0,
     moneda: 'ARS', forma_pago: '', mant: { on: false, id: '', hs: 6, exc: 0, ipc: true, abono: 0, manual: false, comparte: null }, est: null, ref: null }; }
-  function nuevo() { return { pid: '', estado: 'Borrador', empresa: '', nombre: '', sponsors: [], owners: [], minuta: {}, devs: [], i: 0, borrados: [] }; }
+  function nuevo() { C.plegado = false; return { pid: '', estado: 'Borrador', empresa: '', nombre: '', sponsors: [], owners: [], minuta: {}, devs: [], i: 0, borrados: [] }; }
   function dev() { return CN.devs[CN.i]; }
   function mods(v) { return (v && C.cat[v.tipo]) || []; }
   function mod(v, id) { return mods(v).filter(function (m) { return m.id === id; })[0] || null; }
@@ -136,7 +136,7 @@
   }
   function repintar() { var c = document.getElementById('cot-c'); if (!c || C.sub !== 'nuevo') return; edGuardar(); c.innerHTML = htmlEditor(); if (abierto('m-fun')) funPintar(); if (abierto('m-enc')) encPie(); }
   // Qué desplegables de la ventana de edición están abiertos (se conserva al repintar)
-  C.edAb = {};
+  C.edAb = {}; C.plegado = false;   // plegado: el desarrollo elegido está cerrado (otro clic lo cierra); sigue siendo el de Lo que suma y Análisis
   function edGuardar() { document.querySelectorAll('#cot-c [data-ed]').forEach(function (d) { C.edAb[d.getAttribute('data-ed')] = d.classList.contains('open'); }); }
   function edOpen(k, def) { return C.edAb[k] !== undefined ? C.edAb[k] : def; }
   function abierto(id) { var m = document.getElementById(id); return !!(m && m.classList.contains('open')); }
@@ -206,7 +206,7 @@
   }
   // Un desarrollo: número, tipo y título, total y lápiz (datos del desarrollo); abierto, lo que incluye. Debajo, su mantenimiento.
   function tarjetaDev(d, i, n) {
-    var on = i === CN.i;
+    var on = i === CN.i && !C.plegado;
     var h = '<div class="ui-dev' + (on ? ' open' : '') + '" data-cot="dev-ir" data-i="' + i + '">' +
       '<span class="ui-dev-barra ui-e-prospecto"></span><span class="ui-ch">' + uiIco('derecha') + '</span><span class="ui-tipo ui-e-prospecto">' + uiIco('tablero') + '</span>' +
       '<div><div class="ui-dev-n"><span class="ui-num">' + n + '</span>. ' + esc(tipoNom(d.tipo)) + ' · ' + esc(d.titulo || 'Sin título') + (ESCALA[d.escala] && d.escala !== 'completo' ? ' <span class="ui-nota-t">· ' + ESCALA[d.escala].toLowerCase() + '</span>' : d.mejora ? ' <span class="ui-nota-t">· mejora</span>' : '') + '</div>' +
@@ -237,7 +237,7 @@
     // Cuatro bloques plegables (16/11/2026): Información del desarrollo · Stack asociado · Costos · Funcionalidades
     // Información del desarrollo: forma de pago, inicio, duración, garantía, descripción y los valores de hora usados
     var fg = function (id, l, ctl) { return '<div class="fg"><label class="fl" for="' + id + '">' + l + '</label>' + ctl + '</div>'; };
-    var info = uiDesp({ th: '<span class="ui-lat-h">Información del desarrollo</span>', open: edOpen('mas', false), attrs: 'data-ed="mas"', v: uiBtn('Editar', 'editar', 's', 'data-cot="dev-editar" data-i="' + CN.i + '"') },
+    var info = uiDesp({ th: '<span class="ui-lat-h">Información del desarrollo</span>', open: edOpen('mas', false), attrs: 'data-ed="mas"', v: '' },
       '<div class="g2">' +
         fg('dv-fp', 'Forma de pago', '<select class="fc" id="dv-fp" data-cot-v="forma_pago"><option value="">—</option>' + (C.ini.modelos || []).map(function (o) { return '<option value="' + esc(o.id) + '"' + (v.forma_pago === o.id ? ' selected' : '') + '>' + esc(o.nombre) + '</option>'; }).join('') + '</select>') +
         fg('dv-ini', 'Fecha de inicio', '<input class="fc" type="date" id="dv-ini" data-cot-v="inicio" value="' + esc(v.inicio || '') + '">') +
@@ -254,8 +254,8 @@
         '<span class="ui-num">' + fmt(Math.round(y.cid ? itemMes(y) : Number(y.monto) || 0)) + (y.cid || y.rec !== 'Único' ? '/mes' : ' único') + '</span></div>'; };
     var grp = function (P) { var L = its.filter(function (y) { return pagaDe(tx, y) === P; }); return L.length ? '<div class="cot-sel-n u-mt6">' + (P === 'GIWA' ? 'Paga GIWA' : 'Paga el cliente') + '</div>' + L.map(lin).join('') : ''; };
     h += uiDesp({ th: '<span class="ui-lat-h">Costos</span>', n: its.length || '', open: edOpen('costos', false), attrs: 'data-ed="costos"',
-        v: '<span class="ui-nota-t">GIWA <span class="ui-num">' + fmt(extMes(v, 'GIWA')) + '/mes</span> · Cliente <span class="ui-num">' + fmt(extMes(v, 'Cliente')) + '/mes</span></span>' + uiBtn('Editar costos', 'editar', 's', 'data-cot="ter"') },
-      its.length ? grp('GIWA') + grp('Cliente') : '<div class="ui-nota-t">Sin costos asociados. Tocá «Editar costos».</div>');
+        v: '<span class="ui-nota-t">GIWA <span class="ui-num">' + fmt(extMes(v, 'GIWA')) + '/mes</span> · Cliente <span class="ui-num">' + fmt(extMes(v, 'Cliente')) + '/mes</span></span>' + uiBtn('Costos', 'lista', 's', 'data-cot="ter"') },
+      its.length ? grp('GIWA') + grp('Cliente') : '<div class="ui-nota-t">Sin costos asociados. Tocá «Costos».</div>');
     // FUNCIONALIDADES: lo seleccionado, por funcionalidad, con el lápiz que abre «Corregir»
     var fs = Object.keys(sel(v)).filter(function (id) { var m = mod(v, id); return m && m.horas > 0 && !esBase(m); }), npe = pendTot(v);
     h += uiDesp({ th: '<span class="ui-lat-h">Funcionalidades</span> <span class="ui-nota-t cot-nt">· <span class="ui-num">' + fs.length + '</span> tildadas · <span class="ui-num">' + h1(v.est ? v.est.horas : 0) + '</span> h' +
@@ -437,7 +437,7 @@
   // ── Funcionalidades (04/12/2026, mocks aprobados) ──
   //    Vista de 2 columnas: Seleccionado (cada línea se corrige con un clic) · Lo que suma.
   //    «Cargar funcionalidades» abre la encuesta: un bloque por solapa; se tilda y se marca de un clic
-  //    (Ya está · Fase II · A definir · Nota) y al final de cada bloque va «Otro pedido».
+  //    (Fase II · A definir · Nota) y al final de cada bloque va «Otro pedido».
   function bloques(v) { var o = []; raices(v).forEach(function (m) { if (!esBase(m) && o.indexOf(m.bloque) < 0) o.push(m.bloque); }); return o; }
   function madresDe(v, b) { return raices(v).filter(function (m) { return m.bloque === b && !esBase(m); }); }
   // Otros pedidos: {id, t (qué pidió), b (bloque), h (horas), f2}; el comentario va en notas[id]. Sin horas = por definir.
@@ -467,7 +467,7 @@
       (v.notas[id] ? ' <span class="cot-li-c" aria-label="Tiene comentario">' + uiIco('chat') + '</span>' : '') + '</span><span class="ui-num">' + (hs === '' ? '' : h1(hs) + ' h') + '</span></button>'; };
     var como = function (x) { var e = v.etapa[x.id];
       return e === 'simple' ? ' <span class="ui-nota-t">· se simplifica · de <span class="ui-num">' + h1(hCat(v, x)) + '</span></span>' : e === 'bonif' ? ' <span class="ui-nota-t">· se bonifica</span>'
-        : e === 'reuso' ? ' <span class="ui-nota-t">· ya está</span>' : ''; };
+        : e === 'reuso' ? ' <span class="ui-nota-t">· se reutiliza</span>' : ''; };
     var nomX = function (x) { return esc(nom(x)) + (x.instancia && v.cant[x.id] > 1 ? ' ×' + v.cant[x.id] : ''); };
     var base = raices(v).filter(function (m) { return esBase(m) && si(v, m.id); });
     if (base.length) h += '<div class="cot-sel-t"><span class="ui-f1">Base del agente</span><span class="ui-num ui-nota-t">' + h1(base.reduce(function (s, m) { return s + hx(m); }, 0)) + ' h</span></div>' +
@@ -514,11 +514,10 @@
   // Pie: lo que va sumando
   function encPie() {
     var v = dev(); if (!v) return;
-    var nF = mods(v).filter(function (m) { return si(v, m.id) && v.etapa[m.id] === 'futura' && !madreFut(v, m.id); }).length + otrosDe(v).filter(function (o) { return o.f2; }).length,
-        nY = mods(v).filter(function (m) { return si(v, m.id) && v.etapa[m.id] === 'reuso'; }).length, nD = pendTot(v);
+    var nF = mods(v).filter(function (m) { return si(v, m.id) && v.etapa[m.id] === 'futura' && !madreFut(v, m.id); }).length + otrosDe(v).filter(function (o) { return o.f2; }).length, nD = pendTot(v);
     set('enc-pie', '<span class="ui-num">' + h1(v.est ? v.est.horas : 0) + '</span> h · <span class="ui-num">' + fmt(total(v)) + '</span><span class="ui-nota-t"> · ' +
-      '<span class="ui-p-pendiente"><span class="ui-num">' + nD + '</span> a definir</span> · <span class="ui-p-abono"><span class="ui-num">' + nF + '</span> Fase II</span> · <span class="ui-num">' + nY + '</span> ya está</span>' +
-      '<span class="ui-nota-t cot-enc-teclas">↑ ↓ · Espacio tilda · Y F D N · Enter siguiente</span>');
+      '<span class="ui-p-pendiente"><span class="ui-num">' + nD + '</span> a definir</span> · <span class="ui-p-abono"><span class="ui-num">' + nF + '</span> Fase II</span></span>' +
+      '<span class="ui-nota-t cot-enc-teclas">↑ ↓ · Espacio tilda · F D N · Enter siguiente</span>');
   }
   function encPintar() {
     var b = document.getElementById('enc-b'), v = dev(); if (!b || !v) return;
@@ -538,7 +537,11 @@
           ' <span class="ui-num cot-eo-h">(' + h1(HB[m.id] != null ? HB[m.id] : m.horas * m.factor) + ' h)</span></span></label></div>'; }).join('') + '</div></div>'; }
     else if (v.na[ENC.b]) h += '<div class="cot-enc-om-t"><span class="ui-nota-t ui-f1">Bloque omitido: todo queda en No.</span>' + uiBtn('Volver a contestar', 'repetir', 's', 'data-fun="reabrir" data-b="' + esc(ENC.b) + '"') + '</div>';
     else h += encBloque(v, ENC.b, '');
+    var tx = (b.querySelector('.cot-enc-tabs') || {}).scrollLeft || 0;
     b.innerHTML = h + '</div>';
+    // Las solapas van en una línea: conservan el desplazamiento y la elegida queda siempre a la vista
+    var tb = b.querySelector('.cot-enc-tabs'), to = tb.querySelector('.on'); tb.scrollLeft = tx;
+    if (to) { var rt = tb.getBoundingClientRect(), ro = to.getBoundingClientRect(); if (ro.left < rt.left || ro.right > rt.right) tb.scrollLeft += ro.left - rt.left - (rt.width - ro.width) / 2; }
     if (ENC.otro) { var ot = document.getElementById('enc-otro'); if (ot) ot.value = ENC.otro; }
     encPie();
     var ult = BL.indexOf(ENC.b) === BL.length - 1, sig = document.getElementById('enc-sig'), omi = document.getElementById('enc-omi');
@@ -575,11 +578,11 @@
   function lineas(v, m, sub) { var hs = hijas(v, m.id); return hs.length ? (m.horas > 0 && !sub ? [m] : []).concat(hs) : [m]; }
   // Una línea: tilde, nombre (horas) y las marcas de un clic
   function encLinea(v, x) {
-    var q = esc(x.id), r = v.r[x.id], e = v.etapa[x.id], on = r === 'Sí', st = r === 'Pendiente' ? 'd' : on && e === 'reuso' ? 'y' : on && e === 'futura' ? 'f' : '';
+    var q = esc(x.id), r = v.r[x.id], e = v.etapa[x.id], on = r === 'Sí', st = r === 'Pendiente' ? 'd' : on && e === 'futura' ? 'f' : '';
     var mk = function (k, t, tip, act) { return '<button type="button" class="cot-mk cot-mk-' + k + (act ? ' on' : '') + '" data-fun="mk" data-k="' + k + '" data-id="' + q + '" data-tip="' + tip + '" tabindex="-1">' + t + '</button>'; };
     return '<div class="cot-eo' + (st ? ' cot-eo-' + st : '') + '" tabindex="-1" data-eo="' + q + '"><label class="u-row6 ui-f1"><input type="checkbox" tabindex="-1"' + (on ? ' checked' : '') + ' data-resp="' + q + '" data-k="op">' +
       ' <span class="cot-eo-n">' + esc(x.pregunta && x.padre ? x.pregunta : nom(x)) + ' <span class="ui-num cot-eo-h">(' + h1(hMod(v, x)) + ' h)</span></span></label>' +
-      mk('y', 'Ya está', 'Ya lo tenemos: se reutiliza (Y)', st === 'y') + mk('f', 'Fase II', 'Fase II: no suma al precio de hoy (F)', st === 'f') +
+      mk('f', 'Fase II', 'Fase II: no suma al precio de hoy (F)', st === 'f') +
       mk('d', 'A definir', 'Por definir: no suma hasta definirse (D)', st === 'd') + mk('n', 'Nota', 'Nota rápida (N)', !!v.notas[x.id]) + '</div>' +
       (ENC.nota === x.id ? '<div class="cot-eo-nota"><input class="fc" data-nota="' + q + '" value="' + esc(v.notas[x.id] || '') + '" placeholder="Nota rápida · Enter para cerrar" maxlength="500"></div>' : '');
   }
@@ -597,16 +600,16 @@
   function cerrarDef(v, qid) { var q = mod(v, qid), hs = hijas(v, qid);
     hs.forEach(function (x) { if (!si(v, x.id) && (v.r[x.id] === 'Pendiente' || !v.r[x.id])) { v.r[x.id] = 'No'; delete v.etapa[x.id]; limpiar(v, x.id); } });
     if (!hs.some(function (x) { return si(v, x.id); }) && !(q.horas > 0 && si(v, q.id))) { v.r[q.id] = 'No'; delete v.etapa[q.id]; limpiar(v, q.id); } }
-  // Las marcas: Ya está (se reutiliza) · Fase II · A definir · Nota. Tocar la marca prendida la apaga.
+  // Las marcas: Fase II · A definir · Nota. Tocar la marca prendida la apaga. «Se reutiliza» se elige al corregir la línea.
   function marcar(v, id, k) {
     if (k === 'n') { ENC.nota = ENC.nota === id ? '' : id; ENC.f = id; return encPintar(); }
     ENC.nota = '';
     if (k !== 'd' && madreFut(v, id)) return toast('Está en Fase II porque su pregunta lo está', 'inf');
-    var r = v.r[id], e = v.etapa[id], ya = k === 'd' ? r === 'Pendiente' : r === 'Sí' && e === (k === 'y' ? 'reuso' : 'futura');
+    var r = v.r[id], e = v.etapa[id], ya = k === 'd' ? r === 'Pendiente' : r === 'Sí' && e === 'futura';
     if (e === 'futura') futHijas(v, id, false);
     if (k === 'd') { if (ya) tildar(v, id, false); else aDefinir(v, id); }
     else if (ya) delete v.etapa[id];
-    else { tildar(v, id, true); v.etapa[id] = k === 'y' ? 'reuso' : 'futura'; if (k === 'f') futHijas(v, id, true); if (v.hs) delete v.hs[id]; }
+    else { tildar(v, id, true); v.etapa[id] = 'futura'; futHijas(v, id, true); if (v.hs) delete v.hs[id]; }
     if (v.reu && v.etapa[id] !== 'reuso') delete v.reu[id];
     ENC.f = id; ENC.ir = true; cambio();
   }
@@ -624,7 +627,7 @@
     if (i >= BL.length) return closeM('m-enc');
     ENC.b = BL[Math.max(0, i)]; ENC.f = ''; ENC.nota = ''; var bu = document.getElementById('enc-bus'); if (bu) bu.value = '';
     encPintar(); var c = document.querySelector('#enc-b .cot-eo[data-eo]'); if (c) { c.focus(); ENC.f = c.getAttribute('data-eo'); } }
-  // Teclado: ↑ ↓ recorren, Espacio tilda, Y F D N marcan, Enter pasa al bloque siguiente
+  // Teclado: ↑ ↓ recorren, Espacio tilda, F D N marcan, Enter pasa al bloque siguiente
   function encTecla(ev) {
     var t = ev.target, v = dev();
     if (t.hasAttribute && t.hasAttribute('data-nota') && ev.key === 'Enter') { ev.preventDefault(); t.blur(); ENC.nota = ''; ENC.ir = true; return encPintar(); }
@@ -637,7 +640,7 @@
     if (ev.key === 'Enter' && !t.closest('button')) { ev.preventDefault(); return encIr(1); }
     if (!l) return; var id = l.getAttribute('data-eo');
     if (ev.key === ' ') { ev.preventDefault(); ENC.f = id; ENC.nota = ''; ENC.ir = true; tildar(v, id, !si(v, id)); return cambio(); }
-    var k = ev.key.toLowerCase(); if ('yfdn'.indexOf(k) >= 0 && k.length === 1 && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); marcar(v, id, k); }
+    var k = ev.key.toLowerCase(); if ('fdn'.indexOf(k) >= 0 && k.length === 1 && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); marcar(v, id, k); }
   }
 
   // ── Corregir una línea (ventana A), responder un Por definir y cotizar un Otro pedido ──
@@ -958,7 +961,7 @@
       if (src && tipo === src.tipo) { otrosDe(src).filter(function (o) { return o.f2; }).forEach(function (o) { otrosDe(nv).push(Object.assign({}, o, { f2: false })); if (src.notas[o.id]) { nv.notas[o.id] = src.notas[o.id]; delete src.notas[o.id]; } });
         src.otros = otrosDe(src).filter(function (o) { return !o.f2; }); }
       if (reuse && !Object.keys(nv.r).length) { reuse.ids.forEach(function (x) { nv.r[x] = 'Sí'; }); nv.cant = Object.assign({}, reuse.cant || {}); nv.base = { de: reuse.id }; }
-      CN.i = CN.devs.indexOf(nv); closeM('m-dev');
+      CN.i = CN.devs.indexOf(nv); C.plegado = false; closeM('m-dev');
       catalogo(tipo).then(function () {
         if (cambioTipo || !v) mods(nv).forEach(function (x) { if (x.sugerido && esBase(x) && !nv.r[x.id]) nv.r[x.id] = 'Sí'; });   // sólo la base arranca puesta; lo sugerido no suma hasta tildarlo
         conMadres(nv);
@@ -1336,7 +1339,7 @@
       if (a === 'dev-nuevo') return devPop(-1);
       if (a === 'fut-dev') return devPop(-1, Number(b.getAttribute('data-i')));
       if (a === 'dev-editar') { ev.stopPropagation(); return devPop(Number(b.getAttribute('data-i'))); }
-      if (a === 'dev-ir') { if (ev.target.closest('input,label,button:not([data-cot="dev-ir"])')) return; CN.i = Number(b.getAttribute('data-i')); return repintar(); }
+      if (a === 'dev-ir') { if (ev.target.closest('input,label,button:not([data-cot="dev-ir"])')) return; var k = Number(b.getAttribute('data-i')); C.plegado = k === CN.i && !C.plegado; CN.i = k; return repintar(); }
       if (a === 'fun') return funAbrir();
       if (a === 'mant') return mantPop();
       if (a === 'ter') return terPop();

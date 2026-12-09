@@ -145,7 +145,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Fecha probable de cierre de negociación: obligatoria en Carga rápida y al crear desde el Cotizador. El Forecast la usa; sin ella, propuesta + 60 días.
 - Cotizador › Funcionalidades (la ve todo el equipo): se carga con un cuestionario por bloques y se corrige desde la vista de
   2 columnas, con un clic en la línea. Nunca campos de edición abiertos sin un clic previo. «A definir» no suma hasta definirse;
-  Fase II se cotiza aparte. «Otro pedido» (fuera del catálogo) suma sus horas al desarrollo; sin horas queda por definir.
+  Fase II se cotiza aparte. En el cuestionario las marcas son Fase II, A definir y Nota; «Se reutiliza» se elige al corregir la línea. «Otro pedido» (fuera del catálogo) suma sus horas al desarrollo; sin horas queda por definir.
   Omitir un bloque borra lo cargado en él, con aviso. La minuta sale desde la ficha.
 - Mockups y propuestas: tabla `entregables`, en Documentos y Drive. Las facturas están en Administración.
 - Análisis: sólo desarrollos aprobados, sin IDs y con fecha de venta.

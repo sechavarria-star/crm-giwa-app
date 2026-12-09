@@ -367,9 +367,9 @@ input.ui-monto { text-align: right; font-family: var(--f-num); }
 .cot-li-c { display: inline-flex; vertical-align: middle; color: var(--brillo); } .cot-li-c .ui-ico { width: 12px; height: 12px; }
 .cot-li-pe > .ui-f1 { color: var(--p-pendiente); } .cot-li-f2 > .ui-f1 { color: var(--secundaria-txt); }
 .cot-ed .cot-li > .ui-f1::before { content: '•'; color: var(--texto2); margin-right: 8px; }
-/* La encuesta (04/12/2026): un bloque por solapa, opciones en dos columnas, marcas de un clic (Ya está · Fase II · A definir · Nota) */
-.cot-enc-tabs { flex-wrap: wrap; row-gap: 0; }
-.cot-enc-tabs .ui-tab { white-space: nowrap; padding: var(--e2) var(--e3); text-transform: none; letter-spacing: 0; }
+/* La encuesta (04/12/2026): un bloque por solapa, opciones en dos columnas, marcas de un clic (Fase II · A definir · Nota) */
+.cot-enc-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: var(--marco) transparent; }
+.cot-enc-tabs .ui-tab { flex: none; white-space: nowrap; padding: var(--e2) var(--e3); text-transform: none; letter-spacing: 0; }
 .cot-enc-tabs .cot-enc-ok:not(.on) { color: var(--texto); } .cot-enc-tabs .cot-enc-pe { color: var(--p-pendiente); } .cot-enc-tabs .cot-enc-om:not(.on) { opacity: .5; }
 .cot-enc-cu { min-height: 360px; }
 .cot-enc-q { margin-bottom: var(--e5); }
@@ -383,7 +383,7 @@ input.ui-monto { text-align: right; font-family: var(--f-num); }
 .cot-eo-n { min-width: 0; } .cot-eo-h { opacity: .7; }
 .cot-mk { flex: none; background: none; border: 0; padding: 2px 5px; font-family: inherit; font-size: var(--t-xs); color: var(--texto2); opacity: .45; cursor: pointer; border-radius: 4px; }
 .cot-mk:hover { opacity: 1; color: var(--texto); }
-.cot-mk.on { opacity: 1; } .cot-mk-y.on { color: var(--e-finalizado); } .cot-mk-f.on { color: var(--secundaria-txt); } .cot-mk-d.on { color: var(--p-pendiente); } .cot-mk-n.on { color: var(--brillo); }
+.cot-mk.on { opacity: 1; } .cot-mk-f.on { color: var(--secundaria-txt); } .cot-mk-d.on { color: var(--p-pendiente); } .cot-mk-n.on { color: var(--brillo); }
 .cot-eo-f .cot-eo-n { color: var(--secundaria-txt); } .cot-eo-d .cot-eo-n, .cot-eo-d > .ui-f1 { color: var(--p-pendiente); }
 .cot-eo-nota { grid-column: 1 / -1; padding: 2px 6px 6px 28px; } .cot-eo-nota .fc, .cot-enc-otro { max-width: 520px; }
 .cot-enc-om-t { display: flex; align-items: center; gap: var(--e3); padding: var(--e4) 0; }
