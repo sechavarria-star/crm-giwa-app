@@ -24,7 +24,7 @@ function armarModal(id, tit, cuerpo, pie, cls) {
   m.innerHTML = '<div class="md ' + (cls == null ? 'md-sm' : cls) + '"><div class="mh"><span class="mt2">' + esc(tit) + '</span>' +
     '<button class="btn bg sm btn-ico" data-tip="Cerrar" aria-label="Cerrar" data-cerrar="' + id + '">' + ico('cerrar') + '</button></div>' +
     '<div class="mb2">' + cuerpo + '</div><div class="mf">' + pie + '</div></div>';
-  m.onclick = m.onchange = m.oninput = null;
+  m.onclick = m.onchange = m.oninput = m.alDescartar = null;
   return m;
 }
 // Elegir uno o varios (19/11/2026): se abre encima, con buscador que filtra la lista; resuelve con los valores tildados.
@@ -65,6 +65,15 @@ async function cerrarAMano(id) {
   if (el.dataset.sucio && typeof ask === 'function' &&
       !(await ask('Hay cambios sin guardar. Si cerrás, se pierden.', '¿Cerrar sin guardar?', { ok: 'Cerrar sin guardar' }))) return;
   closeM(id);
+}
+// Salir a otra sección desde el menú (09/12/2026): cierra todos los popups abiertos (cerrarModales). Si alguno tiene
+// cambios sin guardar, antes avisa una sola vez (salirDeModales; false si se cancela). Un popup que aplica en vivo define m.alDescartar para deshacer.
+function modalesAbiertos() { return Array.prototype.slice.call(document.querySelectorAll('.mo.open')); }
+function modalesConCambios() { return modalesAbiertos().some(function (m) { return m.dataset.sucio; }); }
+function cerrarModales() { modalesAbiertos().forEach(function (m) { if (m.alDescartar) m.alDescartar(); closeM(m.id); }); }
+async function salirDeModales() {
+  if (!(await ask('Hay cambios sin guardar. Si salís, se pierden.', '¿Cerrar sin guardar?', { ok: 'Cerrar sin guardar' }))) return false;
+  cerrarModales(); return true;
 }
 // Cualquier botón con data-cerrar="<id del modal>" lo cierra
 document.addEventListener('click', function (ev) {

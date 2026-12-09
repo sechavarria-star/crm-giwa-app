@@ -175,7 +175,13 @@ async function arrancar() {
   _latCerrado();
   // Un enlace al #hash en el que ya estamos no dispara hashchange (ej.: Seguimiento
   // desde la ficha de un proyecto): esa subpantalla se pide directo a la vista
-  document.getElementById('nav-mods').addEventListener('click', function (ev) {
+  document.getElementById('nav-mods').addEventListener('click', async function (ev) {
+    // Un popup abierto se cierra al navegar; con cambios sin guardar, primero pregunta (09/12/2026)
+    var l = ev.target.closest('a[href]');
+    if (l && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey) {   // con esas teclas se abre otra pestaña: acá no se cierra nada
+      if (modalesConCambios()) { ev.preventDefault(); if (await salirDeModales()) l.click(); return; }
+      cerrarModales();
+    }
     var a = ev.target.closest('a.lat-sub'), v = VISTAS[_montado];
     if (!a || a.getAttribute('href') !== location.hash || !v || !v.irA) return;
     ev.preventDefault(); v.irA(_ruta().sub);

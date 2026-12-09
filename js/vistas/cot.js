@@ -654,6 +654,7 @@
     var m = modal('m-fc', tit, '<div id="fc-b"></div>', izq + '<button class="btn bg" data-fc="cancelar">Cancelar</button><button class="btn bp" data-fc="ok">Guardar</button>', 'md-sm');
     m.onclick = function (ev) { if (ev.target.closest('[data-cerrar]')) return fcAccion('cancelar');   // la cruz también descarta
       var b = ev.target.closest('[data-fc]'); if (!b || b.tagName === 'INPUT') return clickFun(ev); fcAccion(b.getAttribute('data-fc')); };
+    m.alDescartar = function () { fcAccion('cancelar'); };   // salir por el menú también descarta
     m.onmousedown = function (ev) { if (ev.target === m) ev.stopPropagation(); };   // un clic afuera no la cierra: se sale con Guardar, Cancelar o la cruz
     m.onchange = function (ev) { var t = ev.target;
       if (t.getAttribute('data-fc') === 'def') { var vv = dev(); if (t.checked) aDefinir(vv, FC.id); else tildar(vv, FC.id, true); return cambio(); }

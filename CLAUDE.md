@@ -155,6 +155,8 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Registrar pago es por línea. Recibo cuenta 0 y Nota de crédito resta (`signo_comprobante`).
 - El PDF va a la carpeta de Drive de quien factura y el mail queda como borrador en Gmail: nunca se envía solo.
 - Editar un cobro sin pagar: el mismo modal de Nueva factura, con una sola línea (`editar_cobro`). Uno pagado sólo se comenta.
+- Popups: el menú lateral los cierra y navega en un clic (`cerrarModales`); con cambios sin guardar, pregunta antes. Todo popup nuevo se arma
+  con `armarModal` y `openM`; si aplica en vivo, define `alDescartar` para deshacer.
 - Ajuste por IPC: un único modal (`abrirAjusteIPC`, como el del Apps Script) desde Administración y la alerta de IPC.
   Desde/Hasta en meses, cuota y hora extra editables, se aplica lo tildado. La alerta trimestral pasa sola a la próxima.
 
