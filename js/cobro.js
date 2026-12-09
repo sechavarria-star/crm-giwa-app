@@ -95,7 +95,7 @@ function htmlLeido(L, extra) {
 window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
 
 (function () {
-  var C = { modo: 'factura', lin: [], ed: { proy: '', item: '', concepto: '', cuota: 1, monto: 0, ren: false }, devs: {}, proys: [], mens: {}, cob: {}, ipc: {}, onSave: null, rs: [], archivo: null, emp: {}, tc: 0, leido: null, ia: false, manual: false };
+  var C = { modo: 'factura', lin: [], ed: { proy: '', item: '', concepto: '', cuota: 1, monto: 0, ren: false }, devs: {}, proys: [], mens: {}, sal: {}, pend: {}, cob: {}, ipc: {}, onSave: null, rs: [], archivo: null, emp: {}, tc: 0, leido: null, ia: false, manual: false };
   function $(id) { return document.getElementById(id); }
   function v(id) { return String(($(id) || {}).value || '').trim(); }
 
@@ -132,6 +132,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     $('cb-filas').addEventListener('input', tipeoLinea);
     $('cb-filas').addEventListener('click', clicLinea);
     $('cb-mon').onchange = total;
+    $('cb-tipo').onchange = relistar;
     $('cb-rs').addEventListener('change', pintarArca);
     $('cb-arca').addEventListener('click', function (ev) {
       var b = ev.target.closest('[data-copiar]'); if (!b) return;
@@ -156,7 +157,9 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       db().from('cobros').select('desarrollo_id,cuota_nro,concepto_fc,monto_ars,creado'),
       db().from('proyectos').select('id,nombre,empresa_id').order('nombre'),
       db().from('v_ajustes_ipc').select('item_id,pct,cuota_sugerida'),
-      db().from('v_tipo_cambio_hoy').select('valor').maybeSingle()
+      db().from('v_tipo_cambio_hoy').select('valor').maybeSingle(),
+      db().from('v_facturar_saldos').select('item_id'),
+      db().from('v_cobros_plata').select('desarrollo_id').gt('monto', 0).is('deposito_fecha', null).is('transf_fecha', null).eq('anulado', false)
     ]);
     var err = r.find(function (x) { return x.error; }); if (err) throw new Error(err.error.message);
     C.devs = {}; r[0].data.forEach(function (d) { C.devs[d.id] = d; });
@@ -168,6 +171,8 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       x.max = Math.max(x.max, Number(c.cuota_nro) || 0);
       if (String(c.creado) > x.f && Number(c.monto_ars) > 0) { x.f = String(c.creado); x.ultimo = Number(c.monto_ars); }
     });
+    C.sal = {}; r[8].data.forEach(function (s) { C.sal[s.item_id] = true; });
+    C.pend = {}; r[9].data.forEach(function (c) { if (c.desarrollo_id) C.pend[c.desarrollo_id] = true; });
     C.ipc = {}; r[6].data.forEach(function (i) { C.ipc[i.item_id] = i; });
   }
   // ── Cliente › Proyecto › Desarrollo ──
@@ -177,8 +182,33 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     var dur = Number(d.cuotas) || 0, can = _canonSol(d.estado_id);
     return !!d.es_mantenimiento && dur > 0 && dur - (Number(d.cuotas_facturadas) || 0) <= 2 && (can === 'curso' || can === 'finalizada');
   }
+  // Nueva factura (09/12/2026): sólo lo que tiene algo pendiente: saldo a facturar, abono vigente o factura sin cobrar.
+  // Así quedan afuera prospectos, rechazados y lo 100 % cobrado. La nota de crédito también ve lo ya facturado.
+  function esNC() { return /nota de cr/i.test(v('cb-tipo')); }
+  function vigente(d) {
+    var can = _canonSol(d.estado_id);
+    if (d.es_rechazado || can === 'rechazada') return false;
+    if (esNC()) return Number(d.facturado) > 0;
+    return !!d.es_facturable && (!!C.pend[d.id] || (d.es_mantenimiento ? can === 'curso' || can !== 'finalizada' && !!C.mens[d.id] : !!C.sal[d.id]));
+  }
+  function proyectosDe(emp) { return C.proys.filter(function (p) { return p.empresa_id === emp && (C.modo !== 'factura' || desarrollosDe(p.id).length > 0); }); }
+  // Los clientes del desplegable; si el elegido ya no tiene nada para mostrar, se vacía
+  function pintarEmps(sel) {
+    var L = Object.keys(C.emp).filter(function (e) { return C.modo !== 'factura' || proyectosDe(C.emp[e]).length > 0; }).sort(function (a, b) { return a.localeCompare(b, 'es'); });
+    $('cb-emp').innerHTML = '<option value="">— Elegí el cliente —</option>' + L.map(function (e) { return '<option' + (e === sel ? ' selected' : '') + '>' + esc(e) + '</option>'; }).join('');
+    return L.indexOf(sel) >= 0;
+  }
+  // Cambió el tipo o se guardó: se rehacen las listas y se conserva lo elegido que siga disponible
+  function relistar() {
+    if (C.modo !== 'factura') return;
+    var ok = function (l) { return !l.item || desarrollosDe(l.proy).some(function (d) { return d.id === l.item; }); };
+    if (!pintarEmps(v('cb-emp'))) { C.lin = []; C.ed = nueva(); }
+    C.lin = C.lin.filter(ok);
+    if (!ok(C.ed) || C.ed.proy && !desarrollosDe(C.ed.proy).length) C.ed = nueva();
+    pintarRs(); pintarFilas();
+  }
   // Los desarrollos facturables del proyecto («en cuanto inicio el desarrollo puedo cobrar»: Aprobado no entra)
-  function desarrollosDe(proy) { return Object.keys(C.devs).map(function (k) { return C.devs[k]; }).filter(function (d) { return d.proyecto_id === proy && (d.id === C.fijo || !d.es_rechazado && (d.es_facturable || renovable(d))); }); }
+  function desarrollosDe(proy) { return Object.keys(C.devs).map(function (k) { return C.devs[k]; }).filter(function (d) { return d.proyecto_id === proy && (d.id === C.fijo || (C.modo === 'factura' ? vigente(d) : !d.es_rechazado && (d.es_facturable || renovable(d)))); }); }
   function sugerir(l) {
     var d = C.devs[l.item], m = C.mens[l.item], cob = C.cob[l.item] || { max: 0, ultimo: 0 }; if (!d) return;
     var cuota = Number(d.cuota) || 0, saldo = Math.max(0, Number(d.saldo) || 0), cuotas = Number(d.cuotas) || 0;
@@ -189,7 +219,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
   }
   function opcion(val, txt, sel) { return '<option value="' + esc(val) + '"' + (val === sel ? ' selected' : '') + '>' + esc(txt) + '</option>'; }
   function pintarFilas() {
-    var id = C.emp[v('cb-emp')], ps = C.proys.filter(function (p) { return p.empresa_id === id; });
+    var id = C.emp[v('cb-emp')], ps = proyectosDe(id);
     if (!id) { $('cb-filas').innerHTML = '<div class="ui-nota-t u-mb6">Elegí el cliente.</div>'; total(); return; }
     // Fila de carga (C.ed): se elige, se ve el monto y se agrega a la lista de abajo (19/11/2026)
     var l = C.ed, sols = l.proy ? desarrollosDe(l.proy) : [], d = C.devs[l.item], ipc = C.ipc[l.item];
@@ -247,7 +277,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       b.disabled = true;
       var r = await db().rpc('renovar_mantenimiento', { did: l.item, duracion: dur, cuota_nueva: cu });
       if (r.error) { b.disabled = false; return toast(r.error.message, 'err'); }
-      await cargar(); l.item = r.data.id; l.ren = false; sugerir(l); pintarFilas();
+      await cargar(); if (C.modo === 'factura') C.fijo = r.data.id; l.item = r.data.id; l.ren = false; sugerir(l); pintarFilas();
       toast('Renovado: nueva línea ' + r.data.id, 'ok'); if (C.onSave) C.onSave();
     }
   }
@@ -304,7 +334,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     C.leido = L;
     if (d.tipo) {
       if (![].some.call($('cb-tipo').options, function (o) { return o.value === d.tipo; })) $('cb-tipo').insertAdjacentHTML('beforeend', '<option>' + esc(d.tipo) + '</option>');
-      $('cb-tipo').value = d.tipo;
+      $('cb-tipo').value = d.tipo; relistar();
     }
     if (d.numero) $('cb-nro').value = d.numero;
     if (d.fecha) $('cb-fecha').value = d.fecha;
@@ -315,7 +345,9 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       if (R.length === 1) { rz = R[0]; if (d.receptor_cuit) extra.push('El CUIT de la factura (' + d.receptor_cuit + ') no es el cargado en ' + rz.nombre + ' (' + (rz.cuit || 'vacío') + ')'); }
     }
     var emp = rz && Object.keys(C.emp).find(function (e) { return C.emp[e] === rz.empresa_id; });
-    if (emp) {
+    if (emp && ![].some.call($('cb-emp').options, function (o) { return o.value === emp; })) {
+      extra.push(emp + ' no tiene nada pendiente de facturar ni de cobrar: revisá el estado o el saldo del proyecto');
+    } else if (emp) {
       $('cb-emp').value = emp; C.lin = []; C.ed = nueva(); pintarRs();
       var i = razones().indexOf(rz); if ($('cb-razon') && i >= 0) $('cb-razon').value = String(i);
       if (C.ia && !/nota de cr/i.test(d.tipo)) proponerLinea(d.total);
@@ -349,11 +381,10 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     C.modo = modo; C.onSave = (opts || {}).onSave || null; C.ia = !!(opts || {}).ia; C.manual = !!(opts || {}).manual; ctx = ctx || {};
     try {
       await cargar();
-      var emps = Object.keys(C.emp).sort(function (a, b) { return a.localeCompare(b, 'es'); }), d0 = C.devs[ctx.item_id], p0 = d0 && C.proys.find(function (p) { return p.id === d0.proyecto_id; });
+      var emps = Object.keys(C.emp), d0 = C.devs[ctx.item_id], p0 = d0 && C.proys.find(function (p) { return p.id === d0.proyecto_id; });
       var e0 = ctx.empresa || (p0 && emps.find(function (e) { return C.emp[e] === p0.empresa_id; })) || '';
-      C.lin = []; C.ed = nueva(); C.fijo = ''; C.cid = '';
+      C.lin = []; C.ed = nueva(); C.fijo = d0 && modo === 'factura' ? d0.id : ''; C.cid = '';   // lo que se abrió desde su línea siempre está
       if (d0) { C.ed.proy = d0.proyecto_id; C.ed.item = d0.id; sugerir(C.ed); }
-      $('cb-emp').innerHTML = '<option value="">— Elegí el cliente —</option>' + emps.map(function (e) { return '<option' + (e === e0 ? ' selected' : '') + '>' + esc(e) + '</option>'; }).join('');
       var pago = modo === 'pago', ed = modo === 'editar';
       $('cb-tit').textContent = pago ? 'Registrar pago' : ed ? 'Editar factura' : C.ia ? 'Nueva factura · revisá y corregí' : 'Nueva factura';
       $('cb-fc').hidden = pago; $('cb-adj').hidden = pago; $('cb-forma-w').hidden = !pago; $('cb-otra').hidden = pago || ed;
@@ -361,7 +392,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       C.leido = null; $('cb-leido').hidden = true; $('cb-leido').innerHTML = '';
       // Nueva factura sin fecha de depósito: el pago se registra después, con Registrar pago (12/11/2026)
       $('cb-dep-w').hidden = !pago; $('cb-dep-l').innerHTML = 'Fecha del pago <span class="req">*</span>';
-      $('cb-nro').value = ''; $('cb-tipo').value = 'Factura C'; $('cb-mon').value = 'ARS';
+      $('cb-nro').value = ''; $('cb-tipo').value = 'Factura C'; $('cb-mon').value = 'ARS'; pintarEmps(e0);
       $('cb-fecha').value = C.ia ? '' : isoMas(0); $('cb-dep').value = pago ? isoMas(0) : '';
       $('cb-info').textContent = pago ? 'Queda como cobro sin comprobante, con el pago ya registrado. La factura se puede cargar después.'
                                       : '';
@@ -487,7 +518,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       toast(pago ? 'Pago registrado' : 'Factura guardada · ' + r.data.filas + ' fila(s)', 'ok');
       if (C.onSave) C.onSave();
       if (!pago && !nc) await ofrecerMail(P, total, rs, pdfId);
-      if (otra) { $('cb-nro').value = ''; C.archivo = null; $('cb-file').value = ''; $('cb-adj-t').textContent = FC_TXT; $('cb-adj-b').textContent = 'elegí el archivo'; C.leido = null; $('cb-leido').hidden = true; await cargar(); C.lin = []; C.ed = nueva(); pintarFilas(); }
+      if (otra) { $('cb-nro').value = ''; C.archivo = null; $('cb-file').value = ''; $('cb-adj-t').textContent = FC_TXT; $('cb-adj-b').textContent = 'elegí el archivo'; C.leido = null; $('cb-leido').hidden = true; await cargar(); C.fijo = ''; C.lin = []; C.ed = nueva(); relistar(); pintarFilas(); }
       else closeM('m-cobro');
     } catch (e) { toast(e.message, 'err'); }
     fin();
