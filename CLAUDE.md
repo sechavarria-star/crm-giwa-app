@@ -151,6 +151,8 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Análisis: sólo desarrollos aprobados, sin IDs y con fecha de venta.
 
 **Administración**
+- Facturación tiene dos cargas: «Carga manual» abre Nueva factura para completar (el adjunto no se lee) y «Carga con IA» pide el archivo,
+  lo lee y la abre completa para corregir (`abrirFacturaIA`). Propone el desarrollo sólo si hay uno posible. «Facturar» por línea sigue igual.
 - Nueva factura: Cliente y, por línea, Proyecto, Desarrollo, Concepto, Cuota y Monto. Aprobado sin arrancar no aparece: se factura al iniciar.
 - Registrar pago es por línea. Recibo cuenta 0 y Nota de crédito resta (`signo_comprobante`).
 - El PDF va a la carpeta de Drive de quien factura y el mail queda como borrador en Gmail: nunca se envía solo.

@@ -900,8 +900,8 @@
     if (_montado !== 'admin') return;             // se terminó de leer con otro módulo en pantalla
     marcarSub(A.sub);
     var cab = uiHd((SUBS.find(function (s) { return s[0] === A.sub; }) || ['', 'Administración'])[1], NOTAS[A.sub] || NOTAS.dash);
-    // Nueva factura arriba a la derecha, en el encabezado (14/11/2026)
-    if (A.sub === 'fact') { el.innerHTML = uiHd('Facturación', NOTAS.fact, '<button class="btn bp sm" data-adm="cb-fact">' + ico('factura') + ' Nueva factura</button>') + htmlFact(); return; }
+    // Carga manual (ventana vacía) o Carga con IA (se lee el archivo y se corrige), en el encabezado (09/12/2026)
+    if (A.sub === 'fact') { el.innerHTML = uiHd('Facturación', NOTAS.fact, '<button class="btn bg sm" data-adm="cb-manual">' + ico('editar') + ' Carga manual</button> <button class="btn bp sm" data-adm="cb-ia">' + ico('subir') + ' Carga con IA</button>') + htmlFact(); return; }
     if (A.sub === 'gastos') { el.innerHTML = cab + htmlGastos(A.d); return; }
     if (A.sub === 'prov') { el.innerHTML = cab + '<div id="prov-c"><div class="loading"><div class="spin"></div></div></div>'; provPintar(); return; }
     if (A.sub === 'idx' && A.idx) { el.innerHTML = cab + htmlIdx(); return; }
@@ -959,6 +959,8 @@
       var b = ev.target.closest('[data-adm]'); if (!b) return;
       var a = b.getAttribute('data-adm'), id = b.getAttribute('data-id');
       if (a.indexOf('fa-') === 0) return accionFact(el, a, id);
+      if (a === 'cb-manual') return abrirFactura({}, { manual: true, onSave: refrescar });
+      if (a === 'cb-ia') return abrirFacturaIA({ onSave: refrescar });
       if (a === 'cb-fact') return abrirFactura({ item_id: id || '' }, { onSave: refrescar });
       if (a === 'aj-ipc') return abrirAjusteIPC({ item_ids: [id], onSave: refrescar });
       if (a === 'cb-pago') return abrirPago({ item_id: id || '' }, { onSave: refrescar });

@@ -2,6 +2,8 @@
    cobro.js · Nueva factura y Registrar pago (27/10/2026)
    ──────────────────────────────────────────────────────────────────────
      abrirFactura(ctx, opts)   la factura emitida (= Cargar factura del Apps Script)
+     abrirFacturaIA(opts)      Carga con IA (09/12/2026): se sube el archivo, se lee y abre Nueva factura completa
+                               para corregir. Carga manual = abrirFactura con opts.manual: el adjunto no se lee
      abrirPago(ctx, opts)      el cobro sin factura: «me pagó tanto» y listo
      abrirEditarCobro(cid, opts) el mismo modal con un cobro sin pagar, una sola línea (03/12/2026):
                                guarda con crm_giwa.editar_cobro; uno ya pagado no se edita
@@ -93,7 +95,7 @@ function htmlLeido(L, extra) {
 window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
 
 (function () {
-  var C = { modo: 'factura', lin: [], ed: { proy: '', item: '', concepto: '', cuota: 1, monto: 0, ren: false }, devs: {}, proys: [], mens: {}, cob: {}, ipc: {}, onSave: null, rs: [], archivo: null, emp: {}, tc: 0, leido: null };
+  var C = { modo: 'factura', lin: [], ed: { proy: '', item: '', concepto: '', cuota: 1, monto: 0, ren: false }, devs: {}, proys: [], mens: {}, cob: {}, ipc: {}, onSave: null, rs: [], archivo: null, emp: {}, tc: 0, leido: null, ia: false, manual: false };
   function $(id) { return document.getElementById(id); }
   function v(id) { return String(($(id) || {}).value || '').trim(); }
 
@@ -114,7 +116,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
           '<div class="fg" id="cb-dep-w"><label class="fl ft-lbl" for="cb-dep" id="cb-dep-l">Fecha del pago</label><input class="fc" type="date" id="cb-dep"></div>' +
           '<div class="fg"><span class="fl ft-lbl">Total</span><div class="m cb-total" id="cb-total">—</div><div class="ui-num ui-p-usd u-s11" id="cb-usd"></div></div></div>' +
         '<div class="fg" id="cb-forma-w" hidden><label class="fl ft-lbl" for="cb-forma">Forma de pago</label><select class="fc" id="cb-forma"><option>Transferencia</option><option>Efectivo</option></select></div>' +
-        '<div class="cb-adj" id="cb-adj"><input type="file" id="cb-file" accept="' + FC_ACEPTA + '" hidden><span id="cb-adj-t">' + FC_TXT + '</span>' +
+        '<div class="cb-adj" id="cb-adj"><input type="file" id="cb-file" class="ui-arch-inp" accept="' + FC_ACEPTA + '" hidden><span id="cb-adj-t">' + FC_TXT + '</span>' +
           '<button type="button" class="ui-lnk ui-azul" id="cb-adj-b">elegí el archivo</button></div>' +
         '<div class="u-mb12" id="cb-leido" hidden></div>' +
         '<div class="ft-info" id="cb-info"></div>' +
@@ -227,7 +229,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     var l = C.ed, c = ev.target.getAttribute('data-c');
     if (c === 'concepto') l.concepto = ev.target.value;
     if (c === 'cuota') l.cuota = Number(ev.target.value) || 1;
-    if (c === 'monto') l.monto = Number(ev.target.value) || 0;
+    if (c === 'monto') { l.monto = Number(ev.target.value) || 0; if (C.ia) total(); }
   }
   async function clicLinea(ev) {
     var b = ev.target.closest('[data-acc]'); if (!b) return;
@@ -264,7 +266,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
   var ARCA_URL = 'https://auth.afip.gob.ar/contribuyente_/login.xhtml';
   function pintarArca() {
     var box = $('cb-arca'), rs = razonSel(); if (!box) return;
-    box.hidden = C.modo === 'pago' || !v('cb-emp') || !rs;
+    box.hidden = C.modo === 'pago' || C.ia || !v('cb-emp') || !rs;   // con IA la factura ya está emitida
     if (box.hidden) { box.innerHTML = ''; return; }
     var P = partes(), t = P.reduce(function (a, p) { return a + p.monto; }, 0);
     var fila = function (lbl, val, num) {
@@ -280,9 +282,21 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     if (!f) return;
     if (!fcArchivoOk(f)) return toast('Tiene que ser un PDF o una imagen (JPG, PNG)', 'err');
     C.archivo = f; $('cb-adj-t').textContent = f.name + ' · '; $('cb-adj-b').textContent = 'cambiar';
+    if (C.manual) return;   // Carga manual: se adjunta, no se lee
     C.leido = null; $('cb-leido').hidden = false; $('cb-leido').innerHTML = '<div class="u-s11-mt">Leyendo la factura…</div>';
     try { aplicarLeido(await leerFactura(f, false)); }
     catch (e) { $('cb-leido').innerHTML = '<div class="u-s11 ui-p-pendiente">' + esc(e.message) + ' · completá los datos a mano.</div>'; }
+  }
+  // Con IA, el desarrollo se propone si es el único con algo a facturar o el único con ese importe; si no, se elige a mano
+  function proponerLinea(total) {
+    var id = C.emp[v('cb-emp')], L = [];
+    C.proys.filter(function (p) { return p.empresa_id === id; }).forEach(function (p) { L = L.concat(desarrollosDe(p.id)); });
+    L = L.filter(function (d) { return d.es_mantenimiento ? !!C.mens[d.id] : Number(d.saldo) > 1; });
+    if (L.length > 1) L = L.filter(function (d) {
+      var m = d.es_mantenimiento ? C.mens[d.id].monto : Number(d.cuota) || d.saldo; return total > 0 && Math.abs(Number(m) - total) <= 1;
+    });
+    if (L.length !== 1) return;
+    C.ed.proy = L[0].proyecto_id; C.ed.item = L[0].id; sugerir(C.ed);
   }
   // Lo leído completa el modal; el cliente sale del CUIT del receptor (razones_sociales)
   function aplicarLeido(L) {
@@ -296,14 +310,19 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     if (d.fecha) $('cb-fecha').value = d.fecha;
     if (d.moneda) $('cb-mon').value = d.moneda;
     var rz = d.receptor_cuit ? C.rs.filter(function (x) { return String(x.cuit || '').replace(/\D/g, '') === d.receptor_cuit; })[0] : null;
+    if (!rz && C.ia && d.receptor_razon_social) {   // el CUIT no coincide: la razón social exacta, si hay una sola
+      var nom = function (s) { return _normEst(s).replace(/[^a-z0-9]/g, ''); }, R = C.rs.filter(function (x) { return nom(x.nombre) === nom(d.receptor_razon_social); });
+      if (R.length === 1) { rz = R[0]; if (d.receptor_cuit) extra.push('El CUIT de la factura (' + d.receptor_cuit + ') no es el cargado en ' + rz.nombre + ' (' + (rz.cuit || 'vacío') + ')'); }
+    }
     var emp = rz && Object.keys(C.emp).find(function (e) { return C.emp[e] === rz.empresa_id; });
     if (emp) {
       $('cb-emp').value = emp; C.lin = []; C.ed = nueva(); pintarRs();
       var i = razones().indexOf(rz); if ($('cb-razon') && i >= 0) $('cb-razon').value = String(i);
+      if (C.ia && !/nota de cr/i.test(d.tipo)) proponerLinea(d.total);
     } else if (d.receptor_cuit) extra.push('El receptor (CUIT ' + d.receptor_cuit + ') no es un cliente cargado: si es de un proveedor, va en Gastos');
     C.leido.extra = extra;
     pintarFilas();
-    $('cb-leido').innerHTML = htmlLeido(L, extra);
+    $('cb-leido').innerHTML = (C.ia && (d.receptor_razon_social || d.receptor_cuit) ? '<div class="u-s11">A nombre de ' + esc(d.receptor_razon_social || '—') + (d.receptor_cuit ? ' · CUIT <span class="ui-num">' + esc(d.receptor_cuit) + '</span>' : '') + '</div>' : '') + htmlLeido(L, extra);
   }
   // Lo que no cierra entre lo leído y lo que se va a guardar
   function inconsistencias() {
@@ -313,8 +332,9 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     if (d.moneda && d.moneda !== v('cb-mon')) out.push('La factura está en ' + d.moneda + ' y se guarda en ' + v('cb-mon'));
     return out;
   }
+  // Con IA, la línea propuesta vale sin «Agregar» mientras la lista esté vacía
   function partes() {
-    return (C.modo === 'editar' ? [C.ed] : C.lin).filter(function (l) { return l.monto > 0 && l.item; }).map(function (l) {
+    return (C.modo === 'editar' || C.ia && !C.lin.length ? [C.ed] : C.lin).filter(function (l) { return l.monto > 0 && l.item; }).map(function (l) {
       return { proy_id: l.proy, item_id: l.item, monto: l.monto, cuota_nro: l.cuota, concepto: l.concepto.trim() };
     });
   }
@@ -326,7 +346,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
   }
 
   async function abrir(modo, ctx, opts) {
-    C.modo = modo; C.onSave = (opts || {}).onSave || null; ctx = ctx || {};
+    C.modo = modo; C.onSave = (opts || {}).onSave || null; C.ia = !!(opts || {}).ia; C.manual = !!(opts || {}).manual; ctx = ctx || {};
     try {
       await cargar();
       var emps = Object.keys(C.emp).sort(function (a, b) { return a.localeCompare(b, 'es'); }), d0 = C.devs[ctx.item_id], p0 = d0 && C.proys.find(function (p) { return p.id === d0.proyecto_id; });
@@ -335,21 +355,22 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       if (d0) { C.ed.proy = d0.proyecto_id; C.ed.item = d0.id; sugerir(C.ed); }
       $('cb-emp').innerHTML = '<option value="">— Elegí el cliente —</option>' + emps.map(function (e) { return '<option' + (e === e0 ? ' selected' : '') + '>' + esc(e) + '</option>'; }).join('');
       var pago = modo === 'pago', ed = modo === 'editar';
-      $('cb-tit').textContent = pago ? 'Registrar pago' : ed ? 'Editar factura' : 'Nueva factura';
+      $('cb-tit').textContent = pago ? 'Registrar pago' : ed ? 'Editar factura' : C.ia ? 'Nueva factura · revisá y corregí' : 'Nueva factura';
       $('cb-fc').hidden = pago; $('cb-adj').hidden = pago; $('cb-forma-w').hidden = !pago; $('cb-otra').hidden = pago || ed;
       C.archivo = null; $('cb-file').value = ''; $('cb-adj-t').textContent = FC_TXT; $('cb-adj-b').textContent = 'elegí el archivo';
       C.leido = null; $('cb-leido').hidden = true; $('cb-leido').innerHTML = '';
       // Nueva factura sin fecha de depósito: el pago se registra después, con Registrar pago (12/11/2026)
       $('cb-dep-w').hidden = !pago; $('cb-dep-l').innerHTML = 'Fecha del pago <span class="req">*</span>';
       $('cb-nro').value = ''; $('cb-tipo').value = 'Factura C'; $('cb-mon').value = 'ARS';
-      $('cb-fecha').value = isoMas(0); $('cb-dep').value = pago ? isoMas(0) : '';
+      $('cb-fecha').value = C.ia ? '' : isoMas(0); $('cb-dep').value = pago ? isoMas(0) : '';
       $('cb-info').textContent = pago ? 'Queda como cobro sin comprobante, con el pago ya registrado. La factura se puede cargar después.'
                                       : '';
       if (ed) editarCargar(ctx.c);
       pintarRs(); pintarFilas();
       if (ed) { var ir = razones().findIndex(function (x) { return x.nombre === ctx.c.razon_social_fc; }); if ($('cb-razon') && ir >= 0) { $('cb-razon').value = String(ir); pintarArca(); } }
-      if (!pago && !ed) proxNro();
+      if (!pago && !ed && !C.ia) proxNro();   // con IA, lo que no se leyó queda vacío
       openM('m-cobro');
+      return true;
     } catch (e) { toast('No se pudo abrir: ' + e.message, 'err'); }
   }
   // Número sugerido (16/11/2026): la última Factura de quien factura + 1, en su punto de venta (0005-00000050)
@@ -362,6 +383,37 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     inp.value = String(Number(pv)).padStart(4, '0') + '-' + String(max + 1).padStart(8, '0');
   }
   window.abrirFactura = function (ctx, opts) { return abrir('factura', ctx, opts); };
+  // Carga con IA (09/12/2026): primero el archivo; leído, abre Nueva factura completa. Si no se pudo leer, sigue a mano con el adjunto
+  window.abrirFacturaIA = function (opts) {
+    var m = armarModal('m-cobro-ia', 'Carga con IA', '<div class="cb-adj cb-adj-g" id="ci-z"></div>', '<button class="btn bg" data-cerrar="m-cobro-ia">Cancelar</button>');
+    var z = $('ci-z'), vez = C.vezIA = (C.vezIA || 0) + 1, leyendo = false;
+    var vivo = function () { return vez === C.vezIA && m.classList.contains('open'); };   // se cerró mientras leía: no abre nada
+    function pedir(error, f) {
+      leyendo = false;
+      z.innerHTML = (error ? '<div class="ui-p-pendiente">' + esc(error) + '</div>' : '') + '<div>Arrastrá la factura acá</div><div class="u-s11">PDF, JPG o PNG</div>' +
+        '<input type="file" id="ci-file" class="ui-arch-inp" accept="' + FC_ACEPTA + '" hidden><div class="cb-adj-ac"><button type="button" class="btn bp sm" id="ci-b">' + (error ? 'Elegir otro archivo' : 'Elegir archivo') + '</button>' +
+        (f ? '<button type="button" class="btn bg sm" id="ci-m">Cargar a mano con este archivo</button>' : '') + '</div>';
+      $('ci-b').onclick = function () { $('ci-file').click(); };
+      $('ci-file').onchange = function () { leer(this.files[0]); };
+      if (f) $('ci-m').onclick = async function () { closeM('m-cobro-ia'); if (await abrir('factura', {}, Object.assign({}, opts, { manual: true }))) elegirPdf(f); };
+    }
+    async function leer(f) {
+      if (!f || leyendo) return;
+      if (!fcArchivoOk(f)) return toast('Tiene que ser un PDF o una imagen (JPG, PNG)', 'err');
+      leyendo = true; delete m.dataset.sucio; z.innerHTML = '<div class="spin"></div><div>Leyendo ' + esc(f.name) + '…</div>';
+      var L;
+      try { L = await leerFactura(f, false); } catch (e) { if (vivo()) pedir(e.message, f); return; }
+      if (!vivo()) return;
+      closeM('m-cobro-ia');
+      if (!(await abrir('factura', {}, Object.assign({}, opts, { ia: true })))) return;
+      C.archivo = f; $('cb-adj-t').textContent = f.name + ' · '; $('cb-adj-b').textContent = 'cambiar'; $('cb-leido').hidden = false;
+      aplicarLeido(L);
+    }
+    z.ondragover = function (e) { e.preventDefault(); z.classList.add('on'); };
+    z.ondragleave = function () { z.classList.remove('on'); };
+    z.ondrop = function (e) { e.preventDefault(); z.classList.remove('on'); leer(e.dataTransfer.files[0]); };
+    pedir(); openM('m-cobro-ia');
+  };
   // Editar un cobro sin pagar (03/12/2026): el mismo modal, con sus datos y una sola línea
   window.abrirEditarCobro = async function (cid, opts) {
     var r = await db().from('cobros').select('*').eq('id', cid).maybeSingle();
@@ -409,10 +461,11 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     if (C.modo === 'editar') return guardarEdicion();
     var pago = C.modo === 'pago', P = partes(), nc = !pago && /nota de cr/i.test(v('cb-tipo'));
     if (!v('cb-emp')) return toast('Elegí el cliente', 'err');
-    if (C.ed.item) return toast('Agregá la línea o vaciala', 'err');
+    if (C.ed.item && !(C.ia && !C.lin.length)) return toast('Agregá la línea o vaciala', 'err');
     if (!P.length) return toast('Agregá al menos un concepto', 'err');
     if (pago && !v('cb-dep')) return toast('Falta la fecha del pago', 'err');
     if (!pago && !v('cb-nro')) return toast('Falta el número de la factura', 'err');
+    if (C.ia && !v('cb-fecha')) return toast('Falta la fecha de la factura', 'err');
     var total = P.reduce(function (a, p) { return a + p.monto; }, 0), rs = razonSel();
     if (!pago && C.leido && C.leido.cargada) return toast('Este comprobante ya está cargado', 'err');
     var inc = pago ? [] : inconsistencias();

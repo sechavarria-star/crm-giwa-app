@@ -450,6 +450,8 @@ input.ui-monto { text-align: right; font-family: var(--f-num); }
 /* Nueva factura: el concepto de cada línea y la zona del PDF (03/11/2026) */
 .cb-concepto { margin-top: var(--e1); }
 .cb-adj { border: 1px dashed var(--marco); border-radius: var(--r); padding: var(--e3); font-size: var(--t-m); color: var(--texto2); text-align: center; margin-bottom: var(--e3); }
+.cb-adj-g { display: grid; justify-items: center; gap: var(--e2); padding: var(--e5); margin-bottom: 0; border-color: var(--brillo); }   /* Carga con IA (09/12/2026) */
+.cb-adj-ac { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--e2); margin-top: var(--e2); }
 .cb-adj.on { border-color: var(--brillo); background: var(--suave-brillo); }
 
 /* Facturación: una sola fila de títulos y las mismas columnas en cada proyecto (03/11/2026) */
