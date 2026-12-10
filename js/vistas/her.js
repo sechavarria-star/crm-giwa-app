@@ -32,10 +32,11 @@
 
   async function cargar() {
     var q = await Promise.all([db().from('v_tipo_cambio_hoy').select('valor,fecha').maybeSingle(),
-      db().from('contrataciones').select('id,producto,costo_usd').eq('categoria', 'Canales').order('id')]), r = q[0];
+      db().from('contrataciones').select('id,producto,costo_usd').eq('categoria', 'Canales').order('id'),
+      db().from('tarifas_fuentes').select('leida').eq('formato', 'meta').order('leida').limit(1)]), r = q[0];
     if (r.error || q[1].error) throw new Error((r.error || q[1].error).message);
     var v = Number(r.data && r.data.valor);
-    DM = { tc: v || 0, fecha: v ? r.data.fecha : '', tar: q[1].data || [], ok: true };
+    DM = { tc: v || 0, fecha: v ? r.data.fecha : '', tar: q[1].data || [], tarFecha: ((q[2].data || [])[0] || {}).leida || '', ok: true };
   }
   function $(id) { return document.getElementById(id); }
   function put(id, h) { var e = $(id); if (e) e.innerHTML = h; }
@@ -280,7 +281,7 @@
     if (S.sub === 'mejoras') return pintarMejoras(el);
     if (S.sub === 'fun') return FUN.pintar(el);   // vistas/fun.js (20/11/2026)
     marcarSub('meta');
-    MSJ.montar(el, { tc: DM.tc, tcFecha: DM.fecha, contrataciones: DM.tar });
+    MSJ.montar(el, { tc: DM.tc, tcFecha: DM.fecha, tarFecha: DM.tarFecha, contrataciones: DM.tar });
   }
 
   VISTAS.her = async function (el, op) {

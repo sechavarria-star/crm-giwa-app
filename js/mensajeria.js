@@ -10,7 +10,6 @@
 var MSJ = (function () {
   var GRATIS = 1000, REGISTRO = 2, CAMBIOS = 0.15;   // REGISTRO: mensajes que se ahorra el recurrente · CAMBIOS: parte de los contactos
   var TAR = [['srv', 'Servicio', /whatsapp.*servicio/i], ['util', 'Utilidad', /whatsapp.*utilidad/i], ['sms', 'SMS', /\bsms\b/i], ['rcs', 'RCS', /\brcs\b/i]];
-  var REF = { sms: 0.05, rcs: 0.03 };   // USD a confirmar: sólo para simular, mientras no estén en Contrataciones
   var DIAS = [[22, 'lunes a viernes'], [26, 'lunes a sábado'], [30, 'todos los días']];
   var CX = [[4, 'Simple'], [7, 'Estándar'], [10, 'Complejo']];
   var CK = [['r24', 'Recordatorio 24 h antes'], ['r2', '2.º recordatorio 2 h antes'], ['rep', 'Cambios fuera de las 24 h (15 % de los contactos)'], ['enc', 'Encuesta posterior']];
@@ -93,7 +92,7 @@ var MSJ = (function () {
   function tarifas(L) {
     var t = {};
     TAR.forEach(function (x) { var c = (L || []).filter(function (k) { return x[2].test(k.producto || ''); })[0];
-      t[x[0]] = { cid: c ? c.id : '', v: c ? num(c.usd != null ? c.usd : c.costo_usd) : O.aplicar ? 0 : REF[x[0]] || 0, conf: c ? /confirmar/i.test(c.producto) : !!REF[x[0]] }; });
+      t[x[0]] = { cid: c ? c.id : '', v: c ? num(c.usd != null ? c.usd : c.costo_usd) : 0, conf: !!c && /confirmar/i.test(c.producto) }; });
     return t;
   }
 
@@ -167,10 +166,10 @@ var MSJ = (function () {
   }
   function htmlDatos() {
     return '<div class="u-row8 msj-datos"><span>Dólar BCRA <span id="ms-vtc"></span></span><span>Servicio <span id="ms-vsrv"></span></span><span>Utilidad <span id="ms-vutil"></span></span>' +
-      '<span class="ui-p-pendiente">Tarifas de Meta sujetas a confirmación oficial</span>' +
+      (O.tarFecha ? '<span' + (Date.now() - new Date(O.tarFecha) > 3 * 864e5 ? ' class="ui-p-pendiente"' : '') + '>Tarifas oficiales de Meta al ' + m(ff(new Date(O.tarFecha).toLocaleDateString('en-CA'))) + '</span>' : '') +
       (O.aplicar ? '' : '<button type="button" class="ui-lnk ui-azul u-mla" data-ms-ed="1">' + (S.edita ? 'Volver a los valores del CRM' : 'Editar') + '</button>') + '</div>' +
       (S.edita ? '<div class="msj-edit">' + campo('e-tc', 'Dólar (ARS)', inp('e-tc', T.tc || '')) + TAR.map(function (x) { return campo('e-' + x[0], x[1] + ' (USD)', inp('e-' + x[0], T[x[0]].v || '')); }).join('') + '</div>' +
-        '<div class="ui-nota-t u-mb10">Sólo para simular: no se guarda.</div>' : '');
+        '<div class="ui-nota-t u-mb10">Sólo para simular: no se guarda. Las de WhatsApp y SMS se actualizan solas; RCS se cambia en Configuración › Tipos de gastos.</div>' : '');
   }
 
   function pintar() {
@@ -229,7 +228,7 @@ var MSJ = (function () {
   }
 
   return {
-    // o: { tc, tcFecha, contrataciones, estado, aplicar (dentro del Cotizador), alCalcular }
+    // o: { tc, tcFecha, tarFecha (última lectura de la tarifa oficial), contrataciones, estado, aplicar (dentro del Cotizador), alCalcular }
     montar: function (el, o) {
       O = o || {}; B = Object.assign({ tc: num(O.tc) }, tarifas(O.contrataciones)); T = Object.assign({}, B);
       S = Object.assign(inicial(O.estado && RUB[O.estado.rub] ? O.estado.rub : 'salud'), O.estado || {}, { tab: 'calc' });

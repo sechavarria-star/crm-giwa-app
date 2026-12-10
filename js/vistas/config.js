@@ -41,7 +41,7 @@
   ];
   var NUMS = [['tc_default', 'TC Default ARS/USD'], ['ganancia_default', 'Ganancia default %'], ['dias_pago_proveedor', 'Días para pagar a un proveedor (si la factura no dice)']];
   var CATS = ['Talento', 'Infraestructura', 'Consumo (IA)', 'Canales', 'Externo', 'AFIP'];
-  var UNIS = ['Hora', 'Mensual', 'Total', '1M tokens'];
+  var UNIS = ['Hora', 'Mensual', 'Total', '1M tokens', 'Mensaje'];
   var SUBS = [['listas', 'Listas'], ['vh', 'Valor hora y targets'], ['gastos', 'Tipos de gastos'], ['usu', 'Usuarios'], ['telegram', 'Telegram'], ['diag', 'Diagnóstico'], ['otros', 'Más']];
   var C = { usu: [], admin: false, sub: 'listas', cfg: {}, desc: {}, clave: {}, vh: null, vhl: {}, cont: [], tc: 0, q: '', tab: 'clientes', num: {} };
 
@@ -158,14 +158,15 @@
     });
     var h = '<div class="u-row8 u-mb10"><div class="sw u-f1"><input class="fc" id="cf-q" placeholder="Buscar contratación..." value="' + esc(C.q) + '" aria-label="Buscar contratación"></div>' +
       '<button class="ui-btn ui-p" data-cfg="cont" data-id="">' + ico('mas') + ' Nueva contratación</button></div>' +
-      '<div class="ui-nota-t u-mb10">Recursos y servicios contratados por categoría. Editá el monto en ARS o USD: el que no cargues se calcula solo al TC actual.</div>';
+      '<div class="ui-nota-t u-mb10">Recursos y servicios contratados por categoría. Editá el monto en ARS o USD: el que no cargues se calcula solo al TC actual. Las tarifas de WhatsApp y SMS se actualizan solas una vez por día.</div>';
     if (!ord.length) return h + '<div class="empty">' + (C.cont.length ? 'Nada coincide con la búsqueda.' : 'Sin contrataciones. Agregá la primera.') + '</div>';
     return h + '<div class="gauto">' + ord.sort().map(function (c) {
       return '<div class="ui-tarjeta u-p0"><div class="u-row8 u-p1214"><span class="sec u-f1">' + esc(c) + '</span><span class="u-s10-mt">' + by[c].length + ' ítem' + (by[c].length === 1 ? '' : 's') + '</span></div>' +
         by[c].map(function (r) {
-          var usd = Number(r.costo_usd) || 0, ars = Number(r.costo_ars) || 0;
+          var usd = Number(r.costo_usd) || 0, msj = r.unidad === 'Mensaje' && usd > 0, ars = msj ? usd * C.tc : Number(r.costo_ars) || 0;   // por mensaje: USD al TC de hoy, con decimales
+          var dec = function (n, a, b) { return n.toLocaleString('es-AR', { minimumFractionDigits: a, maximumFractionDigits: b }); };
           return '<div class="rowb u-row8 u-p1214"><div class="u-f1m"><div class="u-fw6">' + esc(r.producto) + (r.nivel ? ' <span class="u-s10-mt">· ' + esc(r.nivel) + '</span>' : '') + (r.tipo === 'Interno' ? ' <span class="u-s10-mt">· Interno</span>' : '') + '</div>' +
-            '<div class="u-s10-mt">' + esc(r.unidad || 'Hora') + ' · ' + (ars ? fmt(Math.round(ars)) : '—') + (usd ? ' · ' + fmt(usd, 'USD') : '') + '</div></div>' +
+            '<div class="u-s10-mt">' + esc(r.unidad || 'Hora') + ' · ' + (msj ? '<span class="ui-num">$ ' + dec(ars, 2, 2) + '</span> · <span class="ui-num">USD ' + dec(usd, 3, 4) + '</span>' : (ars ? fmt(Math.round(ars)) : '—') + (usd ? ' · ' + fmt(usd, 'USD') : '')) + '</div></div>' +
             '<button class="ui-ib ui-azul" data-cfg="cont" data-id="' + esc(r.id) + '" data-tip="Editar" aria-label="Editar">' + ico('editar') + '</button>' +
             '<button class="ui-ib ui-bor" data-cfg="cont-del" data-id="' + esc(r.id) + '" data-tip="Eliminar" aria-label="Eliminar">' + ico('borrar') + '</button></div>';
         }).join('') + '</div>';
@@ -185,16 +186,20 @@
       // Tipo (12/11/2026): Proveedor se ofrece en el Cotizador; Interno es sólo para los gastos de GIWA
       '<div class="fg"><label class="fl" for="ct-tipo">Tipo</label><select class="fc" id="ct-tipo">' + opts(['Proveedor', 'Interno'], r.tipo || 'Proveedor') + '</select></div>' +
       '<div class="fg"><label class="fl">Nivel</label><input class="fc" id="ct-niv" placeholder="Senior, Mid, Junior..." value="' + esc(r.nivel || '') + '"></div>' +
-      '<div class="g2"><div class="fg"><label class="fl">Costo USD</label><input class="fc" type="number" id="ct-usd" data-monto value="' + (Number(r.costo_usd) || 0) + '"></div>' +
+      '<div class="g2"><div class="fg"><label class="fl">Costo USD</label><input class="fc u-tr ui-num" type="number" min="0" step="any" id="ct-usd" value="' + (Number(r.costo_usd) || 0) + '"></div>' +
       '<div class="fg"><label class="fl">Costo ARS <small class="u-c-mt">(auto)</small></label><input class="fc" type="number" id="ct-ars" data-monto value="' + (Number(r.costo_ars) || 0) + '"></div></div>' +
       '</div><div class="mf"><button class="btn bg" data-cerrar="m-cont">Cancelar</button><button class="btn bp" id="ct-ok">Guardar</button></div></div>';
     var v = function (i) { return document.getElementById(i).value; };
-    document.getElementById('ct-usd').oninput = function () { var u = _nFront(v('ct-usd')); if (u > 0 && C.tc > 0) document.getElementById('ct-ars').value = Math.round(u * C.tc); };
+    // Por mensaje (09/12/2026) se carga sólo en USD, con decimales; los pesos salen del TC del día
+    var uUsd = function () { return Math.max(0, Number(v('ct-usd')) || 0); }, porMsj = function () { return v('ct-uni') === 'Mensaje'; }, traba = function () { document.getElementById('ct-ars').disabled = porMsj(); };
+    document.getElementById('ct-uni').onchange = traba; traba();
+    document.getElementById('ct-usd').oninput = function () { var u = uUsd(); if (u > 0 && C.tc > 0) document.getElementById('ct-ars').value = Math.round(u * C.tc); };
     document.getElementById('ct-ars').oninput = function () { var a = _nFront(v('ct-ars')); if (a > 0 && C.tc > 0) document.getElementById('ct-usd').value = Math.round(a / C.tc * 100) / 100; };
     document.getElementById('ct-ok').onclick = async function () {
       if (!v('ct-nom').trim()) return toast('Nombre obligatorio', 'err');
+      if (porMsj() && !uUsd()) return toast('Cargá el costo en USD por mensaje', 'err');
       var res = await db().rpc('guardar_contratacion', { p: { id: id || null, categoria: v('ct-cat'), unidad: v('ct-uni'), producto: v('ct-nom'),
-        nivel: v('ct-niv'), tipo: v('ct-tipo'), costo_usd: _nFront(v('ct-usd')) || 0, costo_ars: _nFront(v('ct-ars')) || 0 } });
+        nivel: v('ct-niv'), tipo: v('ct-tipo'), costo_usd: uUsd(), costo_ars: porMsj() ? Math.round(uUsd() * C.tc * 100) / 100 : _nFront(v('ct-ars')) || 0 } });
       if (res.error) return toast(res.error.message, 'err');
       closeM('m-cont'); toast('Guardado', 'ok'); alGuardar();
     };
