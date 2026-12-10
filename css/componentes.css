@@ -506,29 +506,39 @@ table.tbl th:not(:empty):hover, table.ui-tbl th:not(:empty):hover { color: var(-
 table.tbl th[data-orden], table.ui-tbl th[data-orden] { color: var(--brillo); }
 th[data-orden="asc"]::after { content: " ▲"; font-size: 8px; }
 th[data-orden="desc"]::after { content: " ▼"; font-size: 8px; }
-/* Modal de facturas: líneas Proyecto › Solución y campos sin contorno luminoso (05/11/2026) */
+/* Cargar factura, Registrar pago y Editar (10/12/2026): cabecera, lista como Contactos y, al final, los datos para ARCA */
 #m-cobro .fc { border-color: var(--marco); }
 #m-cobro .fc:hover:not(:disabled) { border-color: var(--texto2); }
 #m-cobro .fc:focus { border-color: var(--brillo); box-shadow: 0 0 0 2px var(--suave-brillo); }
-.cb-lin { display: grid; grid-template-columns: 1.4fr 1.6fr 64px 124px auto; gap: var(--e2); align-items: center; margin-bottom: var(--e2); }
-.cb-lin-h { font-size: var(--t-xs); color: var(--texto2); margin-bottom: var(--e1); }
-.cb-sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e1) var(--e4); font-size: var(--t-s); color: var(--texto2); margin: 0 0 var(--e3); }
-.cb-sub.ui-p-pendiente { color: var(--p-pendiente); }
-/* Nueva factura: lista de conceptos agregados (19/11/2026) */
-.cb-lista { margin: var(--e2) 0 var(--e3); }
-.cb-lista .ui-linea { align-items: flex-start; }
-.cb-lista-c { flex: 1; min-width: 0; color: var(--texto); }
-.cb-lista-m { width: 124px; text-align: right; }
-.cb-lista-t .cb-lista-c { color: var(--texto2); }
-.cb-lista-t > span:last-child { flex: none; width: 24px; }
-/* Datos para facturar en ARCA (18/11/2026) */
+.cb-cab { display: grid; grid-template-columns: 1.5fr 3.2fr; gap: var(--e4); }
+.cb-cab:has(> #cb-fc[hidden]) { grid-template-columns: 1.5fr 1fr 1fr; }
+.cb-fc:not([hidden]) { display: grid; grid-template-columns: 1fr 1.15fr 1.15fr; gap: var(--e4); }
+.cb-cab .fg { margin: 0; min-width: 0; }
+.cb-sec { margin-top: var(--e5); }
+.cb-sep { display: block; margin-top: var(--e4); }
+#cb-leido { margin-top: var(--e3); }
+#cb-filas .ui-li { padding: 10px 0; }
+#cb-filas .ui-f1 { white-space: normal; }
+.cb-ed { display: grid; grid-template-columns: 1fr 72px 150px auto; gap: var(--e3); align-items: end; padding: var(--e3) 0; border-bottom: 1px solid var(--marco); }
+.cb-ed .fg { margin: 0; }
+.cb-ed-d { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--e1) var(--e4); }
+.cb-ed.cb-ren { grid-template-columns: 90px 150px auto; justify-content: start; }
+.cb-pie { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e3) var(--e4); margin-top: var(--e3); }
+.cb-pie-t { margin-left: auto; text-align: right; }
+.cb-arch { display: flex; align-items: center; gap: var(--e3); margin-top: var(--e5); font-size: var(--t-m); overflow-wrap: anywhere; border-radius: var(--r); }
+.cb-arch:first-child { margin: 0 0 var(--e4); }
+.cb-arch.on { background: var(--suave-brillo); }
+.cb-dif { display: grid; grid-template-columns: 20px 120px 1fr 1fr; gap: var(--e3); align-items: center; padding: 7px 0; font-size: var(--t-m); overflow-wrap: anywhere; }
+.cb-dif > :nth-child(2), .cb-dif > :nth-child(3), .cb-dif-h { color: var(--texto2); }
+.cb-dif-h { font-size: var(--t-s); padding-bottom: 0; }
+.cb-dif-ac { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--e2); margin-top: var(--e2); }
+/* Datos para copiar en ARCA (18/11/2026) */
 .cb-arca-h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--e1); }
 .cb-arca .cb-arca-l { flex: none; width: 132px; color: var(--texto2); }
 .cb-arca .cb-arca-b { flex: none; width: 24px; }
-#cb-mas { margin-bottom: var(--e3); }
-.cb-ren .fc { width: 110px; }
-.cb-ren .fl { margin: 0; }
-@media (max-width: 800px) { .cb-lin { grid-template-columns: 1fr 1fr; } .cb-lin-h { display: none; } }
+.cb-arca .cb-arca-c { white-space: normal; }
+@media (max-width: 800px) { .cb-cab, .cb-cab:has(> #cb-fc[hidden]) { grid-template-columns: 1fr; } .cb-fc:not([hidden]), .cb-ed { grid-template-columns: 1fr 1fr; } .cb-ed > .fg:first-child { grid-column: 1 / -1; } .cb-ed.cb-ren > .fg:first-child { grid-column: auto; }
+  .cb-dif { grid-template-columns: 20px 1fr 1fr; } .cb-dif > :nth-child(2) { grid-column: 2 / -1; } .cb-dif > :nth-child(3) { grid-column: 2; } .cb-dif-h { display: none; } }
 
 /* ¿Dónde podríamos estar?: barras = abonos, líneas = ventas de proyectos, punteada = target (05/11/2026) */
 .fs-resp { font-size: var(--t-m); margin-bottom: var(--e3); }
