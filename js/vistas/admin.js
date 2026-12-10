@@ -46,14 +46,15 @@
       db().rpc('umbral', { clave: 'alerta_cobro_vencido_dias', por_defecto: 30 }),
       db().from('v_recordatorios_faltan').select('*').order('o').order('ord'),
       db().from('v_prorrateo_gastos').select('*').maybeSingle(),
-      db().from('usuarios').select('mail,nombre').eq('es_giwa', true).eq('activo', true).order('orden')
+      db().from('usuarios').select('mail,nombre').eq('es_giwa', true).eq('activo', true).order('orden'),
+      db().from('v_soporte_por_autorizar').select('*').order('orden')
     ];
     var r = await Promise.all(q);
     var err = r.find(function (x) { return x.error; }); if (err) throw new Error(err.error.message);
     A.d = { cobros: r[0].data, mens: r[1].data, saldos: r[2].data, sinDes: r[3].data, aj: r[4].data,
             rep: r[5].data, alertas: r[6].data, gastos: r[7].data,
             ultimoIpc: (r[8].data[0] || {}).mes || '', diasVenc: Number(r[9].data) || 30, faltan: r[10].data,
-            pro: r[11].data || {}, users: r[12].data };
+            pro: r[11].data || {}, users: r[12].data, sop: r[13].data };
   }
 
   // ── ayudas ───────────────────────────────────────────────────
@@ -247,12 +248,14 @@
           '<td class="u-td-mt-r">' + esc(f.det || '') + '</td>' +
           '<td class="u-td-mt-r">' + (f.vence ? ico('calendario') + ' ' + esc(ff(f.vence)) : '') + '</td>' +
           '<td class="m ' + f.cls + ' u-tr">' + fmt(f.monto) + '</td>' +
-          '<td class="u-tr u-nw"><button class="btn bp xs" data-adm="cb-fact" data-id="' + esc(f.item) + '">' + ico('documento') + ' Facturar</button>' +
+          '<td class="u-tr u-nw"><button class="btn bp xs" data-adm="' + (k === 'fg-sop' ? 'aut-sop' : 'cb-fact') + '" data-id="' + esc(f.item) + '">' + ico('documento') + (k === 'fg-sop' ? ' Autorizar y facturar' : ' Facturar') + '</button>' +
             '</td></tr>';   // sin Registrar pago ni Posponer: el pago va en cada FC de Pendiente de cobrar (14/11/2026)
       }).join('') + '</tbody></table></details>';
     };
-    var h = fil.length ? '' : '<div class="empty u-p10">Nada pendiente de facturar.</div>';
-    h += tabla('fg-toca', 'Toca facturar', g.toca, true) + tabla('fg-sin', 'Sin alerta (se crea en la próxima sincronización)', g.sin, true) +
+    // Horas de soporte de tickets cerrados, sin MMR que las cubra: se autorizan acá o en el proyecto (10/12/2026)
+    var sop = D.sop.map(function (s) { return { titulo: s.titulo, ctx: [s.empresa, s.proyecto], det: s.horas ? Number(s.horas).toLocaleString('es-AR') + ' h' : '', monto: s.monto, item: s.item_id, cls: 'm-pendiente' }; });
+    var h = fil.length || sop.length ? '' : '<div class="empty u-p10">Nada pendiente de facturar.</div>';
+    h += tabla('fg-sop', 'Soporte por autorizar', sop, true) + tabla('fg-toca', 'Toca facturar', g.toca, true) + tabla('fg-sin', 'Sin alerta (se crea en la próxima sincronización)', g.sin, true) +
       tabla('fg-prox', 'Próximas', g.prox, false);
     // Una factura cargada sin desarrollo no tiene de dónde descontarse: por eso
     // algo ya facturado puede seguir apareciendo arriba.
@@ -263,7 +266,7 @@
             '<td class="u-c-mt">' + (x.nro ? 'FC ' + esc(x.nro) : esc(x.concepto || '—')) + '</td><td class="m m-pendiente u-tr">' + fmt(x.monto) + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     }
-    return sec('fact', 'Facturación', g.toca.length + g.sin.length, '<span class="m m-abono u-s11 u-mla">' + fmt(suma(g.toca.concat(g.sin), 'monto')) + '</span>', h);
+    return sec('fact', 'Facturación', g.toca.length + g.sin.length + sop.length, '<span class="m m-abono u-s11 u-mla">' + fmt(suma(g.toca.concat(g.sin, sop), 'monto')) + '</span>', h);
   }
 
   // ── 5 · para transferirle al socio ───────────────────────────
@@ -962,6 +965,7 @@
       if (a === 'cb-manual') return abrirFactura({}, { manual: true, onSave: refrescar });
       if (a === 'cb-ia') return abrirFacturaIA({ onSave: refrescar });
       if (a === 'cb-fact') return abrirFactura({ item_id: id || '' }, { onSave: refrescar });
+      if (a === 'aut-sop') { var so = A.d.sop.find(function (x) { return x.item_id === id; }); return so && autorizarSoporte({ id: id, titulo: so.titulo, monto: so.monto }, refrescar); }
       if (a === 'aj-ipc') return abrirAjusteIPC({ item_ids: [id], onSave: refrescar });
       if (a === 'cb-pago') return abrirPago({ item_id: id || '' }, { onSave: refrescar });
       if (a === 'idx-bcra') {

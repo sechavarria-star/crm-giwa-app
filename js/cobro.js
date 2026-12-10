@@ -414,6 +414,15 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     inp.value = String(Number(pv)).padStart(4, '0') + '-' + String(max + 1).padStart(8, '0');
   }
   window.abrirFactura = function (ctx, opts) { return abrir('factura', ctx, opts); };
+  // Horas de soporte ya hechas (10/12/2026): se autorizan y se abre Nueva factura con su línea. x: { id, titulo, monto }
+  window.autorizarSoporte = async function (x, alGuardar) {
+    var m = '$ ' + Number(x.monto || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (!(await ask('«' + x.titulo + '» por ' + m + ' queda autorizado y se abre Nueva factura. El proyecto no se reabre.', 'Autorizar y facturar', { ok: 'Autorizar' }))) return;
+    var r; await conDeshacer('Autorizar soporte', 'desarrollos', [x.id], async function () { r = await db().rpc('autorizar_soporte', { did: x.id }); return !r.error; });
+    if (r.error) return toast(r.error.message, 'err');
+    toast('Soporte autorizado', 'ok'); await alGuardar();
+    return abrirFactura({ item_id: x.id }, { onSave: alGuardar });
+  };
   // Carga con IA (09/12/2026): primero el archivo; leído, abre Nueva factura completa. Si no se pudo leer, sigue a mano con el adjunto
   window.abrirFacturaIA = function (opts) {
     var m = armarModal('m-cobro-ia', 'Carga con IA', '<div class="cb-adj cb-adj-g" id="ci-z"></div>', '<button class="btn bg" data-cerrar="m-cobro-ia">Cancelar</button>');

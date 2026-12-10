@@ -108,6 +108,11 @@
   // Renovar un mantenimiento: en curso o finalizado, con 2 cuotas o menos por cobrar (_puedeRenovar)
   function puedeRenovar(it) { var d = Number(it.duracion) || 0, c = _canonSol(it.estado); return esMant(it) && d > 0 && d - (Number(it.cuotas_facturadas) || 0) <= 2 && (c === 'curso' || c === 'finalizada'); }
   function depende(it) { return !!it.bloque || (it.mant_de_ids || []).length > 0; }
+  // Horas de soporte sin aprobar de un desarrollo ya vendido: se autorizan solas, sin pasar por Aprobar (espejo de v_soporte_por_autorizar)
+  function porAutorizar(p, it) {
+    return it.tipo === 'SOP' && _canonSol(it.estado) === 'nueva' && !it.detenido && !it.bonificado && Number(it.total_ars) > 0 &&
+      (p.items || []).some(function (b) { return (it.mant_de_ids || []).indexOf(b.id) >= 0 && esGanado(b.estado); });
+  }
   function vivosDe(p) { return (p.items || []).filter(function (it) { var c = _canonSol(it.estado); return !it.detenido && (c === 'curso' || c === 'garantia'); }); }
   // Por qué está en ese estado: sólo con datos que existen
   function porQue(p, can) {
@@ -611,6 +616,7 @@
       // Pausar se decide en el botón general del proyecto; acá sólo se reanuda lo que ya está pausado (06/11/2026)
       var iconos = (it.detenido && !p.detenido && can !== 'rechazada' && can !== 'finalizada' ? uiIb('e_play', 'Reanudar este desarrollo', '', 'data-pm="det-des" data-id="' + esc(it.id) + '"') : '') +
         (puedeRenovar(it) ? uiBtn('Renovar', 'repetir', 's', 'data-pm="ren-mant" data-id="' + esc(it.id) + '"') : '') +
+        (porAutorizar(p, it) ? uiBtn('Autorizar y facturar', 'factura', 'p', 'data-pm="aut-sop" data-id="' + esc(it.id) + '"') : '') +
         (det ? '' : botonesDes(it, false, true));   // en la ficha sólo «No aceptar»: el resto se registra en el cronograma (01/12/2026)
       // Cuánto se pagó, a la vista en la fila (01/12/2026): Cobrado = lo depositado, sobre lo contratado
       var cs0 = (P.f.cobros || []).filter(function (c) { return c.desarrollo_id === it.id && c.deposito_fecha; }), cobrado0 = cs0.reduce(function (a, c) { return a + (Number(c.monto_ars) || 0); }, 0);
@@ -1800,6 +1806,7 @@
         var L = P.fLista, k = (L.indexOf(P.f.id) + Number(b.getAttribute('data-dir')) + L.length) % L.length;
         return abrirFicha(el, L[k], P.prev);
       }
+      if (a === 'aut-sop') { ev.preventDefault(); var so = itemDe(id); return so && autorizarSoporte({ id: id, titulo: so.titulo || so.id, monto: so.total_ars }, refrescar); }
       if (a === 'ren-mant') { ev.preventDefault(); return renovar(id); }
       if (a === 'ed-monto') return edMonto(id);
       // ── acciones (5c) ──

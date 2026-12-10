@@ -612,6 +612,7 @@ th[data-orden="desc"]::after { content: " ▼"; font-size: 8px; }
 /* Sección Facturación: las mismas columnas en Toca facturar, Sin alerta y Próximas, así Facturar queda a la misma altura */
 .fg-tb { table-layout: fixed; width: 100%; }
 .fg-tb td:nth-child(2) { width: 200px; } .fg-tb td:nth-child(3) { width: 120px; } .fg-tb td:nth-child(4) { width: 130px; } .fg-tb td:nth-child(5) { width: 110px; }
+[data-sec="fg-sop"] .fg-tb td:nth-child(3) { width: 50px; } [data-sec="fg-sop"] .fg-tb td:nth-child(5) { width: 180px; }   /* sin fecha; el botón «Autorizar y facturar» es más ancho */
 /* Cotizador · edición (16/11/2026): el nombre de cada módulo en mayúsculas y lo que suma en viñetas; costos y stack también */
 .cot-ed .cot-sel-t > .ui-f1 { text-transform: uppercase; letter-spacing: var(--espaciado); }
 .cot-ed .cot-sel-i > span:first-child::before, .cot-bul > span:first-child::before, div.cot-bul:not(.ui-kv)::before { content: '•'; color: var(--texto2); margin-right: 8px; }
