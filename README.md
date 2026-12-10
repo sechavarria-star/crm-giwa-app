@@ -41,8 +41,8 @@ Configuration → Redirect URLs. Entra quien esté activo en `crm_giwa.usuarios`
 
 ## Estado de la migración
 
-Hoy, Clientes, Administración, Proyectos, Cotizador, Estado financiero, Herramientas y Configuración
-funcionan en la app nueva. El Apps Script queda para Drive y Gmail (`Puente.js`) y para lo que todavía
-no pasó (Plantilla Doc, Mantenimiento). Soporte está en preparación.
+Hoy, Clientes, Proyectos, Soporte, Cotizador, Administración, Estado financiero, Herramientas y Configuración
+funcionan en la app nueva. Los clientes entran a Soporte por su portal (`soporte/`). El Apps Script queda para Drive y Gmail (`Puente.js`) y para lo que todavía
+no pasó (Plantilla Doc, Mantenimiento de datos, Diagnósticos).
 
 Formas de trabajo y decisiones vigentes: `CLAUDE.md`.

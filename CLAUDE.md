@@ -101,7 +101,7 @@ Fuente: `css/tokens.css`. Ninguna pantalla pone colores a mano.
 ## Política de precios
 Documento: «Política de precios GIWA» (claude.ai). Los valores se cambian en Herramientas › Política económica.
 - **Precio de referencia = horas de la Fase 1 × valor hora.** Valor hora único = USD `vh_usd` (40) × TC del BCRA del
-  día en que se cotiza (`_cot_valor_hora`). Igual en Nuevo proyecto, En la reunión, Reutilizar y Carga rápida.
+  día en que se cotiza (`_cot_valor_hora`). Igual en Nuevo proyecto, En la reunión y Reutilizar.
 - El Tier no multiplica: pone el tope de la bonificación (`tier.bonif_max`: 0, 10, 15, 25 y 35 %); si se pasa, avisa y deja guardar.
 - Sin factor de dificultad: la dificultad está en las horas de cada funcionalidad del catálogo.
 - Estado de cada funcionalidad (`minuta.etapa`): Suma · Se simplifica (`minuta.hs`) · Se bonifica · Se reutiliza
@@ -121,7 +121,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Las palabras son **proyecto** y **desarrollo**; «solución» ya no se usa. En pantalla, «Rechazado» se lee «No aceptado».
 - Importes sin decimales en la app. Un solo tipo de cambio: BCRA.
 - Tablas: un clic en el título ordena A-Z y otro Z-A (`js/orden.js`). Fechas alineadas a la derecha.
-- Deshacer (`js/deshacer.js`): 5 minutos, sólo quien hizo la acción. Cubre Registrar pago, Arrancar, cambio de estado de un desarrollo y Aprobar.
+- Deshacer (`js/deshacer.js`): 5 minutos, sólo quien hizo la acción. Cubre Registrar pago, Arrancar, cambio de estado de un desarrollo, Aprobar y Autorizar soporte.
 - La clave de Gemini no llega al navegador.
 - Configuración › Datos, sólo Vicky: corregir y eliminar en las tablas, con motivo y registro de cambios.
 - Clientes: la ficha de la empresa tiene Actividad (lista «Actividades» de Configuración › Listas).
@@ -147,7 +147,8 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - `desarrollos.monto_cotizado` guarda lo cotizado antes de aprobar.
 - Renovar un mantenimiento: con 2 cuotas o menos por cobrar. Crea uno nuevo con sus alertas y finaliza el anterior con sus cobros.
 - Alertas de facturación: se crean al arrancar el desarrollo, nunca al aprobar. Aparecen recién en su ventana de aviso.
-- Fecha probable de cierre de negociación: obligatoria en Carga rápida y al crear desde el Cotizador. El Forecast la usa; sin ella, propuesta + 60 días.
+- Fecha probable de cierre de negociación: obligatoria al crear, en Nuevo proyecto y en el Cotizador. El Forecast la usa; sin ella, propuesta + 60 días.
+- El Cotizador guarda sólo lo que se cambió en él (`soloCambios`): no pisa lo cargado en Proyectos. Al tocar Guardar, probar «abrir y guardar» con reversión.
 - Cotizador › Funcionalidades (la ve todo el equipo): se carga con un cuestionario por bloques y se corrige desde la vista de
   2 columnas, con un clic en la línea. Nunca campos de edición abiertos sin un clic previo. «A definir» no suma hasta definirse;
   Fase II se cotiza aparte. En el cuestionario las marcas son Fase II, A definir y Nota; «Se reutiliza» se elige al corregir la línea. «Otro pedido» (fuera del catálogo) suma sus horas al desarrollo; sin horas queda por definir.
@@ -164,7 +165,8 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Horas de soporte sin MMR que las cubra: al cerrar el ticket nace la línea en Nuevo, debajo de su desarrollo. «Autorizar y facturar»
   (Dashboard › Facturación o el proyecto) la pasa a Finalizado y abre Nueva factura (`autorizar_soporte`), sin reabrir el proyecto.
 - Registrar pago es por línea. Recibo cuenta 0 y Nota de crédito resta (`signo_comprobante`).
-- El PDF va a la carpeta de Drive de quien factura y el mail queda como borrador en Gmail: nunca se envía solo.
+- El PDF va a la carpeta de Drive de quien factura. El mail se abre en la ventana de Administración para corregirlo y sale desde
+  administracion@ recién con «Enviar»: nunca se envía solo.
 - Editar un cobro sin pagar: el mismo modal de Nueva factura, con una sola línea (`editar_cobro`). Uno pagado sólo se comenta.
 - Popups: el menú lateral y los botones Atrás y Adelante los cierran y navegan (`cerrarModales`); con cambios sin guardar, preguntan antes.
   Todo popup nuevo se arma con `armarModal` y `openM`; si aplica en vivo, define `alDescartar` para deshacer.
@@ -188,7 +190,8 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Solicitudes de mejoras: pedidos y feedback, con aviso por Telegram a Administración.
 
 **Pendientes**
-- Corrección del recálculo al editar prospectos en el Cotizador (pospuesta): hasta entonces, no tocar Guardar al editar.
+- Tareas: desde Hoy, el título de una tarea común lleva al proyecto y no a la ventana de la tarea, donde se adjunta, se comenta y se delega.
+  No hay cómo reemplazar un archivo equivocado. Plan a aprobar por Vicky.
 - Rechazar tarea (pospuesta).
-- Valores cotizados de URBA y Prune (D-0032, D-0033, D-0058, D-0059): los pasa Vicky.
-- Carga rápida: horas estándar de los tipos que no son Agente IA; catálogos de Automatización y BI. Esperan proyectos cargados en Funcionalidades.
+- Valores cotizados de D-0058 y D-0059: los pasa Vicky.
+- Catálogos de funcionalidades de Automatización y BI.
