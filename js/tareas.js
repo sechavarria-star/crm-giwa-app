@@ -30,7 +30,7 @@ var TareasUI = (function () {
       : acc('manana', 'manana', 'Pasar a mañana') + (esMia(t) ? acc('hecho', 'check', fin, ' h-ok') : '');
     var h = '<div class="hoy-item' + (ab ? ' ab' : '') + '"><div class="hoy-row" data-tar="tog" data-id="' + id + '"><span class="hoy-bar ' + barra + '"></span>' +
       '<span class="chev">' + ico('derecha') + '</span>' +
-      '<div class="hoy-main"><div class="hoy-t" title="' + esc(t.title) + '">' + esc(t.title) + '</div>' +
+      '<div class="hoy-main"><div class="hoy-t"' + (t.is_alert ? '' : ' data-tar="ver" data-id="' + id + '"') + ' title="' + esc(t.title) + '">' + esc(t.title) + '</div>' +
         (sub ? '<div class="hoy-t2">' + esc(sub) + '</div>' : '') + '</div>' +
       '<span class="hoy-due m' + (t.overdue ? ' late' : t.due === hoy ? ' today' : '') + '">' + esc(due) + '</span>' +
       '<span class="hoy-acc">' + acciones + '</span></div>';
@@ -91,6 +91,7 @@ var TareasUI = (function () {
       var a = b.getAttribute('data-tar'), t = ctx.buscar(b.getAttribute('data-id')), st = ctx.st, alGuardar = { onSave: ctx.refrescar };
       if (!t) return true;
       if (a === 'tog') { st.ab[t.id] = !st.ab[t.id]; if (st.ab[t.id] && st.coms[t.id] === undefined) comentarios(ctx, t.id); ctx.repintar(); return true; }
+      if (a === 'ver') { verTarea(t.id, alGuardar); return true; }   // el título abre la ventana de la tarea, como en Hoy
       if (a === 'hecho') { tareaHecha(t, alGuardar); return true; }
       if (a === 'manana') { mover(ctx, t, isoMas(1), 'Pasar a mañana'); return true; }
       if (a === 'p-del' || a === 'p-pos' || a === 'p-rec') { var k = a.slice(2); st.panel[t.id] = st.panel[t.id] === k ? '' : k; ctx.repintar(); return true; }

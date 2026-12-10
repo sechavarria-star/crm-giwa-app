@@ -132,7 +132,9 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Menciones con `@`: las resuelve `comentar()` en la base, avisan por Telegram y aparecen en Hoy.
 - Novedades en Hoy: lo cargado en Mockups y propuestas (14 días). No manda Telegram.
 - Tareas rápidas: se editan en Configuración › Listas.
-- Hoy: el título de cada línea abre el módulo y la ventana donde se resuelve (`irADonde`, `abrirEnAdmin`); la flecha despliega. Manda el tipo
+- El título de una tarea común abre su ventana (`verTarea`), en Hoy y en el proyecto. Archivos: «Adjuntar» y «Reemplazar»; salen de los comentarios
+  «Documentos: …», el anterior queda como Reemplazado («Reemplaza: …») y la tarea se puede devolver a quien la delegó. Van a la carpeta de Drive del cliente.
+- Hoy: el título de cada alerta abre el módulo y la ventana donde se resuelve (`irADonde`, `abrirEnAdmin`); la flecha despliega. Manda el tipo
   de alerta, no el texto. Menciones: sólo las no leídas. Cada uno ve las alertas que tiene asignadas.
 - Reunión mensual de mantenimiento: una por cliente, a cargo de Diego y visible para los tres. Si llega la fecha de la siguiente sin hacerse,
   queda un ticket interno cerrado en Soporte (`reuniones_no_hechas`), que el cliente no ve en su portal.
@@ -190,8 +192,6 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Solicitudes de mejoras: pedidos y feedback, con aviso por Telegram a Administración.
 
 **Pendientes**
-- Tareas: desde Hoy, el título de una tarea común lleva al proyecto y no a la ventana de la tarea, donde se adjunta, se comenta y se delega.
-  No hay cómo reemplazar un archivo equivocado. Plan a aprobar por Vicky.
 - Rechazar tarea (pospuesta).
 - Valores cotizados de D-0058 y D-0059: los pasa Vicky.
 - Catálogos de funcionalidades de Automatización y BI.

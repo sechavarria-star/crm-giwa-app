@@ -27,7 +27,7 @@
    algo piden confirmación.
 
    09/12/2026: el título de cada línea lleva a donde se resuelve (irADonde); la
-   flecha y el resto de la fila despliegan. Las reuniones mensuales las ven los
+   flecha y el resto de la fila despliegan. Una tarea común abre su ventana (10/12). Las reuniones mensuales las ven los
    tres. Menciones: sólo las no leídas.
 
    PENDIENTE: la agenda (Google Calendar) llega con el puente de Google.
@@ -78,7 +78,8 @@
   function irADonde(t, alGuardar) {
     var tipo = t.alert_type || '', item = (t.item_ids || [])[0] || '', proy = (t.project_ids || [])[0] || '';
     var tk = /^cotizar/i.test(t.title) && String(t.detail || '').match(/TKT-\d+/);
-    if (t.closed) return verTarea(t.id, alGuardar);
+    // Una tarea común abre su ventana: ahí se adjunta, se comenta y se delega (10/12/2026)
+    if (t.closed || (!t.is_alert && !tk && !esReunionMensual(t))) return verTarea(t.id, alGuardar);
     if (tipo === 'Pago a proveedor' && t.origin) return abrirEnAdmin('gastos', { abrir: 'pago', id: t.origin });
     if (tipo === 'Facturación' || /^facturaci[oó]n ·/i.test(t.title)) return abrirEnAdmin('fact', { abrir: 'factura', item_id: item, empresa: item ? '' : t.client_name });
     if (t.cat === 'gasto') return abrirEnAdmin('gastos', { abrir: 'gasto' });

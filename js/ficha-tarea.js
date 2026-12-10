@@ -48,10 +48,15 @@
         '<div class="ft-box" id="ftv-pos"><div class="g2"><div class="fg"><label class="fl" for="ftv-pfecha">Nueva fecha</label><input class="fc" type="date" id="ftv-pfecha"></div>' +
           '<div class="fg"><label class="fl" for="ftv-pnota">Motivo</label><input class="fc" id="ftv-pnota" placeholder="Opcional"></div></div>' +
           '<div class="u-tr"><button class="btn bp sm" data-fta="posponer">Posponer</button></div></div>' +
+        // Archivos (10/12/2026): salen de los comentarios «Documentos: …»; uno equivocado se reemplaza sin cerrar la tarea
+        '<div class="ft-sep"><div class="u-row8"><div class="sec u-f1">Archivos</div><label class="btn bg xs">' + ico('clip') + ' Adjuntar<input type="file" id="ftv-doc" class="ui-arch-inp" multiple hidden></label></div>' +
+          '<input type="file" id="ftv-rep" class="ui-arch-inp" hidden aria-label="Archivo nuevo"><div id="ftv-archs"></div>' +
+          '<div class="ft-box" id="ftv-arc"><div class="u-s12" id="ftv-arc-t"></div>' +
+            '<label class="u-row6 u-mt6" id="ftv-dev-l"><input type="checkbox" id="ftv-dev"> <span id="ftv-dev-t"></span></label>' +
+            '<div class="u-tr u-mt6"><button class="btn bp sm" data-fta="reemplazar" id="ftv-rep-ok">Reemplazar</button></div></div></div>' +
         '<div class="ft-sep"><div class="sec">Comentarios</div>' +
           '<div class="ft-pills u-mb6" id="ftv-qk" role="group" aria-label="Comentarios rápidos" hidden></div>' +
           '<textarea class="fc" id="ftv-txt" rows="2" placeholder="Escribí un comentario… (@ para mencionar)" aria-label="Comentario"></textarea>' +
-          '<label class="btn bg xs u-mt6">' + ico('clip') + ' Adjuntar<input type="file" id="ftv-doc" class="ui-arch-inp" multiple hidden></label> <span class="u-s11-mt" id="ftv-doc-n"></span>' +   // adjuntos en comentarios (18/11/2026)
           '<div class="u-row8 u-mt6 u-mb12"><label class="u-row6" id="ftv-seg-l" hidden><input type="checkbox" id="ftv-seg"> <span id="ftv-seg-t"></span></label>' +
             '<button class="btn bp sm u-mla" data-fta="comentar">' + ico('chat') + ' Comentar</button></div>' +
           '<div id="ftv-coms"></div></div>' +
@@ -106,6 +111,8 @@
       if (a === 'recordar') recordar();
       if (a === 'posponer') posponer();
       if (a === 'comentar') comentar();
+      if (a === 'rep') { T.rep = T.arch[+b.getAttribute('data-i')]; $('ftv-rep').value = ''; $('ftv-rep').click(); }
+      if (a === 'reemplazar') reemplazar();
       if (a === 'aj-ipc') { closeM('m-ftv'); abrirAjusteIPC({ item_ids: [b.getAttribute('data-id')], alerta_id: T.t.id, onSave: T.onSave }); }
       if (a === 'cb-fact' || a === 'cb-pago') { closeM('m-ftv'); (a === 'cb-fact' ? abrirFactura : abrirPago)({ item_id: b.getAttribute('data-id') }, { onSave: T.onSave }); }
     });
@@ -116,7 +123,8 @@
     $('fta-alc').onchange = function () { reglaInicio(); };
     ['fta-ini', 'fta-meses', 'fta-frec', 'fta-d1', 'fta-d2'].forEach(function (id) { $(id).addEventListener('change', function () { if (id === 'fta-ini') T.iniTocado = true; reglaResumen(); }); });
     // Comentario rápido: un clic carga el texto para editarlo (botones, no desplegable)
-    $('ftv-doc').onchange = function () { $('ftv-doc-n').textContent = this.files.length ? this.files.length + ' archivo(s) para adjuntar' : ''; };
+    $('ftv-doc').onchange = adjuntar;
+    $('ftv-rep').onchange = elegirReemplazo;
     $('ftv-qk').onclick = function (e) { var b = e.target.closest('[data-qk]'); if (b) { $('ftv-txt').value = b.getAttribute('data-qk'); $('ftv-txt').focus(); } };
     // Botones de una sola elección (prioridad, para quién, delegar a) y tareas rápidas
     // Uno o más: delegar, participantes y «Para quién»
@@ -173,7 +181,7 @@
     CAJAS.forEach(function (x) { $(x).classList.remove('on'); });
     $('ftv-tit').textContent = 'Tarea · ' + id; $('ftv-ctx').textContent = ''; $('ftv-meta').innerHTML = '';
     $('ftv-acc').innerHTML = ''; $('ftv-desc').innerHTML = '<div class="loading"><div class="spin"></div></div>'; $('ftv-coms').innerHTML = '';
-    $('ftv-txt').value = '';
+    $('ftv-txt').value = ''; $('ftv-archs').innerHTML = ''; T.arch = []; T.rep = null; T.dev = '';
     openM('m-ftv');
     try {
       var r = await Promise.all([base(), db().from('v_tareas').select('*').eq('id', id).maybeSingle()]);
@@ -189,7 +197,8 @@
   function pintar(t) {
     var B = T.base, al = esAlerta(t), re = esReunion(t);
     $('ftv-tit').textContent = (al ? 'Recordatorio' : re ? 'Reunión' : 'Tarea') + ' · ' + t.id;
-    $('ftv-ctx').textContent = [t.client_name, t.project_name, t.item_name].filter(Boolean).join(' · ');
+    var pid = (t.project_ids || [])[0] || '';
+    $('ftv-ctx').innerHTML = [esc(t.client_name || ''), pid && t.project_name ? '<a class="ft-proy" href="#/pm/' + esc(pid) + '">' + esc(t.project_name) + '</a>' : esc(t.project_name || ''), esc(t.item_name || '')].filter(Boolean).join(' · ');
     $('ftv-desc').innerHTML = '<b>' + esc(t.title) + '</b>' + (t.detail ? '\n' + esc(t.detail) : '');
     var tono = t.closed ? 'xg' : t.canon === 'curso' ? 'xt' : 'xb';
     var rs = resp(t);
@@ -237,7 +246,7 @@
   }
 
   // Un recuadro abierto por vez
-  var CAJAS = ['ftv-fin', 'ftv-del', 'ftv-par', 'ftv-rec', 'ftv-pos'];
+  var CAJAS = ['ftv-fin', 'ftv-del', 'ftv-par', 'ftv-rec', 'ftv-pos', 'ftv-arc'];
   function abrirCaja(id) {
     var c = $(id), on = !c.classList.contains('on');
     CAJAS.forEach(function (x) { $(x).classList.remove('on'); });
@@ -254,6 +263,8 @@
   async function comentarios(id) {
     var r = await db().from('comentarios').select('id,texto,fecha,estado,creador,creado').eq('tarea_id', id).order('creado', { ascending: false });
     if (r.error) { $('ftv-coms').innerHTML = '<div class="ft-err">' + esc(r.error.message) + '</div>'; return; }
+    if (!T.t || T.t.id !== id) return;
+    archivos(r.data);
     var links = function (h) { return h.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); };
     $('ftv-coms').innerHTML = r.data.length ? r.data.map(function (c) {
       var seg = /seguim/i.test(c.estado || '');
@@ -281,16 +292,69 @@
     } catch (e) { toast(e.message, 'err'); return null; }
   }
 
+  // ── archivos: cada «Documentos: nombre link · nombre link» de los comentarios; «Reemplaza: nombre link» tacha el anterior ──
+  function leerDocs(txt, rot) {
+    var L = []; String(txt || '').split('\n').forEach(function (l) {
+      if (l.indexOf(rot) !== 0) return;
+      var re = /(.+?) (https?:\/\/\S+)(?: · |$)/g, m, s = l.slice(rot.length); while ((m = re.exec(s))) L.push({ nombre: m[1], url: m[2] }); });
+    return L;
+  }
+  function archivos(coms) {
+    var viejos = {}, t = T.t; T.arch = [];
+    coms.forEach(function (c) {
+      leerDocs(c.texto, 'Reemplaza: ').forEach(function (d) { viejos[d.url] = true; });
+      leerDocs(c.texto, 'Documentos: ').forEach(function (d) { T.arch.push({ nombre: d.nombre, url: d.url, quien: c.creador, f: c.creado || c.fecha }); });
+    });
+    // A quién se le devuelve: el último que me la delegó, si soy responsable y ya no participa
+    var rs = resp(t), d = coms.find(function (c) { return / la delegó a /.test(c.texto || '') && String(c.creador || '').toLowerCase() !== yo(); });
+    var m = d ? String(d.creador).toLowerCase() : '';
+    T.dev = m && !t.closed && rs.indexOf(yo()) >= 0 && rs.indexOf(m) < 0 && T.base.users.some(function (u) { return u.mail === m; }) ? m : '';
+    $('ftv-archs').innerHTML = T.arch.length ? T.arch.map(function (a, i) {
+      var v0 = viejos[a.url];
+      return '<div class="ft-arch' + (v0 ? ' viejo' : '') + '"><a href="' + esc(a.url) + '" target="_blank" rel="noopener">' + esc(a.nombre) + '</a>' +
+        '<span class="u-s11-mt u-nw">' + esc(nombre(a.quien)) + ' · <span class="m">' + esc(ff(new Date(a.f))) + '</span></span>' +
+        (v0 ? '<span class="u-s11-mt">Reemplazado</span>' : '<button class="btn bg xs" data-fta="rep" data-i="' + i + '">Reemplazar</button>') + '</div>';
+    }).join('') : '<div class="ft-info">Sin archivos.</div>';
+  }
+  // A la carpeta de Drive del cliente de la tarea; el link queda en un comentario
+  async function subir(t, docs) {
+    var em = T.base.clientes.find(function (c) { return c.id === t.client_id; }), sub = [];
+    for (var i = 0; i < docs.length; i++) { toast('Subiendo ' + docs[i].name + '…', 'inf'); sub.push(await puente('subirDoc', { archivo: docs[i], empresa: em ? em.nombre : (t.client_name || '') })); }
+    return 'Documentos: ' + sub.map(function (d) { return d.nombre + ' ' + d.url; }).join(' · ');
+  }
+  function subido(t) { if (T.t.id !== t.id) return; if (!v('ftv-txt')) delete $('m-ftv').dataset.sucio; comentarios(t.id); }
+  async function adjuntar() {
+    var inp = $('ftv-doc'), t = T.t, docs = Array.prototype.slice.call(inp.files); if (!docs.length || !t) return;
+    inp.disabled = true;
+    try { await rpc('comentar', { p: { tarea_id: t.id, texto: await subir(t, docs), estado: 'Normal' } }); toast('Archivo adjuntado', 'ok'); subido(t); avisar(T.onSave); }
+    catch (e) { toast(e.message, 'err'); }
+    inp.value = ''; inp.disabled = false;
+  }
+  function elegirReemplazo() {
+    var f = $('ftv-rep').files[0]; if (!f || !T.rep) return;
+    CAJAS.forEach(function (x) { $(x).classList.remove('on'); });
+    $('ftv-arc-t').innerHTML = '<b>' + esc(f.name) + '</b> reemplaza a ' + esc(T.rep.nombre);
+    $('ftv-dev-l').hidden = !T.dev; $('ftv-dev').checked = !!T.dev;
+    $('ftv-dev-t').textContent = T.dev ? 'Devolver la tarea a ' + nombre(T.dev) + ' (le avisa por Telegram)' : '';
+    $('ftv-arc').classList.add('on');
+  }
+  async function reemplazar() {
+    var t = T.t, viejo = T.rep, f = $('ftv-rep').files[0], a = $('ftv-dev').checked ? T.dev : '', b = $('ftv-rep-ok'); if (!f || !viejo) return;
+    b.disabled = true;
+    try {
+      await rpc('comentar', { p: { tarea_id: t.id, texto: await subir(t, [f]) + '\nReemplaza: ' + viejo.nombre + ' ' + viejo.url, estado: 'Normal' } });
+      $('ftv-arc').classList.remove('on'); $('ftv-rep').value = ''; T.rep = null;
+      var dev = false;
+      if (a) { try { await window.delegarTarea(t, [a], 'archivo corregido, ' + f.name); dev = true; } catch (e) { toast('El archivo se reemplazó, pero la tarea no se devolvió: ' + e.message, 'err'); } }
+      if (!a || dev) toast(dev ? 'Archivo reemplazado · la tarea vuelve a ' + nombre(a) : 'Archivo reemplazado', 'ok');
+      if (dev && T.t.id === t.id && !v('ftv-txt')) closeM('m-ftv'); else subido(t);
+      avisar(T.onSave);
+    } catch (e) { toast(e.message, 'err'); }
+    b.disabled = false;
+  }
+
   async function comentar() {
-    var txt = v('ftv-txt'), docs = Array.prototype.slice.call(($('ftv-doc') || {}).files || []);
-    if (!txt && !docs.length) return toast('Escribí el comentario o adjuntá un archivo', 'err');
-    if (docs.length) {   // los archivos van a la carpeta de Drive de la empresa y el link queda en el comentario
-      var em = (T.base.clientes || []).find(function (c) { return c.id === (T.t.cliente_id || T.t.cliente); }), sub = [];
-      try { for (var i = 0; i < docs.length; i++) { toast('Subiendo ' + docs[i].name + '…', 'inf'); sub.push(await puente('subirDoc', { archivo: docs[i], empresa: em ? em.nombre : (T.t.empresa || '') })); } }
-      catch (e) { return toast(e.message, 'err'); }
-      txt = (txt ? txt + '\n' : '') + 'Documentos: ' + sub.map(function (d) { return d.nombre + ' ' + d.url; }).join(' · ');
-      $('ftv-doc').value = ''; $('ftv-doc-n').textContent = '';
-    }
+    var txt = v('ftv-txt'); if (!txt) return toast('Escribí el comentario', 'err');
     var st = $('ftv-seg').checked && T.base.seguimiento ? T.base.seguimiento : 'Normal';
     var res = await hacer('comentar', { p: { tarea_id: T.t.id, texto: txt, estado: st } }, 'Comentario guardado');
     if (res) { $('ftv-txt').value = ''; $('ftv-seg').checked = false; comentarios(T.t.id); }

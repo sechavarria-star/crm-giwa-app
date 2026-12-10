@@ -1154,6 +1154,10 @@ background:transparent;color:var(--mt);border:1px solid var(--b);cursor:pointer;
 .ft-note.follow{border-color:var(--yl);background:var(--yl-a)}
 .ft-note-h{display:flex;justify-content:space-between;gap:8px;font-size:10px;color:var(--mt);margin-bottom:3px}
 .ft-note-t{font-size:12px;line-height:1.5;color:var(--tx);white-space:pre-wrap;word-break:break-word}
+.ft-proy{color:inherit;text-decoration:underline}
+.ft-arch{display:flex;align-items:center;gap:12px;min-height:35px;font-size:12px}
+.ft-arch a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--blue)}
+.ft-arch.viejo a{color:var(--mt);text-decoration:line-through}
 .ft-sep{border-top:1px solid var(--b);margin:14px 0 10px;padding-top:10px}
 .ft-box{display:none;background:var(--bg3);border:1px solid var(--b-suave);border-radius:var(--r);padding:10px 12px;margin-top:10px}
 .ft-box.on{display:block}
