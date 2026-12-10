@@ -160,8 +160,10 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 
 **Administración**
 - Facturación tiene dos cargas: «Carga manual» abre Nueva factura para completar (el adjunto no se lee) y «Carga con IA» pide el archivo,
-  lo lee y la abre completa para corregir (`abrirFacturaIA`). Propone el desarrollo sólo si hay uno posible. «Facturar» por línea sigue igual.
-- Nueva factura: Cliente y, por línea, Proyecto, Desarrollo, Concepto, Cuota y Monto. Aprobado sin arrancar no aparece: se factura al iniciar.
+  lo lee y la abre completa para corregir (`abrirFacturaIA`). Cada renglón busca su desarrollo por importe y nombre; si hay duda queda sin elegir.
+  Si los datos del cliente no coinciden con la factura, se tildan y se actualizan ahí mismo: nunca se cambian solos.
+- Nueva factura: Cliente y una lista de desarrollos con «+ Agregar desarrollo»; el lápiz corrige concepto, cuota y monto. Los datos para ARCA
+  van al final, línea por línea, y no se muestran con IA. Aprobado sin arrancar no aparece: se factura al iniciar.
   Sólo lista clientes y proyectos con saldo a facturar, abono vigente o factura sin cobrar; la nota de crédito, también lo ya facturado.
 - Un abono sin cargar sigue pendiente aunque cambie el mes. La cuota que se muestra es la cargada en el cobro.
 - Horas de soporte sin MMR que las cubra: al cerrar el ticket nace la línea en Nuevo, debajo de su desarrollo. «Autorizar y facturar»

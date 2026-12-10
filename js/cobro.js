@@ -426,8 +426,9 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     if (d.fecha) $('cb-fecha').value = d.fecha;
     if (d.moneda) $('cb-mon').value = d.moneda;
     // Si la lectura cruzó los CUIT (el receptor quedó con el de GIWA y el emisor es un cliente), se dan vuelta
-    if (C.propios.indexOf(d.receptor_cuit) >= 0 && C.propios.indexOf(d.emisor_cuit) < 0 && C.rs.some(function (x) { return soloNum(x.cuit) === d.emisor_cuit || !!d.receptor_razon_social && nomRs(x.nombre) === nomRs(d.receptor_razon_social); })) {
+    if (C.propios.indexOf(d.receptor_cuit) >= 0 && C.propios.indexOf(d.emisor_cuit) < 0 && C.rs.some(function (x) { return soloNum(x.cuit) === d.emisor_cuit || !!d.emisor_razon_social && nomRs(x.nombre) === nomRs(d.emisor_razon_social); })) {
       var cr = d.receptor_cuit; d.receptor_cuit = d.emisor_cuit; d.emisor_cuit = cr;
+      cr = d.receptor_razon_social; d.receptor_razon_social = d.emisor_razon_social; d.emisor_razon_social = cr;
     }
     // El cliente: por CUIT (si lo comparten varias, la del mismo nombre); si no, por nombre, sin mirar S.A. o S.R.L.
     var nl = nomRs(d.receptor_razon_social), mismo = function (x) { return !!nl && nomRs(x.nombre) === nl; };
