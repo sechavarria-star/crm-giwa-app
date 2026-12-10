@@ -186,7 +186,17 @@ async function arrancar() {
     if (!a || a.getAttribute('href') !== location.hash || !v || !v.irA) return;
     ev.preventDefault(); v.irA(_ruta().sub);
   });
-  window.addEventListener('hashchange', mostrarVista);
+  // Atrás, Adelante y los accesos internos: la misma regla que el menú (10/12/2026). El navegador ya cambió la dirección:
+  // con cambios sin guardar se repone la de antes, se pregunta y recién ahí se navega
+  window.addEventListener('hashchange', async function (ev) {
+    if (modalesConCambios()) {
+      history.pushState(null, '', ev.oldURL);
+      if (await salirDeModales()) history.back();
+      return;
+    }
+    cerrarModales();
+    mostrarVista();
+  });
   await mostrarVista();
   setTimeout(_precargar, 600);
 }
