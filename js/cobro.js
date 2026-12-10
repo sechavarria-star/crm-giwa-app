@@ -620,6 +620,12 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       var ids = r.data.ids || [];
       if (pago) deshacerCreados('Registrar pago', 'cobros', ids);
       for (var i = 0; link && i < ids.length; i++) { var l = await db().rpc('cobro_link', { cid: ids[i], link: link }); if (l.error) throw new Error(l.error.message); }
+      // Horas de soporte en Nuevo ya facturadas: quedan autorizadas, para que no sigan en «Autorizar y facturar» (10/12/2026)
+      if (!pago && !nc) for (var k = 0; k < P.length; k++) {
+        var sd = C.devs[P[k].item_id]; if (!sd || sd.tipo_id !== 'SOP' || _canonSol(sd.estado_id) !== 'nueva') continue;
+        var au = await db().rpc('autorizar_soporte', { did: sd.id });
+        if (au.error && !/no están por autorizar/i.test(au.error.message)) toast('Las horas de soporte no se pudieron autorizar: ' + au.error.message, 'err');
+      }
       if (rs && razones().length > 1 && ids.length) { var u = await db().from('cobros').update({ razon_social_fc: rs.nombre, cuit_destino: rs.cuit || '' }).in('id', ids); if (u.error) toast('La razón social no se pudo guardar: ' + u.error.message, 'err'); }
       toast(pago ? 'Pago registrado' : 'Factura guardada · ' + r.data.filas + ' fila(s)', 'ok');
       if (C.onSave) C.onSave();
