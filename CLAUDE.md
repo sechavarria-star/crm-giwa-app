@@ -133,9 +133,12 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Novedades en Hoy: lo cargado en Mockups y propuestas (14 días). No manda Telegram.
 - Tareas rápidas: se editan en Configuración › Listas.
 - El título de una tarea común abre su ventana (`verTarea`), en Hoy y en el proyecto. Archivos: «Adjuntar» y «Reemplazar»; salen de los comentarios
-  «Documentos: …», el anterior queda como Reemplazado («Reemplaza: …») y la tarea se puede devolver a quien la delegó. Van a la carpeta de Drive del cliente.
+  «Documentos: …», el anterior queda como Reemplazado («Reemplaza: …»). Van a la carpeta de Drive del cliente.
+- Cada botón de la tarea hace una sola cosa, y mientras está abierto queda marcado, los demás apagados y sin comentarios ni archivos a la vista; «Finalizar» se llama igual en tareas y alertas: Delegar la pasa; Participantes sólo suma gente; Postergar cambia la
+  fecha, con «Recordar por Telegram» o «Sin fecha» (sale de Vencidas y va a Más adelante; no en alertas ni reuniones que se repiten); Reemplazar, sólo
+  el archivo. La ventana, Hoy y el proyecto postergan con `camposPostergar` y `postergarTarea`.
 - Hoy: el título de cada alerta abre el módulo y la ventana donde se resuelve (`irADonde`, `abrirEnAdmin`); la flecha despliega. Manda el tipo
-  de alerta, no el texto. Menciones: sólo las no leídas. Cada uno ve las alertas que tiene asignadas.
+  de alerta, no el texto. Menciones: sólo las no leídas; salen con el check, no al abrirlas. Cada uno ve las alertas que tiene asignadas.
 - Reunión mensual de mantenimiento: una por cliente, a cargo de Diego y visible para los tres. Si llega la fecha de la siguiente sin hacerse,
   queda un ticket interno cerrado en Soporte (`reuniones_no_hechas`), que el cliente no ve en su portal.
 - «Cargar gastos del mes»: uno solo abierto; el del mes nuevo le corre la fecha.

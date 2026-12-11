@@ -23,7 +23,7 @@
    persona (Responsable, por defecto vos); las alertas en su propio bloque;
    cada fila se abre con el chevron o tocándola y muestra detalle, comentarios
    y comentario rápido. Acciones: cerrada ⏱ Pasar a mañana y ✓ Finalizar/Cerrar;
-   abierta ✓ · Delegar · Postergar · Recordatorio (sólo tareas). Las que cambian
+   abierta ✓ · Delegar · Postergar (con «Sin fecha» y aviso por Telegram, 10/12). Las que cambian
    algo piden confirmación.
 
    09/12/2026: el título de cada línea lleva a donde se resuelve (irADonde); la
@@ -100,8 +100,7 @@
     var id = esc(t.id), ab = !!H.ab[t.id], fin = t.is_alert ? 'Cerrar' : 'Finalizar';
     var acc = function (a, icon, tip, cls) { return '<button class="btn bg xs btn-ico' + (cls || '') + '" data-hoy="' + a + '" data-id="' + id + '" data-tip="' + tip + '" aria-label="' + tip + '">' + ico(icon) + '</button>'; };
     var acciones = t.closed ? '' : ab
-      ? (esMia(t) ? acc('hecho', 'check', fin, ' h-ok') + acc('p-del', 'personas', 'Delegar') : '') + acc('p-pos', 'arena', 'Postergar') +
-        (t.is_alert ? '' : acc('p-rec', 'campana', 'Recordatorio (con aviso por Telegram)'))
+      ? (esMia(t) ? acc('hecho', 'check', fin, ' h-ok') + acc('p-del', 'personas', 'Delegar') : '') + acc('p-pos', 'arena', 'Postergar')
       : acc('manana', 'manana', 'Pasar a mañana') + (esMia(t) ? acc('hecho', 'check', fin, ' h-ok') : '');
     var h = '<div class="hoy-item' + (ab ? ' ab' : '') + '"><div class="hoy-row" data-hoy="tog" data-id="' + id + '"><span class="hoy-bar ' + barra + '"></span>' +
       '<span class="chev">' + ico('derecha') + '</span>' +
@@ -118,10 +117,8 @@
     if (P === 'del') h += '<div class="hoy-panel"><span class="fl ft-lbl">Delegar a</span><div class="ft-pills">' +
         H.users.filter(function (u) { return !esMia(t) || u.mail !== yo(); }).map(function (u) {
           return '<button type="button" class="ft-pill" data-hoy="del-a" data-id="' + id + '" data-m="' + esc(u.mail) + '">' + ico('personas') + ' ' + esc(u.name) + '</button>'; }).join('') + '</div></div>';
-    if (P === 'pos' || P === 'rec') h += '<div class="hoy-panel u-row8"><label class="fl ft-lbl u-m0" for="hp-f-' + id + '">' + (P === 'pos' ? 'Nueva fecha' : 'Recordarme el') + '</label>' +
-        '<input class="fc hoy-fecha" type="date" id="hp-f-' + id + '" min="' + isoMas(P === 'pos' ? 0 : 1) + '" value="' + isoMas(P === 'pos' ? 7 : 1) + '">' +
-        (P === 'rec' ? '<label class="u-row6 u-s12"><input type="checkbox" id="hp-tg-' + id + '" checked> Avisar por Telegram</label>' : '') +
-        '<button class="btn bp sm" data-hoy="' + (P === 'pos' ? 'pos-ok' : 'rec-ok') + '" data-id="' + id + '">' + (P === 'pos' ? 'Postergar' : 'Guardar') + '</button></div>';
+    if (P === 'pos') h += '<div class="hoy-panel u-row8"><span class="fl ft-lbl u-m0">Postergar al</span>' + camposPostergar(t, isoMas(7)) +
+        '<button class="btn bp sm" data-hoy="pos-ok" data-id="' + id + '">Postergar</button></div>';
     h += '<div class="hoy-meta">' + (t.detail ? '<div class="hoy-det">' + esc(t.detail) + '</div>' : '') +
       '<div class="u-s11-mt">' + (String(t.assignees || '').indexOf(',') > 0 ? 'Participantes' : 'Responsable') + ': ' + esc(String(t.assignees || '').split(',').filter(Boolean).map(nombreDe).join(', ') || '—') +
       (t.type ? ' · ' + esc(t.type) : '') + (t.priority ? ' · Prioridad ' + esc(t.priority) : '') + '</div></div>';
@@ -147,13 +144,14 @@
           '<a class="ui-lnk ui-azul" href="#/pm/' + esc(n.pid) + '">' + esc(n.titulo || 'Ver el proyecto') + '</a>') + '</span></div>'; }).join('');
   }
 
-  // Dónde me mencionaron y todavía no leí: quién, en qué tarea, qué dijo y cuándo. Un clic abre la conversación.
+  // Dónde me mencionaron y todavía no leí: quién, en qué tarea, qué dijo y cuándo. Un clic abre la conversación; el check la da por leída.
   function menciones() {
     var L = (H.menc || []).filter(function (m) { return !m.leida; }); if (!L.length) return '<div class="hoy-vacio">Sin menciones nuevas.</div>';
     return L.map(function (m) {
       var d = new Date(m.creado), hora = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-      return '<button class="hoy-men nueva" data-hoy="men" data-t="' + esc(m.tarea_id) + '"><span class="hoy-men-h"><span>' + esc(nombreDe(m.creador)) + ' · ' + esc(m.titulo || m.tarea_id) + '</span>' +
-        '<span class="m u-nw">' + esc(ff(d)) + ' ' + hora + '</span></span><span class="hoy-men-t">' + resaltarMenciones(esc(m.texto)) + '</span></button>'; }).join('');
+      return '<div class="hoy-men-f"><button class="hoy-men nueva" data-hoy="men" data-t="' + esc(m.tarea_id) + '"><span class="hoy-men-h"><span>' + esc(nombreDe(m.creador)) + ' · ' + esc(m.titulo || m.tarea_id) + '</span>' +
+        '<span class="m u-nw">' + esc(ff(d)) + ' ' + hora + '</span></span><span class="hoy-men-t">' + resaltarMenciones(esc(m.texto)) + '</span></button>' +
+        '<button class="btn bg xs btn-ico" data-hoy="leida" data-t="' + esc(m.tarea_id) + '" data-tip="Leída" aria-label="Marcar como leída">' + ico('check') + '</button></div>'; }).join('');
   }
 
   // Tickets abiertos (02/12/2026): por empresa y desarrollo, los Nuevos primero. Se gestionan en Soporte.
@@ -259,12 +257,10 @@
   function buscar(id) { return H.tareas.find(function (t) { return t.id === id; }); }
 
   // Mover la fecha (Pasar a mañana o Postergar), con confirmación. Tarea → posponer_tarea; alerta → posponer_alerta.
-  async function mover(el, t, fecha, tit) {
-    if (!(await ask('«' + t.title + '» pasa al ' + ff(fecha) + '.', tit, { ok: tit }))) return;
-    var r = t.is_alert ? await db().rpc('posponer_alerta', { tid: t.id, fecha: fecha, nota: '' })
-                       : await db().rpc('posponer_tarea', { tid: t.id, fecha: fecha });
-    if (r.error) return toast('Error: ' + r.error.message, 'err');
-    toast('Pasa al ' + ff(fecha), 'ok'); delete H.panel[t.id]; await cargar(); pintar(el);
+  async function mover(el, t, p, tit) {
+    if (!(await ask('«' + t.title + '» ' + (p.f ? 'pasa al ' + ff(p.f) : 'queda sin fecha') + '.', tit, { ok: tit }))) return;
+    try { await postergarTarea(t, p); } catch (e) { return toast('Error: ' + e.message, 'err'); }
+    toast(p.f ? 'Pasa al ' + ff(p.f) : 'Queda sin fecha', 'ok'); delete H.panel[t.id]; await cargar(); pintar(el);
   }
 
   VISTAS.hoy = async function (el, op) {
@@ -308,31 +304,29 @@
       if (a === 'plata') return abrirEnAdmin('', { abrir: 'sec', sec: b.getAttribute('data-s') });
       if (a === 'nueva') return nuevaTarea({}, alGuardar);
       if (a === 'men') {
-        var tid = b.getAttribute('data-t');
-        (H.menc || []).forEach(function (m) { if (m.tarea_id === tid && !m.leida) m.leida = true; });
-        pintar(el); return verTarea(tid, { ir: 'comentar', onSave: alGuardar.onSave });
+        return verTarea(b.getAttribute('data-t'), { ir: 'comentar', onSave: alGuardar.onSave });
+      }
+      if (a === 'leida') {                        // el check saca las menciones de esa tarea; abrirla, no (10/12/2026)
+        var tid = b.getAttribute('data-t'); b.disabled = true;
+        var rl = await db().rpc('menciones_leer', { tid: tid });
+        if (rl.error) { b.disabled = false; return toast(rl.error.message, 'err'); }
+        (H.menc || []).forEach(function (m) { if (m.tarea_id === tid) m.leida = true; });
+        return pintar(el);
       }
       if (!t) return;
       if (a === 'ir') return irADonde(t, alGuardar);
       if (a === 'tog') { H.ab[t.id] = !H.ab[t.id]; if (H.ab[t.id] && H.coms[t.id] === undefined) comentarios(el, t.id); return pintar(el); }
       if (a === 'hecho') return tareaHecha(t, alGuardar);
-      if (a === 'manana') return mover(el, t, isoMas(1), 'Pasar a mañana');
-      if (a === 'p-del' || a === 'p-pos' || a === 'p-rec') { var k = a.slice(2); H.panel[t.id] = H.panel[t.id] === k ? '' : k; return pintar(el); }
+      if (a === 'manana') return mover(el, t, { f: isoMas(1) }, 'Pasar a mañana');
+      if (a === 'p-del' || a === 'p-pos') { var k = a.slice(2); H.panel[t.id] = H.panel[t.id] === k ? '' : k; return pintar(el); }
       if (a === 'todos') { H.todos = t.id; return pintar(el); }
-      if (a === 'pos-ok') { var f = document.getElementById('hp-f-' + t.id).value; if (!f) return toast('Elegí la fecha', 'err'); return mover(el, t, f, 'Postergar'); }
+      if (a === 'pos-ok') { var p = leerPostergar(t); return p && mover(el, t, p, 'Postergar'); }
       if (a === 'del-a') {
         var m = b.getAttribute('data-m');
         if (!(await ask('«' + t.title + '» pasa a ' + nombreDe(m) + '. Le llega el aviso por Telegram.', 'Delegar', { ok: 'Delegar' }))) return;
         var rd = await db().rpc('delegar_tarea', { tid: t.id, a: m, nota: '' });
         if (rd.error) return toast(rd.error.message, 'err');
         toast('Delegada a ' + nombreDe(m), 'ok'); delete H.panel[t.id]; return refrescar();
-      }
-      if (a === 'rec-ok') {
-        var fr = document.getElementById('hp-f-' + t.id).value, tg = document.getElementById('hp-tg-' + t.id).checked;
-        if (!fr) return toast('Elegí la fecha', 'err');
-        var rr = await db().rpc('recordatorio_tarea', { tid: t.id, fecha: fr, telegram: tg });
-        if (rr.error) return toast(rr.error.message, 'err');
-        toast('Te recuerda el ' + ff(fr) + (tg ? ' · también por Telegram' : ''), 'ok'); delete H.panel[t.id]; return refrescar();
       }
     };
   };

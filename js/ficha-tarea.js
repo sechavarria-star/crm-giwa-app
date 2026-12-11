@@ -34,26 +34,20 @@
         '<div class="ft-note-t u-mb12" id="ftv-desc"></div>' +
         '<div class="u-row6" id="ftv-acc"></div>' +
         '<div class="ft-box" id="ftv-fin"><div class="fg"><label class="fl" for="ftv-fnota">Nota de cierre</label><textarea class="fc" id="ftv-fnota" rows="2" placeholder="Opcional"></textarea></div>' +
-          '<div class="u-tr u-mt6"><button class="btn bok sm" data-fta="finok">' + ico('check') + ' Finalizar</button></div></div>' +
+          '<div class="ft-pie"><button class="btn bg sm" data-fta="volver">Cancelar</button> <button class="btn bok sm" data-fta="finok">' + ico('check') + ' Finalizar</button></div></div>' +
         '<div class="ft-box" id="ftv-del"><div class="fg"><span class="fl ft-lbl">Delegar a</span><div class="ft-pills" id="ftv-to" role="group" aria-label="Delegar a"></div></div>' +
           '<textarea class="fc" id="ftv-dnota" rows="2" placeholder="Por qué se delega (opcional)"></textarea>' +
-          '<div class="u-tr u-mt6"><button class="btn bp sm" data-fta="delegar">' + ico('flecha') + ' Delegar</button></div></div>' +
-        '<div class="ft-box" id="ftv-par"><div class="fg"><span class="fl ft-lbl">Participantes</span><div class="ft-pills" id="ftv-par-sel" role="group" aria-label="Participantes"></div></div>' +
-          '<div class="u-tr u-mt6"><button class="btn bp sm" data-fta="participantes">Guardar</button></div></div>' +
-        '<div class="ft-box" id="ftv-rec"><div class="u-row6"><button class="btn bg sm" data-fta="rq" data-n="1">+1 día</button>' +
-          '<button class="btn bg sm" data-fta="rq" data-n="3">+3 días</button><button class="btn bg sm" data-fta="rq" data-n="7">+1 semana</button>' +
-          '<input class="fc u-wauto" type="date" id="ftv-rfecha" aria-label="Fecha del recordatorio"></div>' +
-          '<label class="u-row6 u-mt6"><input type="checkbox" id="ftv-rtg"> Avisarme también por Telegram</label>' +
-          '<div class="u-tr"><button class="btn bp sm" data-fta="recordar">Guardar</button></div></div>' +
-        '<div class="ft-box" id="ftv-pos"><div class="g2"><div class="fg"><label class="fl" for="ftv-pfecha">Nueva fecha</label><input class="fc" type="date" id="ftv-pfecha"></div>' +
-          '<div class="fg"><label class="fl" for="ftv-pnota">Motivo</label><input class="fc" id="ftv-pnota" placeholder="Opcional"></div></div>' +
-          '<div class="u-tr"><button class="btn bp sm" data-fta="posponer">Posponer</button></div></div>' +
+          '<div class="ft-pie"><button class="btn bg sm" data-fta="volver">Cancelar</button> <button class="btn bp sm" data-fta="delegar">' + ico('flecha') + ' Delegar</button></div></div>' +
+        '<div class="ft-box" id="ftv-par"><div class="fg"><span class="fl ft-lbl">Sumar a</span><div class="ft-pills" id="ftv-par-sel" role="group" aria-label="Sumar a"></div></div>' +
+          '<div class="ft-pie"><button class="btn bg sm" data-fta="volver">Cancelar</button> <button class="btn bp sm" data-fta="participantes">Sumar</button></div></div>' +
+        '<div class="ft-box" id="ftv-pos"><div class="fg"><span class="fl ft-lbl">Postergar al</span><div id="ftv-pos-c"></div></div>' +
+          '<div class="fg"><label class="fl" for="ftv-pnota">Motivo</label><input class="fc" id="ftv-pnota" placeholder="Opcional"></div>' +
+          '<div class="ft-pie"><button class="btn bg sm" data-fta="volver">Cancelar</button> <button class="btn bp sm" data-fta="posponer">Postergar</button></div></div>' +
+        '<div class="ft-box" id="ftv-arc"><div class="u-s12" id="ftv-arc-t"></div>' +
+          '<div class="ft-pie"><button class="btn bg sm" data-fta="volver">Cancelar</button> <button class="btn bp sm" data-fta="reemplazar" id="ftv-rep-ok">Reemplazar</button></div></div>' +
         // Archivos (10/12/2026): salen de los comentarios «Documentos: …»; uno equivocado se reemplaza sin cerrar la tarea
         '<div class="ft-sep"><div class="u-row8"><div class="sec u-f1">Archivos</div><label class="btn bg xs">' + ico('clip') + ' Adjuntar<input type="file" id="ftv-doc" class="ui-arch-inp" multiple hidden></label></div>' +
-          '<input type="file" id="ftv-rep" class="ui-arch-inp" hidden aria-label="Archivo nuevo"><div id="ftv-archs"></div>' +
-          '<div class="ft-box" id="ftv-arc"><div class="u-s12" id="ftv-arc-t"></div>' +
-            '<label class="u-row6 u-mt6" id="ftv-dev-l"><input type="checkbox" id="ftv-dev"> <span id="ftv-dev-t"></span></label>' +
-            '<div class="u-tr u-mt6"><button class="btn bp sm" data-fta="reemplazar" id="ftv-rep-ok">Reemplazar</button></div></div></div>' +
+          '<input type="file" id="ftv-rep" class="ui-arch-inp" hidden aria-label="Archivo nuevo"><div id="ftv-archs"></div></div>' +
         '<div class="ft-sep"><div class="sec">Comentarios</div>' +
           '<div class="ft-pills u-mb6" id="ftv-qk" role="group" aria-label="Comentarios rápidos" hidden></div>' +
           '<textarea class="fc" id="ftv-txt" rows="2" placeholder="Escribí un comentario… (@ para mencionar)" aria-label="Comentario"></textarea>' +
@@ -103,12 +97,11 @@
       var b = ev.target.closest('[data-fta]'); if (!b) return;
       var a = b.getAttribute('data-fta');
       if (a === 'finok') finalizar();
-      if (a === 'procesar') hecho(T.t, true);
-      if (a === 'caja') abrirCaja(b.getAttribute('data-caja'));
+      if (a === 'procesar') sinPendiente(function () { hecho(T.t, true); });
+      if (a === 'caja') sinPendiente(function () { abrirCaja(b.getAttribute('data-caja')); });
       if (a === 'delegar') delegar();
       if (a === 'participantes') participantes();
-      if (a === 'rq') $('ftv-rfecha').value = isoMas(+b.getAttribute('data-n'));
-      if (a === 'recordar') recordar();
+      if (a === 'volver') { cerrarCajas(); if (!v('ftv-txt')) delete $('m-ftv').dataset.sucio; }
       if (a === 'posponer') posponer();
       if (a === 'comentar') comentar();
       if (a === 'rep') { T.rep = T.arch[+b.getAttribute('data-i')]; $('ftv-rep').value = ''; $('ftv-rep').click(); }
@@ -116,6 +109,8 @@
       if (a === 'aj-ipc') { closeM('m-ftv'); abrirAjusteIPC({ item_ids: [b.getAttribute('data-id')], alerta_id: T.t.id, onSave: T.onSave }); }
       if (a === 'cb-fact' || a === 'cb-pago') { closeM('m-ftv'); (a === 'cb-fact' ? abrirFactura : abrirPago)({ item_id: b.getAttribute('data-id') }, { onSave: T.onSave }); }
     });
+    // «Sin fecha» apaga la fecha y el aviso, en la ventana y en las listas
+    document.body.addEventListener('change', function (ev) { var id = ev.target.getAttribute && ev.target.getAttribute('data-psf'); if (id) sinFecha(id, ev.target.checked); });
     $('ftn-ok').onclick = guardarNueva;
     $('fta-ok').onclick = guardarRegla;
     $('fta-tipo').onchange = function () { reglaTipo(); };
@@ -178,17 +173,16 @@
   // ── ver ──────────────────────────────────────────────────────
   window.verTarea = async function (id, opts) {
     opts = opts || {}; T.onSave = opts.onSave || null;
-    CAJAS.forEach(function (x) { $(x).classList.remove('on'); });
-    $('ftv-tit').textContent = 'Tarea · ' + id; $('ftv-ctx').textContent = ''; $('ftv-meta').innerHTML = '';
+    cerrarCajas();
+    $('ftv-tit').textContent = 'Tarea'; $('ftv-ctx').textContent = ''; $('ftv-meta').innerHTML = '';
     $('ftv-acc').innerHTML = ''; $('ftv-desc').innerHTML = '<div class="loading"><div class="spin"></div></div>'; $('ftv-coms').innerHTML = '';
-    $('ftv-txt').value = ''; $('ftv-archs').innerHTML = ''; T.arch = []; T.rep = null; T.dev = '';
+    $('ftv-txt').value = ''; $('ftv-archs').innerHTML = ''; T.arch = []; T.rep = null;
     openM('m-ftv');
     try {
       var r = await Promise.all([base(), db().from('v_tareas').select('*').eq('id', id).maybeSingle()]);
       if (r[1].error) throw new Error(r[1].error.message);
       var t = r[1].data; if (!t) { $('ftv-desc').innerHTML = '<div class="empty">No encontré la tarea.</div>'; return; }
       T.t = t; pintar(t); comentarios(t.id);
-      db().rpc('menciones_leer', { tid: t.id }).then(function () {});   // abrir la tarea marca sus menciones como leídas
       if (opts.ir === 'delegar' && $('ftv-acc').querySelector('[data-caja=ftv-del]')) abrirCaja('ftv-del');
       if (opts.ir === 'comentar') setTimeout(function () { $('ftv-txt').focus(); }, 50);
     } catch (e) { $('ftv-desc').innerHTML = '<div class="empty">No se pudo abrir: ' + esc(e.message) + '</div>'; }
@@ -196,17 +190,17 @@
 
   function pintar(t) {
     var B = T.base, al = esAlerta(t), re = esReunion(t);
-    $('ftv-tit').textContent = (al ? 'Recordatorio' : re ? 'Reunión' : 'Tarea') + ' · ' + t.id;
+    $('ftv-tit').textContent = t.title;
     var pid = (t.project_ids || [])[0] || '';
     $('ftv-ctx').innerHTML = [esc(t.client_name || ''), pid && t.project_name ? '<a class="ft-proy" href="#/pm/' + esc(pid) + '">' + esc(t.project_name) + '</a>' : esc(t.project_name || ''), esc(t.item_name || '')].filter(Boolean).join(' · ');
-    $('ftv-desc').innerHTML = '<b>' + esc(t.title) + '</b>' + (t.detail ? '\n' + esc(t.detail) : '');
+    $('ftv-desc').textContent = t.detail || '';
     var tono = t.closed ? 'xg' : t.canon === 'curso' ? 'xt' : 'xb';
     var rs = resp(t);
     $('ftv-meta').innerHTML =
       '<span class="est"><span class="est-dot e-' + tono + '"></span><span class="t-' + tono + '">' + esc(t.state) + '</span></span>' +
       (t.priority ? '<span>' + ico('bandera') + esc(t.priority) + '</span>' : '') +
       (t.channels ? '<span>' + ico('campana') + 'Te recuerda el ' + esc(ff(t.due)) + (/telegram/i.test(t.channels) ? ' · también por Telegram' : '') + '</span>'
-                  : '<span>' + ico('calendario') + 'Vence ' + esc(ff(t.due) || '—') + '</span>') +
+                  : '<span>' + ico('calendario') + (t.due ? 'Vence ' + esc(ff(t.due)) : 'Sin fecha') + '</span>') +
       (t.frequency && !/^[uú]nica$/i.test(t.frequency) ? '<span>' + ico('repetir') + esc(t.frequency) + '</span>' : '') +
       '<span>' + ico('personas') + (rs.length > 1 ? 'Participantes: ' : '') + esc(rs.map(nombre).join(', ') || 'Sin responsable') + '</span>';
     var a = '';
@@ -218,25 +212,25 @@
         a += '<button class="btn bp sm" data-fta="cb-fact" data-id="' + esc(item0) + '">' + ico('documento') + ' Facturar</button>' +
              '<button class="btn bg sm" data-fta="cb-pago" data-id="' + esc(item0) + '">' + ico('cobro') + ' Registrar pago</button>';
       // cerrarla es del responsable; sin responsable asignado, de quien la vea
-      if (rs.indexOf(yo()) >= 0 || !rs.length) a += '<button class="btn ' + (fact ? 'bg' : 'bp') + ' sm" data-fta="procesar">' + ico('check') + ' Procesar</button>';
+      if (rs.indexOf(yo()) >= 0 || !rs.length) a += '<button class="btn ' + (fact ? 'bg' : 'bp') + ' sm" data-fta="procesar">' + ico('check') + ' Finalizar</button>';
       a +=
            // la alerta se delega en el lugar: delegar_tarea le cambia el responsable (29/10/2026)
            (rs.indexOf(yo()) >= 0 ? '<button class="btn bg sm" data-fta="caja" data-caja="ftv-del">' + ico('flecha') + ' Delegar</button>' : '') +
-           '<button class="btn bg sm" data-fta="caja" data-caja="ftv-pos">' + ico('reloj') + ' Posponer</button>';
+           '<button class="btn bg sm" data-fta="caja" data-caja="ftv-pos">' + ico('reloj') + ' Postergar</button>';
       if (!fact && /ipc/i.test(t.title + ' ' + t.alert_type) && item0)   // 03/12/2026: el ajuste ya no abre el CRM viejo
         a += '<button class="btn bg sm" data-fta="aj-ipc" data-id="' + esc(item0) + '">' + ico('editar') + ' Ajustar por IPC</button>';
     } else if (!t.closed && rs.indexOf(yo()) >= 0) {
       a += '<button class="btn bp sm" data-fta="caja" data-caja="ftv-fin">' + ico('check') + ' Finalizar</button>' +
            '<button class="btn bg sm" data-fta="caja" data-caja="ftv-del">' + ico('flecha') + ' Delegar</button>' +
-           '<button class="btn bg sm" data-fta="caja" data-caja="ftv-pos">' + ico('reloj') + ' Posponer</button>' +
-           (re ? '' : '<button class="btn bg sm" data-fta="caja" data-caja="ftv-rec">' + ico('campana') + (t.channels ? ' Cambiar recordatorio' : ' Crear recordatorio') + '</button>');
+           '<button class="btn bg sm" data-fta="caja" data-caja="ftv-pos">' + ico('reloj') + ' Postergar</button>';
     } else if (!t.closed) {
       a += '<span class="ft-info u-m0">Solo ' + esc(rs.map(nombre).join(', ') || 'el responsable') + ' puede finalizarla o delegarla. Vos podés comentar.</span>';
     }
-    if (!t.closed && !al && (rs.indexOf(yo()) >= 0 || String(t.creator || '').toLowerCase() === yo()))
+    var otros = B.users.filter(function (u) { return rs.indexOf(u.mail) < 0; });
+    if (!t.closed && !al && otros.length && (rs.indexOf(yo()) >= 0 || String(t.creator || '').toLowerCase() === yo()))
       a += '<button class="btn bg sm" data-fta="caja" data-caja="ftv-par">' + ico('personas') + ' Participantes</button>';
     $('ftv-acc').innerHTML = a;
-    $('ftv-par-sel').innerHTML = B.users.map(function (u) { return '<button type="button" class="ft-pill' + (rs.indexOf(u.mail) >= 0 ? ' on' : '') + '" data-v="' + esc(u.mail) + '">' + ico('personas') + ' ' + esc(u.name) + '</button>'; }).join('');
+    $('ftv-par-sel').innerHTML = otros.map(function (u) { return '<button type="button" class="ft-pill" data-v="' + esc(u.mail) + '">' + ico('personas') + ' ' + esc(u.name) + '</button>'; }).join('');
     // delegar a uno o más socios, nunca al mismo
     var gente = B.users.filter(function (u) { return rs.length !== 1 || u.mail !== rs[0]; });
     $('ftv-to').innerHTML = gente.map(function (u) { return '<button type="button" class="ft-pill" data-v="' + esc(u.mail) + '">' + ico('personas') + ' ' + esc(u.name) + '</button>'; }).join('');
@@ -245,20 +239,57 @@
     $('ftv-seg-l').hidden = !B.seguimiento; $('ftv-seg-t').textContent = B.seguimiento; $('ftv-seg').checked = false;
   }
 
-  // Un recuadro abierto por vez
-  var CAJAS = ['ftv-fin', 'ftv-del', 'ftv-par', 'ftv-rec', 'ftv-pos', 'ftv-arc'];
-  function abrirCaja(id) {
-    var c = $(id), on = !c.classList.contains('on');
-    CAJAS.forEach(function (x) { $(x).classList.remove('on'); });
-    if (on && id === 'ftv-fin') $('ftv-fnota').value = '';
-    if (!on) return;
-    if (id === 'ftv-rec') {
-      $('ftv-rfecha').value = T.t.channels && T.t.due ? T.t.due : isoMas(1);
-      $('ftv-rtg').checked = /telegram/i.test(T.t.channels || '');
-    }
-    if (id === 'ftv-pos') { $('ftv-pfecha').value = isoMas(1); $('ftv-pnota').value = ''; }
-    c.classList.add('on');
+  // Una acción por vez: mientras está abierta se ve sólo ella (10/12/2026)
+  var CAJAS = ['ftv-fin', 'ftv-del', 'ftv-par', 'ftv-pos', 'ftv-arc'];
+  // la barra queda a la vista: el botón tocado marcado y los demás apagados hasta guardar o cancelar (11/12/2026)
+  function barra(id) {
+    $('ftv-acc').querySelectorAll('.btn').forEach(function (b) {
+      var es = !!id && b.getAttribute('data-caja') === id;
+      b.classList.toggle('ft-act', es); b.disabled = !!id && !es;
+      if (b.hasAttribute('data-caja')) b.setAttribute('aria-pressed', es ? 'true' : 'false');
+    });
   }
+  function cerrarCajas() { CAJAS.forEach(function (x) { $(x).classList.remove('on'); }); $('m-ftv').classList.remove('una'); barra(null); }
+  function mostrarCaja(id) { cerrarCajas(); $(id).classList.add('on'); $('m-ftv').classList.add('una'); barra(id); }
+  function abrirCaja(id) {
+    $(id).querySelectorAll('.ft-pill.on').forEach(function (b) { b.classList.remove('on'); });
+    $(id).querySelectorAll('textarea,#ftv-pnota').forEach(function (x) { x.value = ''; });
+    if (id === 'ftv-pos') $('ftv-pos-c').innerHTML = camposPostergar(T.t, isoMas(1), 'v-');
+    mostrarCaja(id);
+  }
+  // Las acciones cierran la ventana: un comentario a medio escribir no se pierde sin avisar
+  async function sinPendiente(seguir) {
+    if (v('ftv-txt')) {
+      if (!(await ask('Tenés un comentario sin enviar. Si seguís, se descarta.', 'Comentario sin enviar', { ok: 'Descartar y seguir' }))) return $('ftv-txt').focus();
+      $('ftv-txt').value = '';
+    }
+    seguir();
+  }
+
+  // ── postergar: los mismos campos y la misma regla en la ventana, en Hoy y en el proyecto ──
+  function conAviso(t) { return !esAlerta(t) && !esReunion(t) && resp(t).indexOf(yo()) >= 0; }
+  function admiteSinFecha(t) { return !esAlerta(t) && !(esReunion(t) && t.frequency && !/^[uú]nica$/i.test(t.frequency)); }
+  window.camposPostergar = function (t, f, pre) {       // pre: la ventana usa 'v-' (el panel de la lista puede estar abierto debajo)
+    var id = (pre || '') + esc(t.id);
+    return '<span class="u-row8 ft-post"><input class="fc hoy-fecha" type="date" id="pf-' + id + '" min="' + isoMas(0) + '" value="' + f + '" aria-label="Nueva fecha">' +
+      (admiteSinFecha(t) ? '<label class="u-row6 u-s12"><input type="checkbox" id="psf-' + id + '" data-psf="' + id + '"> Sin fecha</label>' : '') +
+      (conAviso(t) ? '<label class="u-row6 u-s12"><input type="checkbox" id="ptg-' + id + '"' + (/telegram/i.test(t.channels || '') ? ' checked' : '') + '> Recordar por Telegram desde ese día</label>' : '') + '</span>';
+  };
+  function sinFecha(id, si) { $('pf-' + id).disabled = si; var g = $('ptg-' + id); if (g) { g.disabled = si; if (si) g.checked = false; } }
+  // Lo elegido: { f: fecha o null (sin fecha), tg: casilla de Telegram }; null si falta la fecha
+  window.leerPostergar = function (t, pre) {
+    var id = (pre || '') + t.id, s = $('psf-' + id), g = $('ptg-' + id), f = v('pf-' + id);
+    if (s && s.checked) return { f: null };
+    if (!f) { toast('Elegí la nueva fecha.', 'err'); return null; }
+    return { f: f, tg: g ? g.checked : undefined };
+  };
+  // Alerta → posponer_alerta. Tarea → posponer_tarea; con aviso (o para apagarlo) → recordatorio_tarea. El motivo va como comentario.
+  window.postergarTarea = async function (t, p, nota) {
+    if (esAlerta(t)) return rpc('posponer_alerta', { tid: t.id, fecha: p.f, nota: nota || '' });
+    if (p.f && p.tg !== undefined && (p.tg || /telegram/i.test(t.channels || ''))) await rpc('recordatorio_tarea', { tid: t.id, fecha: p.f, telegram: p.tg });
+    else await rpc('posponer_tarea', { tid: t.id, fecha: p.f });
+    if (nota) await rpc('comentar', { p: { tarea_id: t.id, texto: '↪ ' + (p.f ? 'Pospuesta al ' + ff(p.f) : 'Queda sin fecha') + ': ' + nota, estado: 'Normal' } });
+  };
 
   async function comentarios(id) {
     var r = await db().from('comentarios').select('id,texto,fecha,estado,creador,creado').eq('tarea_id', id).order('creado', { ascending: false });
@@ -300,15 +331,11 @@
     return L;
   }
   function archivos(coms) {
-    var viejos = {}, t = T.t; T.arch = [];
+    var viejos = {}; T.arch = [];
     coms.forEach(function (c) {
       leerDocs(c.texto, 'Reemplaza: ').forEach(function (d) { viejos[d.url] = true; });
       leerDocs(c.texto, 'Documentos: ').forEach(function (d) { T.arch.push({ nombre: d.nombre, url: d.url, quien: c.creador, f: c.creado || c.fecha }); });
     });
-    // A quién se le devuelve: el último que me la delegó, si soy responsable y ya no participa
-    var rs = resp(t), d = coms.find(function (c) { return / la delegó a /.test(c.texto || '') && String(c.creador || '').toLowerCase() !== yo(); });
-    var m = d ? String(d.creador).toLowerCase() : '';
-    T.dev = m && !t.closed && rs.indexOf(yo()) >= 0 && rs.indexOf(m) < 0 && T.base.users.some(function (u) { return u.mail === m; }) ? m : '';
     $('ftv-archs').innerHTML = T.arch.length ? T.arch.map(function (a, i) {
       var v0 = viejos[a.url];
       return '<div class="ft-arch' + (v0 ? ' viejo' : '') + '"><a href="' + esc(a.url) + '" target="_blank" rel="noopener">' + esc(a.nombre) + '</a>' +
@@ -332,23 +359,17 @@
   }
   function elegirReemplazo() {
     var f = $('ftv-rep').files[0]; if (!f || !T.rep) return;
-    CAJAS.forEach(function (x) { $(x).classList.remove('on'); });
     $('ftv-arc-t').innerHTML = '<b>' + esc(f.name) + '</b> reemplaza a ' + esc(T.rep.nombre);
-    $('ftv-dev-l').hidden = !T.dev; $('ftv-dev').checked = !!T.dev;
-    $('ftv-dev-t').textContent = T.dev ? 'Devolver la tarea a ' + nombre(T.dev) + ' (le avisa por Telegram)' : '';
-    $('ftv-arc').classList.add('on');
+    mostrarCaja('ftv-arc');
   }
   async function reemplazar() {
-    var t = T.t, viejo = T.rep, f = $('ftv-rep').files[0], a = $('ftv-dev').checked ? T.dev : '', b = $('ftv-rep-ok'); if (!f || !viejo) return;
+    var t = T.t, viejo = T.rep, f = $('ftv-rep').files[0], b = $('ftv-rep-ok'); if (!f || !viejo) return;
     b.disabled = true;
     try {
       await rpc('comentar', { p: { tarea_id: t.id, texto: await subir(t, [f]) + '\nReemplaza: ' + viejo.nombre + ' ' + viejo.url, estado: 'Normal' } });
-      $('ftv-arc').classList.remove('on'); $('ftv-rep').value = ''; T.rep = null;
-      var dev = false;
-      if (a) { try { await window.delegarTarea(t, [a], 'archivo corregido, ' + f.name); dev = true; } catch (e) { toast('El archivo se reemplazó, pero la tarea no se devolvió: ' + e.message, 'err'); } }
-      if (!a || dev) toast(dev ? 'Archivo reemplazado · la tarea vuelve a ' + nombre(a) : 'Archivo reemplazado', 'ok');
-      if (dev && T.t.id === t.id && !v('ftv-txt')) closeM('m-ftv'); else subido(t);
-      avisar(T.onSave);
+      toast('Archivo reemplazado', 'ok');
+      if (T.t.id === t.id) { cerrarCajas(); $('ftv-rep').value = ''; T.rep = null; }
+      subido(t); avisar(T.onSave);
     } catch (e) { toast(e.message, 'err'); }
     b.disabled = false;
   }
@@ -368,22 +389,13 @@
     catch (e) { toast(e.message, 'err'); }
   }
   function participantes() {
-    var m = elegidos('ftv-par-sel'); if (!m.length) return toast('Elegí al menos una persona.', 'err');
-    hacer('asignar_tarea', { tid: T.t.id, mails: m.join(', ') }, 'Participantes guardados', 'm-ftv');
+    var m = elegidos('ftv-par-sel'); if (!m.length) return toast('Elegí a quién sumás.', 'err');
+    hacer('asignar_tarea', { tid: T.t.id, mails: resp(T.t).concat(m).join(', ') }, 'Participantes guardados', 'm-ftv');
   }
-  function recordar() {
-    var f = v('ftv-rfecha'); if (!f) return toast('Elegí la fecha del recordatorio.', 'err');
-    hacer('recordatorio_tarea', { tid: T.t.id, fecha: f, telegram: $('ftv-rtg').checked }, 'Te recuerda el ' + ff(f), 'm-ftv');
-  }
-  // Recordatorio → posponer_alerta (estado Pospuesta). Tarea → posponer_tarea (sólo la fecha) y el motivo va como comentario.
   async function posponer() {
-    var f = v('ftv-pfecha'), n = v('ftv-pnota'); if (!f) return toast('Elegí la nueva fecha.', 'err');
-    if (esAlerta(T.t)) return hacer('posponer_alerta', { tid: T.t.id, fecha: f, nota: n }, 'Pospuesta al ' + ff(f), 'm-ftv');
-    try {
-      await rpc('posponer_tarea', { tid: T.t.id, fecha: f });
-      if (n) await rpc('comentar', { p: { tarea_id: T.t.id, texto: '↪ Pospuesta al ' + ff(f) + ': ' + n, estado: 'Normal' } });
-      toast('Pospuesta al ' + ff(f), 'ok'); closeM('m-ftv'); avisar(T.onSave);
-    } catch (e) { toast(e.message, 'err'); }
+    var p = leerPostergar(T.t, 'v-'); if (!p) return;
+    try { await postergarTarea(T.t, p, v('ftv-pnota')); toast(p.f ? 'Pasa al ' + ff(p.f) : 'Queda sin fecha', 'ok'); closeM('m-ftv'); avisar(T.onSave); }
+    catch (e) { toast(e.message, 'err'); }
   }
   // Finalizar desde la ficha: con la nota de cierre opcional (desde las listas sigue el tilde con confirmación)
   function finalizar() {

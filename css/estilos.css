@@ -1161,6 +1161,15 @@ background:transparent;color:var(--mt);border:1px solid var(--b);cursor:pointer;
 .ft-sep{border-top:1px solid var(--b);margin:14px 0 10px;padding-top:10px}
 .ft-box{display:none;background:var(--bg3);border:1px solid var(--b-suave);border-radius:var(--r);padding:10px 12px;margin-top:10px}
 .ft-box.on{display:block}
+#m-ftv.una .ft-sep{display:none}
+#ftv-acc .btn.ft-act{background:var(--blue-a);color:var(--blue);border-color:var(--blue)}
+#ftv-acc .btn:disabled{opacity:.35;cursor:default}
+.ft-post{flex-wrap:wrap;gap:8px 14px;margin:0}
+.ft-post label{align-items:center}
+.ft-post .ui-fecha{width:150px}
+.ft-post input:disabled{opacity:.4}.ft-post input:disabled~.ui-ib{visibility:hidden}
+.hoy-panel>.ft-lbl{white-space:nowrap}
+.ft-pie{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:10px}
 .ft-err{font-size:11px;color:var(--rd);min-height:14px;margin-top:6px}
 .ft-info{font-size:10.5px;color:var(--mt);margin-top:4px}
 .ft-busy{position:fixed;inset:0;z-index:400;display:none;align-items:center;justify-content:center;background:var(--mt-a);cursor:wait}

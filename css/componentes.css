@@ -479,6 +479,9 @@ input.ui-monto { text-align: right; font-family: var(--f-num); }
 .ment-op .ico { width: 13px; height: 13px; }
 .hoy-men { display: block; width: 100%; padding: 9px 13px; background: none; border: 0; border-bottom: 1px solid var(--marco); color: var(--texto2); font-family: var(--f-texto); font-size: var(--t-m); text-align: left; cursor: pointer; }
 .hoy-men:last-child { border-bottom: 0; }
+.hoy-men-f { display: flex; align-items: center; gap: var(--e2); padding-right: 13px; border-bottom: 1px solid var(--marco); }
+.hoy-men-f:last-child { border-bottom: 0; }
+.hoy-men-f .hoy-men { flex: 1; min-width: 0; border-bottom: 0; }
 .hoy-men:hover { background: var(--suave-brillo); }
 .hoy-men.nueva { color: var(--texto); }
 .hoy-men-h { display: flex; justify-content: space-between; gap: var(--e2); font-size: var(--t-s); }
