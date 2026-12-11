@@ -156,8 +156,8 @@
       e.checked = fs.length > 0 && Array.prototype.every.call(fs, function (x) { return x.checked; });
     });
   }
-  // ── Depósito: un popup para el depósito del cliente y, si ya se hizo, la transferencia al socio ──
-  // registrar_deposito: deposito_fecha y cobrado una sola vez; transf_fecha (= socio, como v_reparto_socio) sólo si viene.
+  // ── Depósito: un popup sólo para el depósito del cliente; la transferencia al socio va aparte ──
+  // registrar_deposito: deposito_fecha y cobrado una sola vez; transf_fecha queda vacía (queda «Para transferirle a tu socio»).
   function abrirDeposito(alGuardar, lista) {   // lista: el cobro de la línea (Facturación); sin ella, los tildados de la tabla
     var ids = lista ? lista.map(function (c) { return c.id; }) : Array.prototype.map.call(document.querySelectorAll('#pc-wrap [data-pc=fc]:checked'), function (x) { return x.getAttribute('data-id'); });
     var fcs = lista || A.d.cobros.filter(function (c) { return ids.indexOf(c.id) >= 0; }); if (!fcs.length) return;
@@ -178,9 +178,8 @@
           (c.concepto ? ' · <span class="u-c-mt">' + esc(c.concepto) + '</span>' : '') + '</span><span class="m">' + fmt(c.monto) + '</span></div>'; }).join('') + '</div>' +
       '<div class="dep-imp"><div><span class="fl">Recibo del cliente</span><b class="m m-cobrado">' + fmt(tot) + '</b></div>' +
         '<div><span class="fl">Le toca al socio (' + pct + '%)</span><b class="m m-pendiente" id="dep-soc">' + fmt(soc) + '</b><div class="u-s10-mt" id="dep-des"></div></div></div>' +
-      '<div class="g2"><div class="fg"><label class="fl" for="dep-f">Fecha del depósito del cliente <span class="req">*</span></label><input class="fc" type="date" id="dep-f" value="' + isoMas(0) + '"></div>' +
-        '<div class="fg"><label class="fl" for="dep-s">Fecha de transferencia al socio</label><input class="fc" type="date" id="dep-s"></div></div>' +
-      '<div class="ft-info">Si todavía no le transferiste, dejá la fecha vacía: queda en «Para transferirle a tu socio».</div>';
+      // 11/12/2026: sin fecha de transferencia al socio (confundía); se marca desde «Para transferirle a tu socio»
+      '<div class="fg"><label class="fl" for="dep-f">Fecha del depósito del cliente <span class="req">*</span></label><input class="fc" type="date" id="dep-f" value="' + isoMas(0) + '"></div>';
     // 04/12/2026: neto de lo pagado a proveedores del proyecto
     db().rpc('socio_estimado', { ids: ids }).then(function (r) {
       if (r.error || !r.data) return;
@@ -189,10 +188,10 @@
     });
     var ok = document.getElementById('dep-ok'); ok.disabled = false;
     ok.onclick = async function () {
-      var f = document.getElementById('dep-f').value, fs = document.getElementById('dep-s').value;
+      var f = document.getElementById('dep-f').value;
       if (!f) return toast('Falta la fecha del depósito', 'err');
       ok.disabled = true;                          // un clic = un registro
-      var r; await conDeshacer('Registrar pago', 'cobros', ids, async function () { r = await db().rpc('registrar_deposito', { ids: ids, fecha_deposito: f, fecha_socio: fs || null }); return !r.error; });
+      var r; await conDeshacer('Registrar pago', 'cobros', ids, async function () { r = await db().rpc('registrar_deposito', { ids: ids, fecha_deposito: f, fecha_socio: null }); return !r.error; });
       if (r.error) { ok.disabled = false; return toast(r.error.message, 'err'); }
       closeM('m-dep'); toast(r.data.msg, 'ok'); alGuardar();
     };
