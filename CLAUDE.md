@@ -201,6 +201,8 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
   «Manual y documentación» (3 h) y dashboards bajo «Dashboard · Incluye dashboard»; BI entra por una sola pregunta. Las pruebas van
   en la base del desarrollo. Infraestructura IT y Discovery tienen lo suyo y Consultoría no lo repite; Mantenimiento es el abono mensual
   y Soporte, las horas sueltas. Lo que no está en el catálogo se agrega a mano en Funcionalidades.
+  Una funcionalidad nueva toma las horas de la misma en otro tipo, si existe. La base (`nivel = 'base'`, sugerida) arranca en Sí:
+  en BI es conexión, visualizaciones, validación y publicación. Red neuronal (`RN`) es un tipo más, con base de 48 h y lo común.
 - Simulador Costos Meta (`js/mensajeria.js`): calculadora y comparativa de canales, sólo en Herramientas. Pendientes: conectarlo al
   Cotizador y pasar el enlace público `simulador.html`, que sigue con `js/simulador.js`.
 - Tarifas por mensaje (`contrataciones`, Canales): se actualizan solas una vez por día con el ciclo del BCRA (`tarifas_fuentes`):
@@ -211,5 +213,3 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 **Pendientes**
 - Rechazar tarea (pospuesta).
 - Valores cotizados de D-0058 y D-0059: los pasa Vicky.
-- Catálogos de funcionalidades de Automatización y BI: faltan usuarios y roles, panel web y alta y edición (Automatización) y accesos
-  por usuario (BI); también servidor MCP en Agente IA, y notificaciones, recordatorios y tareas programadas en Web App. Esperan las horas de Vicky.
