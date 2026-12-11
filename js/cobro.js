@@ -635,8 +635,8 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     } catch (e) { toast(e.message, 'err'); }
     fin();
   }
-  // Recién guardada (17/11/2026): el mail con la factura se abre en la ventana de Administración, con su plantilla
-  // y el PDF adjunto; se corrige ahí y sale desde administracion@ recién con «Enviar». Ya no se abre Gmail.
+  // Recién guardada: el mail con la factura, con su plantilla y el PDF, queda como borrador en Mails por enviar (11/12/2026);
+  // ahí se revisa y sale desde administracion@ recién con «Enviar».
   async function ofrecerMail(P, total, rs, pdfId) {
     var para = rs && String(rs.mail_facturacion || '').trim();
     if (!para) return toast('No hay Mail de facturación en la razón social: el mail no se preparó', 'inf');
@@ -650,13 +650,23 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       toast('Preparando el mail…', 'inf');
       var r = await puente('mailFacturaVer', { para: para, cliente: v('cb-emp'), numero: v('cb-nro'), fecha_emision: ff(v('cb-fecha')), concepto: P[0].concepto,
         monto: dos(total), pdf_id: pdfId, banco: B, detalle: P.map(function (x) { return { concepto: x.concepto, monto: dos(x.monto) }; }) });
-      mailAdmin({ para: r.para, asunto: r.asunto, html: r.html, pdf_id: pdfId, pdf_nombre: 'Factura ' + v('cb-nro') + '.pdf' });
+      await mailPorEnviar({ tipo: 'factura', para: r.para, asunto: r.asunto, html: r.html, pdf_id: pdfId, pdf_nombre: 'Factura ' + v('cb-nro') + '.pdf',
+        empresa_id: C.emp[v('cb-emp')] || '', desarrollo_id: P[0].item_id || '' }, 'El mail de la factura quedó en Mails por enviar');
     } catch (e) { toast(e.message, 'err'); }
   }
 
-  // ── Ventana de mail de Administración (17/11/2026) ──
-  // Para, asunto, texto con formato (negrita, cursiva, lista, link) y adjuntos. Sale siempre desde
-  // administracion@giwa-ia.com por el Puente; nada se manda sin «Enviar».
+  // ── Mails por enviar (11/12/2026): todo mail nace como borrador y se revisa en una sola bandeja ──
+  // mailPorEnviar guarda un borrador de Administración (sale desde administracion@). p = { tipo, para, asunto, html, pdf_id, pdf_nombre, empresa_id, desarrollo_id }
+  window.mailPorEnviar = async function (p, aviso) {
+    var r = await db().rpc('mail_borrador', { p: p }); if (r.error) throw new Error(r.error.message);
+    toast(aviso || 'El mail quedó en Mails por enviar', 'ok');
+    if (VISTAS.mails && VISTAS.mails.precargar) VISTAS.mails.precargar().catch(function () {});   // el número del menú
+  };
+
+  // ── Ventana de revisión de mails (17/11/2026 · desde 11/12/2026, la de Mails por enviar) ──
+  // Para, asunto, texto con formato (negrita, cursiva, lista, link) y adjuntos. Descartar o Enviar.
+  //   via 'admin': sale desde administracion@ por el Puente, con CC, CCO, adjuntos y el PDF de Drive
+  //   via 'cola':  Soporte, lo manda el cartero (sin CC, CCO ni adjuntos)
   var MA = { adj: [] };
   function maAdjPintar() {
     var l = document.getElementById('ma-adj-l'); if (!l) return;
@@ -665,22 +675,23 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
   }
   window.mailAdmin = function (o) {
     MA = { adj: [], pdf: o.pdf_id ? (o.pdf_nombre || 'Factura.pdf') : '', pdf_id: o.pdf_id || '' };
+    var admin = o.via === 'admin', fin = function () { closeM('m-madmin'); if (o.onFin) o.onFin(); };
     var m = document.getElementById('m-madmin');
     if (!m) {
       m = document.createElement('div'); m.className = 'mo'; m.id = 'm-madmin';
       var bt = function (c, t, i) { return '<button type="button" class="btn bg xs" data-ma-cmd="' + c + '" title="' + t + '">' + i + '</button>'; };
-      m.innerHTML = '<div class="md"><div class="mh"><span class="mt2">Nuevo mail · Administración</span>' +
+      m.innerHTML = '<div class="md"><div class="mh"><span class="mt2">Revisar mail</span>' +
         '<button class="btn bg sm btn-ico" data-tip="Cerrar" aria-label="Cerrar" data-cerrar="m-madmin">' + ico('cerrar') + '</button></div><div class="mb2">' +
-        '<div class="ui-nota-t">De: GIWA {IA} - Administración · administracion@giwa-ia.com</div>' +
+        '<div class="ui-nota-t" id="ma-de"></div>' +
         '<div class="fg"><label class="fl" for="ma-para">Para</label><input class="fc" id="ma-para"></div>' +
         // CC y CCO (18/11/2026): opcionales, varios separados por coma
-        '<div class="g2"><div class="fg"><label class="fl" for="ma-cc">CC</label><input class="fc" id="ma-cc"></div>' +
+        '<div class="g2" id="ma-cc-g"><div class="fg"><label class="fl" for="ma-cc">CC</label><input class="fc" id="ma-cc"></div>' +
           '<div class="fg"><label class="fl" for="ma-cco">CCO</label><input class="fc" id="ma-cco"></div></div>' +
         '<div class="fg"><label class="fl" for="ma-as">Asunto</label><input class="fc" id="ma-as"></div>' +
         '<div class="u-row8 u-mb6">' + bt('bold', 'Negrita', '<b>N</b>') + bt('italic', 'Cursiva', '<i>C</i>') + bt('insertUnorderedList', 'Lista', '•') + bt('createLink', 'Link', 'Link') + '</div>' +
         '<iframe class="sop-rev-mail" id="ma-fr" title="Texto del mail"></iframe>' +
-        '<div class="fg u-mt10"><div class="u-row8"><span class="fl u-f1">Adjuntos</span><label class="btn bg xs">' + ico('clip') + ' Adjuntar<input type="file" id="ma-file" class="ui-arch-inp" multiple hidden></label></div><div id="ma-adj-l"></div></div>' +
-        '</div><div class="mf"><button class="btn bg" data-cerrar="m-madmin">Cancelar</button><button class="btn bp" id="ma-ok">Enviar</button></div></div>';
+        '<div class="fg u-mt10" id="ma-adj-g"><div class="u-row8"><span class="fl u-f1">Adjuntos</span><label class="btn bg xs">' + ico('clip') + ' Adjuntar<input type="file" id="ma-file" class="ui-arch-inp" multiple hidden></label></div><div id="ma-adj-l"></div></div>' +
+        '</div><div class="mf"><button class="btn bg" id="ma-no">Descartar</button><button class="btn bp" id="ma-ok">Enviar</button></div></div>';
       document.body.appendChild(m);
       m.addEventListener('click', function (ev) {
         var c = ev.target.closest('[data-ma-cmd]'), q = ev.target.closest('[data-ma-quitar]'), d = document.getElementById('ma-fr').contentDocument;
@@ -693,6 +704,8 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
         }); this.value = '';
       });
     }
+    document.getElementById('ma-de').textContent = admin ? 'De: GIWA {IA} - Administración · administracion@giwa-ia.com' : 'De: Soporte GIWA' + (o.de ? ' · ' + o.de : '');
+    document.getElementById('ma-cc-g').hidden = !admin; document.getElementById('ma-adj-g').hidden = !admin;   // el cartero no manda CC, CCO ni adjuntos
     document.getElementById('ma-para').value = o.para || '';
     document.getElementById('ma-cc').value = o.cc || ''; document.getElementById('ma-cco').value = o.cco || '';
     document.getElementById('ma-as').value = o.asunto || '';
@@ -703,13 +716,31 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     document.getElementById('ma-ok').onclick = async function () {
       var b = this, para = document.getElementById('ma-para').value.trim(), as = document.getElementById('ma-as').value.trim();
       if (!para || !as) return toast('Falta el destinatario o el asunto', 'err');
+      var html = f.contentDocument.body.innerHTML;
       b.disabled = true;
       try {
-        var e = await puente('mailAdmin', { para: para, cc: document.getElementById('ma-cc').value.trim(), cco: document.getElementById('ma-cco').value.trim(),
-          asunto: as, html: f.contentDocument.body.innerHTML, adjuntos: MA.adj, pdf_id: MA.pdf_id });
-        closeM('m-madmin'); toast('Mail enviado desde administracion@ a ' + (e.enviado_a || para) + (e.aviso ? ' · ' + e.aviso : ''), 'ok');
+        if (!admin) {   // Soporte: a la cola del cartero
+          var a = await db().rpc('mail_aprobar', { mid: o.id, para: para, asunto: as, html: html }); if (a.error) throw new Error(a.error.message);
+          fin(); toast('Aprobado: sale en el próximo minuto', 'ok');
+        } else {
+          // Administración: se reserva (nadie más lo manda a la vez), sale por el Puente y queda enviado; si falla, vuelve a la bandeja
+          var t = await db().rpc('mail_tomar', { mid: o.id, para: para, asunto: as, html: html }); if (t.error) throw new Error(t.error.message);
+          var e;
+          try { e = await puente('mailAdmin', { para: para, cc: document.getElementById('ma-cc').value.trim(), cco: document.getElementById('ma-cco').value.trim(),
+            asunto: as, html: html, adjuntos: MA.adj, pdf_id: MA.pdf_id }); }
+          catch (pe) { await db().rpc('mail_resultado', { mid: o.id, ok: false, error: pe.message }); throw pe; }
+          var rr = await db().rpc('mail_resultado', { mid: o.id, ok: true });
+          fin(); toast('Mail enviado desde administracion@ a ' + (e.enviado_a || para) + (e.aviso ? ' · ' + e.aviso : ''), 'ok');
+          if (rr.error) toast('Salió, pero no quedó marcado como enviado: ' + rr.error.message, 'err');
+        }
       } catch (er) { toast(er.message, 'err'); }
       b.disabled = false;
+    };
+    document.getElementById('ma-no').onclick = async function () {
+      if (!(await ask('Este mail no se manda.', '¿Descartar el mail?', { ok: 'Descartar' }))) return;
+      var r = await db().rpc('soporte_mail_descartar', { mid: o.id });
+      if (r.error) return toast(r.error.message, 'err');
+      fin(); toast('Descartado', 'ok');
     };
     openM('m-madmin');
   };

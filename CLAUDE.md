@@ -177,8 +177,11 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
   (Dashboard › Facturación o el proyecto) la pasa a Finalizado y abre Nueva factura (`autorizar_soporte`), sin reabrir el proyecto.
   También se eligen en Nueva factura sin autorizar antes: al guardar la factura quedan autorizadas.
 - Registrar pago es por línea. Recibo cuenta 0 y Nota de crédito resta (`signo_comprobante`).
-- El PDF va a la carpeta de Drive de quien factura. El mail se abre en la ventana de Administración para corregirlo y sale desde
-  administracion@ recién con «Enviar»: nunca se envía solo.
+- El PDF va a la carpeta de Drive de quien factura. El mail de la factura queda como borrador en Mails por enviar.
+- **Mails por enviar** (módulo del menú, `js/vistas/mails.js`): todo mail nace como borrador, agrupado por empresa y desarrollo, y sale
+  recién con «Enviar» en la ventana de revisión (`mailAdmin`, `js/cobro.js`). Factura, reclamo y aviso de pago (`via` 'admin') salen
+  desde administracion@ por el Puente, con CC, CCO, adjuntos y el PDF; los de Soporte (`via` 'cola') los manda el cartero.
+  Salen en el momento: «Creá tu contraseña», el blanqueo con PIN y los avisos internos al equipo.
 - Editar un cobro sin pagar: el mismo modal de Nueva factura, con una sola línea (`editar_cobro`). Uno pagado sólo se comenta.
 - Popups: el menú lateral y los botones Atrás y Adelante los cierran y navegan (`cerrarModales`); con cambios sin guardar, preguntan antes.
   Todo popup nuevo se arma con `armarModal` y `openM`; si aplica en vivo, define `alDescartar` para deshacer.

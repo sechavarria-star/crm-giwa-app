@@ -22,7 +22,8 @@ var MODULOS = [
   { id: 'clientes', nombre: 'Clientes',       ico: 'personas', listo: true },   // Empresas y Contactos son pestañas adentro (29/10/2026)
   { id: 'pm',       nombre: 'Proyectos',      ico: 'tablero',  listo: true },   // Proyectos | Seguimiento son pestañas adentro (02/11/2026)
   { id: 'soporte',  nombre: 'Soporte',        ico: 'chat',     listo: true,     // el equipo; el cliente entra por su portal (06/11/2026)
-    subs: [['tickets', 'Tickets'], ['tablero', 'Tablero'], ['reportes', 'Reportes'], ['mails', 'Mails por enviar'], ['accesos', 'Accesos al portal']] },
+    subs: [['tickets', 'Tickets'], ['tablero', 'Tablero'], ['reportes', 'Reportes'], ['accesos', 'Accesos al portal']] },
+  { id: 'mails',    nombre: 'Mails por enviar', ico: 'mail',   listo: true },   // una sola bandeja para todos los mails (11/12/2026)
   { id: 'cot',      nombre: 'Cotizador',      ico: 'lista',    listo: true },   // Nuevo proyecto y Borradores (03/11/2026)
   { id: 'admin',    nombre: 'Administración', ico: 'plata',    listo: true,
     subs: [['fact', 'Facturación'], ['gastos', 'Gastos'], ['prov', 'Proveedores'], ['imp', 'Impuestos'], ['tip', 'Tipos de desarrollo']] },   // IPC y TC pasa a Herramientas (17/11/2026)
@@ -63,6 +64,7 @@ function pintarBarra() {
     var on = m.id === act.id, subs = (m.subs || []).filter(function(s) { return !s[2] || [].concat(s[2]).indexOf(yo) >= 0; });   // s[2]: un mail o una lista (20/11/2026)
     var h = '<div class="lat-grupo"><a class="lat-mod ui-mi' + (on ? ' on' : '') + '" href="#/' + m.id + '"' + (on ? ' aria-current="page"' : '') + '>' +
       ico(m.ico, 'ui-ico') + '<span class="lat-txt">' + m.nombre + '</span>' +
+      (m.id === 'mails' && typeof MAILS_N === 'number' && MAILS_N > 0 ? '<span class="lat-txt ui-num">' + MAILS_N + '</span>' : '') +   // los borradores (js/vistas/mails.js)
       (subs.length ? '<span class="lat-chev">' + ico(on ? 'arriba' : 'abajo') + '</span>' : '') + '</a>';
     // abierto el del módulo actual; colapsado, todos salen flotando al pasar el mouse
     h += '<div class="lat-subs ui-sub' + (on ? ' abierto' : '') + '"><div class="lat-tit">' + m.nombre + '</div>' +

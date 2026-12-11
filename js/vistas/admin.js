@@ -470,8 +470,8 @@
             ib('fa-com', 'chat', 'Ya cobrado: sólo se le puede comentar')) +
       '</td></tr>';
   }
-  // Reclamo de una factura sin pagar (16/11/2026): vista previa en la app con la plantilla de GIWA,
-  // se corrige en la ventana de mail de Administración y sale desde administracion@ con «Enviar».
+  // Reclamo de una factura sin pagar (16/11/2026): con la plantilla de GIWA, queda en Mails por enviar (11/12/2026);
+  // ahí se revisa y sale desde administracion@ con «Enviar».
   async function reclamarFact(c) {
     var rz = await db().from('razones_sociales').select('nombre,mail_facturacion').eq('empresa_id', c.empresa_id).order('por_defecto', { ascending: false });
     if (rz.error) return toast(rz.error.message, 'err');
@@ -488,8 +488,9 @@
       (c.link_fc ? '<p style="margin-top:18px"><a href="' + esc(c.link_fc) + '" style="display:inline-block;background:#0090FF;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600">Ver la factura</a></p>' : '') +
       '<p>Muchas gracias.</p>' +
       '<p style="font-size:11.5px;color:#888;margin:22px 0 0;border-top:1px solid #eee;padding-top:10px">GIWA {IA}</p></div></div>';
-    // sale desde administracion@ con la ventana de mail de Administración (17/11/2026)
-    window.mailAdmin({ para: para, asunto: 'Factura ' + c.nro_factura + ' pendiente de pago · GIWA', html: html });
+    try { await window.mailPorEnviar({ tipo: 'reclamo', para: para, asunto: 'Factura ' + c.nro_factura + ' pendiente de pago · GIWA', html: html,
+      empresa_id: c.empresa_id || '', desarrollo_id: c.item_id || '' }, 'El reclamo quedó en Mails por enviar'); }
+    catch (e) { toast(e.message, 'err'); }
   }
   // Adjuntar: el PDF va a la carpeta de Drive de quien facturó y el link queda en el cobro
   function adjuntarFact(el, c) {
@@ -597,7 +598,7 @@
     openM('m-pcon');
   }
   // Avisar el pago (04/12/2026): arma el mail de Administración con las transferencias del mismo proyecto y el mismo día
-  // (o sólo ese gasto si no tiene proyecto), para los contactos de esos proveedores. Nada sale sin «Enviar».
+  // (o sólo ese gasto si no tiene proyecto), para los contactos de esos proveedores. Queda en Mails por enviar (11/12/2026).
   async function avisarPago(id) {
     var g0 = A.d.gastos.find(function (x) { return x.id === id; }); if (!g0 || !g0.pagado) return;
     var q = db().from('gastos_internos').select('id,descripcion,monto_ars,pagado,ref_pago,datos_fc,proveedor_id,proyecto_id,proveedores(razon_social)')
@@ -608,7 +609,7 @@
     var pids = G.map(function (g) { return g.proveedor_id; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
     var rc = await db().from('contactos').select('email').in('proveedor_id', pids);
     var para = (rc.data || []).map(function (x) { return x.email; }).filter(Boolean).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(', ');
-    var pr = g0.proyecto_id ? (await db().from('v_proy_mapa').select('nombre,empresa').eq('id', g0.proyecto_id).maybeSingle()).data : null;
+    var pr = g0.proyecto_id ? (await db().from('v_proy_mapa').select('nombre,empresa,empresa_id').eq('id', g0.proyecto_id).maybeSingle()).data : null;
     var n2 = function (v) { return Number(v || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
     var num = function (t) { return '<span style="font-family:\'Courier New\',monospace">' + esc(t) + '</span>'; };
     var td = 'style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:left"', tdr = 'style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:right"';
@@ -621,8 +622,9 @@
           '<td ' + tdr + '>' + num('$ ' + n2(g.monto_ars)) + '</td><td ' + td + '>' + (g.ref_pago ? num(g.ref_pago) : '—') + '</td></tr>'; }).join('') +
       (G.length > 1 ? '<tr><td ' + td + '><b>Total</b></td><td ' + td + '></td><td ' + tdr + '><b>' + num('$ ' + n2(tot)) + '</b></td><td ' + td + '></td></tr>' : '') +
       '</table><p>Adjuntamos los comprobantes de transferencia.</p><p>Saludos,<br>GIWA {IA} · Administración</p>';
-    window.mailAdmin({ para: para, asunto: 'Pago' + (pr ? ' ' + pr.nombre : '') + ' · GIWA', html: html });
-    toast(para ? 'Adjuntá los comprobantes con «Adjuntar» antes de enviar' : 'El proveedor no tiene contactos con mail: completá «Para»', 'inf');
+    try { await window.mailPorEnviar({ tipo: 'pago', para: para, asunto: 'Pago' + (pr ? ' ' + pr.nombre : '') + ' · GIWA', html: html, empresa_id: (pr && pr.empresa_id) || '' },
+      'El aviso quedó en Mails por enviar: al revisarlo, adjuntá los comprobantes' + (para ? '' : ' y completá «Para» (el proveedor no tiene contactos con mail)')); }
+    catch (e) { toast(e.message, 'err'); }
   }
   function htmlGastos(D) {
     var G = D.gastos, P = D.pro || {}, mesTxt = String(P.mes || '').split('-').reverse().join('/');
