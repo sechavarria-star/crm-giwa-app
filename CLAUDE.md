@@ -62,6 +62,9 @@ Idioma: español rioplatense, informal. Respuestas cortas.
 - **Archivos .md:** al crear o modificar archivos del proyecto, actualizar los .md relevantes con el estado
   actual (sin historial, sin alternativas descartadas, sin repetir). Si hay dudas de si algo es obsoleto, preguntar.
 - **Comunicación con Vicky:** respuestas cortas y claras. Ante una contradicción, frenar y preguntar por sí o no.
+- **Estimar:** por la lógica que hay que programar, con los módulos del catálogo y el alcance real (propuesta,
+  documentación, exportación de AppSheet). No multiplicar por pantallas ni registros; lo ya construido no se cobra
+  de nuevo. Montos y estados no se tocan al analizar.
 
 ## Paleta de estilos
 
@@ -112,6 +115,7 @@ Documento: «Política de precios GIWA» (claude.ai). Los valores se cambian en 
 - Mercado: Upwork, Córdoba Implementador y Programador IA, Buenos Aires (`mercado_comparar`); pesos por IPC, dólares por TC.
 - Enlatados (`enlatados`, por actividad de la empresa): GIWA (implementación + 12 abonos) contra cada uno, **sólo a 12 meses**
   (`cot_enlatados`). «Buscar enlatados» usa Gemini desde la base (`enl_buscar`); cualquiera del equipo guarda y corrige.
+  La `nota` de cada enlatado dice qué no cubre frente a lo que vende GIWA: es el argumento.
 - Las propuestas guardadas no se recalculan.
 
 ## Decisiones vigentes
@@ -190,6 +194,13 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Política económica y Funcionalidades: sólo Sebas y Vicky (`es_revisor_fun`). Valores de mercado es una sección de Política
   económica; «Actualizar» propone con Gemini y no guarda hasta revisar (sólo Vicky).
 - Funcionalidades: lo que tiene cada proyecto, con los estados de la Política; referencia a USD 40 × TC de la venta (o de hoy si no se vendió).
+  El análisis (`minuta.analisis`) sale de `fun_horas`: referencia = horas × hora + costos de terceros únicos (`analisis.terceros`);
+  «calza» = ±10 % contra lo vendido. Agente IA: base de 32 h desde cero, 18 h adaptación y 7 h evolución.
+- Catálogo de funcionalidades: sin repetidas. Las reemplazadas quedan inactivas con `reemplazado_por` y lo tildado pasa a la que queda.
+  Lo general es igual en Web App, Automatización, BI y Bot: capacitación (usuario final, operadores, administradores, grabación),
+  «Manual y documentación» (3 h) y dashboards bajo «Dashboard · Incluye dashboard»; BI entra por una sola pregunta. Las pruebas van
+  en la base del desarrollo. Infraestructura IT y Discovery tienen lo suyo y Consultoría no lo repite; Mantenimiento es el abono mensual
+  y Soporte, las horas sueltas. Lo que no está en el catálogo se agrega a mano en Funcionalidades.
 - Simulador Costos Meta (`js/mensajeria.js`): calculadora y comparativa de canales, sólo en Herramientas. Pendientes: conectarlo al
   Cotizador y pasar el enlace público `simulador.html`, que sigue con `js/simulador.js`.
 - Tarifas por mensaje (`contrataciones`, Canales): se actualizan solas una vez por día con el ciclo del BCRA (`tarifas_fuentes`):
@@ -200,4 +211,5 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 **Pendientes**
 - Rechazar tarea (pospuesta).
 - Valores cotizados de D-0058 y D-0059: los pasa Vicky.
-- Catálogos de funcionalidades de Automatización y BI.
+- Catálogos de funcionalidades de Automatización y BI: faltan usuarios y roles, panel web y alta y edición (Automatización) y accesos
+  por usuario (BI); también servidor MCP en Agente IA, y notificaciones, recordatorios y tareas programadas en Web App. Esperan las horas de Vicky.
