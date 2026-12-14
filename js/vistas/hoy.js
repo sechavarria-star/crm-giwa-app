@@ -97,7 +97,7 @@
     var sub = [t.client_name, t.project_name, t.item_name].filter(Boolean).join(' · ');
     var due = t.closed ? 'cerrada' : !t.due ? 'sin fecha' : t.overdue ? 'vencida ' + corto(t.due) : t.due === hoy ? 'hoy' : corto(t.due);
     var barra = t.overdue ? 'rd' : t.is_alert ? 'wa' : t.due === hoy ? 'bl' : '';
-    var id = esc(t.id), ab = !!H.ab[t.id], fin = t.is_alert ? 'Cerrar' : 'Finalizar';
+    var id = esc(t.id), ab = !!H.ab[t.id], fin = 'Finalizar';   // un solo nombre en tareas y alertas (14/12/2026)
     var acc = function (a, icon, tip, cls) { return '<button class="btn bg xs btn-ico' + (cls || '') + '" data-hoy="' + a + '" data-id="' + id + '" data-tip="' + tip + '" aria-label="' + tip + '">' + ico(icon) + '</button>'; };
     var acciones = t.closed ? '' : ab
       ? (esMia(t) ? acc('hecho', 'check', fin, ' h-ok') + acc('p-del', 'personas', 'Delegar') : '') + acc('p-pos', 'arena', 'Postergar')
@@ -203,7 +203,7 @@
     if (H.kpi === 'venc') ahora = venc;
     if (H.kpi === 'hoy') ahora = deHoy;
 
-    var P = H.plata || { venc: 0, mens: 0, saldos: 0 }, nPlata = P.venc + P.mens + P.saldos;
+    var P = H.plata || { venc: 0, mens: 0, saldos: 0 };   // Plata va sólo en su sección, sin recuadro arriba (14/12/2026)
     var nombre = (CRM_USUARIO && CRM_USUARIO.nombre) || '';
     var fecha = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
     var k = function (key, cls, lbl, val, sub) {
@@ -217,7 +217,6 @@
       k('venc', venc.length ? 'k-alerta' : 'k-neutro', 'Vencidas', venc.length, 'tareas atrasadas') +
       k('hoy', 'k-contratado', 'Para hoy', deHoy.length, 'vencen hoy') +
       k('alertas', alertas.length ? 'k-pendiente' : 'k-neutro', 'Alertas', alertas.length, 'de esta semana') +
-      k('plata', nPlata ? 'k-abono' : 'k-neutro', 'Plata', nPlata, 'ver en Administración') +
       '</div>';
     var opt = function (v, t, sel) { return '<option value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>' + esc(t) + '</option>'; };
     var clis = {}; H.tareas.forEach(function (t) { if (t.client_id) clis[t.client_id] = t.client_name || t.client_id; });

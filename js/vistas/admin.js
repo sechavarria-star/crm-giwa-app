@@ -314,7 +314,7 @@
             '<div class="u-s11 t-' + tono + '">' + esc(ff(a.fecha)) + '</div><div class="u-s10-mt">' + esc(a.tipo) + '</div></div>' +
           '<div class="u-row6">' +
             '<button class="btn bg xs btn-ico" data-adm="alt-hecha" data-id="' + esc(a.id) + '" data-tip="Marcar hecha" aria-label="Marcar hecha">' + ico('check') + '</button>' +
-            '<button class="btn bg xs btn-ico" data-adm="alt-posp" data-id="' + esc(a.id) + '" data-tip="Posponer" aria-label="Posponer">' + ico('calendario') + '</button>' +
+            '<button class="btn bg xs btn-ico" data-adm="alt-posp" data-id="' + esc(a.id) + '" data-tip="Postergar" aria-label="Postergar">' + ico('calendario') + '</button>' +
             '<button class="btn bg xs btn-ico" data-adm="alt-ver" data-id="' + esc(a.id) + '" data-tip="Ver, comentar" aria-label="Abrir">' + ico('abrir') + '</button>' +
           '</div></div></div>';
       }).join('') + '</div>';
@@ -1007,8 +1007,8 @@
       if (a === 'alt-ver') return verTarea(id, { onSave: refrescar });
       if (a === 'alt-hecha') return tareaHecha({ id: id, title: al.titulo, type: 'Administración' }, { onSave: refrescar });
       if (a === 'alt-posp') {
-        var fp = await pedir('¿Para qué fecha lo posponés?\n\n' + (al.titulo || ''), isoMas(30), 'Posponer'); if (!fp) return;
-        var nota = (await pedir('¿Por qué? (queda registrado, opcional)', '', 'Posponer')) || '';
+        var fp = await pedir('¿Para qué fecha la postergás?\n\n' + (al.titulo || ''), isoMas(30), 'Postergar'); if (!fp) return;
+        var nota = (await pedir('¿Por qué? (queda registrado, opcional)', '', 'Postergar')) || '';
         var r3 = await db().rpc('posponer_alerta', { tid: id, fecha: fp, nota: nota });
         if (r3.error) return toast(r3.error.message, 'err');
         toast('Pospuesta al ' + ff(fp), 'ok'); return refrescar();

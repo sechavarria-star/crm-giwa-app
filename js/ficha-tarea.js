@@ -407,10 +407,10 @@
   async function hecho(t, desdeFicha) {
     if (!t) return;
     var al = esAlerta(t);
-    var ok = await ask((al ? '¿Cerrar el recordatorio «' : '¿Finalizar «') + t.title + '»?', al ? 'Cerrar recordatorio' : 'Finalizar tarea', { ok: al ? 'Cerrar' : 'Finalizar' });
+    var ok = await ask('¿Finalizar «' + t.title + '»?', al ? 'Finalizar recordatorio' : 'Finalizar tarea', { ok: 'Finalizar' });
     if (!ok) return;
     var nota = '';
-    if (al) { nota = await pedir('Comentario (opcional)', '', 'Cerrar recordatorio'); if (nota === null) return; }
+    if (al) { nota = await pedir('Comentario (opcional)', '', 'Finalizar recordatorio'); if (nota === null) return; }
     await hacer(al ? 'procesar_alerta' : 'finalizar_tarea', { tid: t.id, nota: String(nota || '').trim() }, function (r) {
       return al ? (r.closed ? 'Recordatorio terminado' : 'Cerrado · vuelve el ' + ff(r.next))
                 : (r.next ? 'Hecha · la próxima es el ' + ff(r.next) : 'Finalizada');

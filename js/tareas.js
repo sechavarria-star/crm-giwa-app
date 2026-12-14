@@ -22,7 +22,7 @@ var TareasUI = (function () {
     var hoy = isoMas(0), sub = [t.client_name, t.project_name, t.item_name].filter(Boolean).join(' · ');
     var due = t.closed ? 'cerrada' : !t.due ? 'sin fecha' : t.overdue ? 'vencida ' + corto(t.due) : t.due === hoy ? 'hoy' : corto(t.due);
     var barra = t.overdue ? 'rd' : t.is_alert ? 'wa' : t.due === hoy ? 'bl' : '';
-    var id = esc(t.id), ab = !!st.ab[t.id], fin = t.is_alert ? 'Cerrar' : 'Finalizar';
+    var id = esc(t.id), ab = !!st.ab[t.id], fin = 'Finalizar';   // un solo nombre en tareas y alertas (14/12/2026)
     var acc = function (a, icon, tip, cls) { return '<button class="btn bg xs btn-ico' + (cls || '') + '" data-tar="' + a + '" data-id="' + id + '" data-tip="' + tip + '" aria-label="' + tip + '">' + ico(icon) + '</button>'; };
     var acciones = t.closed ? '' : ab
       ? (esMia(t) ? acc('hecho', 'check', fin, ' h-ok') + acc('p-del', 'personas', 'Delegar') : '') + acc('p-pos', 'arena', 'Postergar')
