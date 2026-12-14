@@ -21,7 +21,7 @@ Idioma: español rioplatense, informal. Respuestas cortas.
 - **Vistas:** `js/vistas/<modulo>.js` define `VISTAS['<modulo>']`; en `js/app.js` se marca
   el módulo `listo:true`. Lo que no está listo abre el CRM actual.
 - **Apps Script** (Drive, carpeta «GIWA - CRM/CODE CRM»): queda para Drive y Gmail (`Puente.js`).
-- **Gemini, sólo en la base:** una clave, la de Configuración › Telegram (`crm_giwa.secretos`), que no sale de la base.
+- **Gemini, sólo en la base:** una clave, la de Configuración › Integraciones (`crm_giwa.secretos`), que no sale de la base.
   `_gemini_pedir` llama con pg_net al modelo de `cot_config.gemini_modelo` (`gemini-3.5-flash-lite`); la pantalla pide
   (`factura_leer_pedir`, `cot_interpretar_pedir`, `mercado_gemini_pedir`, `enl_buscar`) y espera con `geminiBase` (`js/puente.js`),
   que consulta `gemini_resultado`. La búsqueda web (enlatados, valores de mercado) necesita la facturación de la API de Gemini.
@@ -128,6 +128,12 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Deshacer (`js/deshacer.js`): 5 minutos, sólo quien hizo la acción. Cubre Registrar pago, Arrancar, cambio de estado de un desarrollo, Aprobar y Autorizar soporte.
 - La clave de Gemini no llega al navegador.
 - Configuración › Datos, sólo Vicky: corregir y eliminar en las tablas, con motivo y registro de cambios.
+- Configuración: Listas · Estados · Contrataciones y tarifas · Usuarios · Integraciones (Telegram y Gemini) · Diagnóstico · Web · Datos.
+  Las pestañas de Listas van por nombre de lista. Los estados viven en `proyecto_estados` y `desarrollo_estados`: en Estados se editan
+  sus reglas y la prioridad (`estados_guardar`, sólo Sebas y Vicky, con registro en `admin_auditoria`); no se crean, borran ni renombran.
+- Hora de soporte (ARS y USD), horas por mes y targets: sólo en Herramientas › Política económica (pestañas Política económica y Targets),
+  con `pol_leer`/`pol_guardar`. Sin TC ni ganancia por defecto.
+- Días para pagar: por proveedor (`proveedores.dias_pago`, Administración › Proveedores); sin dato, 30.
 - Clientes: la ficha de la empresa tiene Actividad (lista «Actividades» de Configuración › Listas).
 - `#/clientes/nuevo-contacto-<empresa_id>` abre «Nuevo contacto» con esa empresa elegida (lo usa la app Agile).
 

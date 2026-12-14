@@ -6,9 +6,11 @@
    Valores de mercado vive acá como una sección (la tabla y su «Actualizar» siguen en her.js).
    Se lee con pol_leer y se guarda con pol_guardar (la base vuelve a verificar el permiso).
    Lo que cambia vale para lo que se cotiza de acá en adelante; las propuestas guardadas no cambian.
+   14/12/2026: dos pestañas. Política económica suma Soporte y plazos (hora de soporte ARS y USD, horas por mes) y
+   Targets tiene las metas de facturación y de proyectos; vinieron de Configuración › Valor hora y targets.
    ══════════════════════════════════════════════════════════════════════ */
 var POL = (function () {
-  var P = { d: null, cat: {}, tipo: 'APP', q: '', cambios: {}, abre: { vh: true, tier: true }, enl: null };
+  var P = { d: null, cat: {}, tipo: 'APP', q: '', cambios: {}, abre: { vh: true, tier: true }, enl: null, tab: 'pol' };
   var BASE_APP = ['APP-001', 'APP-002', 'APP-023', 'APP-018'];   // base de Web App: maqueta, modelo de datos, relevamiento y pruebas
   var hn = function (n) { return String(Math.round((Number(n) || 0) * 100) / 100).replace('.', ','); };
 
@@ -89,6 +91,20 @@ var POL = (function () {
               '<span class="ui-f1">' + esc(n) + '</span>' + inp('cat:' + m.id, Number(m.horas_base), 'Horas de ' + n, 'h') + '</div>'; }).join(''));
       }).join(''));
   }
+  // Los valores viejos de CotConfig pueden venir como «$ 62.246»: el campo los muestra como número
+  function nCfg(x) { var t = String(x == null ? '' : x).replace(/[^\d,.-]/g, ''); if (!t) return ''; var n = Number(t.replace(/\./g, '').replace(',', '.')); return n > 0 ? String(n) : ''; }
+  function htmlSop() {
+    var c = P.d.config;
+    return fila('Hora de soporte (ARS)', inp('config:valor_hora_soporte_ars', nCfg(c.valor_hora_soporte_ars), 'Hora de soporte en pesos')) +
+      fila('Hora de soporte (USD)', inp('config:valor_hora_soporte_usd', nCfg(c.valor_hora_soporte_usd), 'Hora de soporte en dólares')) +
+      fila('Horas por mes', inp('config:horas_mes', nCfg(c.horas_mes), 'Horas por mes', 'h'));
+  }
+  function htmlTargets() {
+    var c = P.d.config;
+    return '<div class="ui-tarjeta">' +
+      fila('Facturación por mes (ARS)', inp('config:target_fee_mensual', nCfg(c.target_fee_mensual), 'Facturación por mes'), 'Es la línea punteada del gráfico de Estado financiero.') +
+      fila('Proyectos nuevos por año', inp('config:target_proyectos_anio', nCfg(c.target_proyectos_anio), 'Proyectos nuevos por año'), 'Cuántos proyectos nuevos queremos cerrar en el año.') + '</div>';
+  }
   function htmlAbono() {
     var c = P.d.config;
     return fila('Tope por mes', inp('config:abono_tope_horas', c.abono_tope_horas, 'Tope de horas por mes', 'h')) +
@@ -114,13 +130,17 @@ var POL = (function () {
   function nCambios() { return Object.keys(P.cambios).length; }
   function html(mercado) {
     var u = String((P.d.config.pol_actualizado || '')).split('|'), n = nCambios();
-    return uiHd('Política económica', 'Lo definido para cotizar y sus valores. Lo que cambies vale para lo que se cotiza de acá en adelante: las propuestas guardadas no cambian.',
+    var cab = uiHd('Política económica', 'Lo definido para cotizar y sus valores. Lo que cambies vale para lo que se cotiza de acá en adelante: las propuestas guardadas no cambian.',
         '<span class="ui-nota-t" id="pol-n">' + (n ? n + ' cambio' + (n === 1 ? '' : 's') + ' sin guardar' : '') + '</span>' + uiBtn('Guardar cambios', 'guardar', 'p', 'data-pol="guardar"')) +
-      (u[0] ? '<div class="ui-nota-t u-mb12">Último cambio: <span class="ui-num">' + esc(ff(u[0])) + '</span>' + (u[1] ? ' · ' + esc(u[1].split('@')[0]) : '') + '</div>' : '') +
+      uiTabs([['pol', 'Política económica', 'data-pol="tab" data-t="pol"'], ['tg', 'Targets', 'data-pol="tab" data-t="tg"']], P.tab) +
+      (u[0] ? '<div class="ui-nota-t u-mb12">Último cambio: <span class="ui-num">' + esc(ff(u[0])) + '</span>' + (u[1] ? ' · ' + esc(u[1].split('@')[0]) : '') + '</div>' : '');
+    if (P.tab === 'tg') return cab + htmlTargets();
+    return cab +
       sec('vh', 'Valor hora', 'Precio de referencia = horas × valor hora. Un único valor, en USD, al TC del BCRA del día en que se cotiza.', htmlVh()) +
       sec('tier', 'Tier y bonificación', 'El Tier no multiplica el precio: sólo pone el tope de la bonificación. Si se pasa, avisa y deja guardar.', htmlTier()) +
       sec('base', 'Horas base por tipo de desarrollo', 'Lo que se suma siempre, antes de las funcionalidades.', htmlBase()) +
       sec('cat', 'Horas del catálogo', 'Las horas de cada funcionalidad ya incluyen su dificultad.', htmlCat()) +
+      sec('sop', 'Soporte y plazos', 'La hora de soporte es lo que se cobra cada hora de soporte. Las horas por mes dan el plazo de un desarrollo.', htmlSop()) +
       sec('abono', 'Abono mensual', 'Se calcula aparte de la implementación: horas del mes × valor hora, con tope. El Cotizador las va a usar en la etapa 3.', htmlAbono()) +
       sec('enl', 'Enlatados del rubro', 'GIWA contra el software enlatado de la actividad del cliente, a 12 meses. Se buscan desde el Cotizador con Gemini.', htmlEnl()) +
       sec('mercado', 'Valores de mercado', 'La hora efectiva se compara con este rango en USD por rol. Es la única referencia de mercado.', mercado || '') +
@@ -167,6 +187,8 @@ var POL = (function () {
     return false;
   }
   async function clic(ev, el, repintar) {
+    var bt = ev.target.closest('[data-pol="tab"]');
+    if (bt) { P.tab = bt.getAttribute('data-t'); repintar(); return true; }   // lo cambiado sin guardar se conserva al cambiar de pestaña
     var bb = ev.target.closest('[data-pol-enl-borrar]');
     if (bb) { var r0 = await db().from('enlatados').delete().eq('id', Number(bb.getAttribute('data-pol-enl-borrar')));
       if (r0.error) toast(r0.error.message, 'err'); else { P.enl = null; await cargarEnl(); repintar(); } return true; }

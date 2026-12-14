@@ -33,7 +33,7 @@ var MODULOS = [
   { id: 'her',      nombre: 'Herramientas',   ico: 'lamparita', listo: true,
     subs: [['meta', 'Simulador Costos Meta'], ['nda', 'NDA'], ['pol', 'Política económica', ['v.gagey@giwa-ia.com', 's.echavarria@giwa-ia.com']], ['idx', 'IPC y TC'], ['analisis', 'Análisis'], ['mejoras', 'Solicitudes de mejoras'], ['fun', 'Funcionalidades', ['v.gagey@giwa-ia.com', 's.echavarria@giwa-ia.com']]] },   // Funcionalidades: sólo Sebas y Victoria (20/11/2026)
   { id: 'config',   nombre: 'Configuración',  ico: 'ajustes',  listo: true,
-    subs: [['listas', 'Listas'], ['vh', 'Valor hora y targets'], ['gastos', 'Tipos de gastos'], ['usu', 'Usuarios'], ['telegram', 'Telegram'], ['diag', 'Diagnóstico'], ['web', 'Web'], ['otros', 'Más'], ['datos', 'Datos', 'v.gagey@giwa-ia.com', '#/datos']] },
+    subs: [['listas', 'Listas'], ['estados', 'Estados'], ['gastos', 'Contrataciones y tarifas'], ['usu', 'Usuarios'], ['telegram', 'Integraciones'], ['diag', 'Diagnóstico'], ['web', 'Web'], ['datos', 'Datos', 'v.gagey@giwa-ia.com', '#/datos']] },   // 14/12/2026: Estados nuevo; Valor hora y targets pasa a Política económica
   // Administración de datos (03/11/2026): el menú sólo se lo muestra a Victoria; el permiso real lo da la base (crm_giwa.es_duena)
   { id: 'datos',    nombre: 'Datos',          ico: 'lista',    listo: true, solo: 'v.gagey@giwa-ia.com', oculto: true }   // se entra desde Configuración
 ];

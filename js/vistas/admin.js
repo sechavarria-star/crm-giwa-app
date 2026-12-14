@@ -547,6 +547,9 @@
     // Contactos del proveedor (04/12/2026): a quién se le avisa el pago
     var rc = await db().from('contactos').select('id,nombre,apellido,email,telefono,proveedor_id').not('proveedor_id', 'is', null).order('nombre');
     A.provCons = rc.data || [];
+    // Días para pagar, por proveedor (14/12/2026): vencen la factura que no trae fecha; vacío = 30
+    var rd = await db().from('proveedores').select('id,dias_pago');
+    A.provDias = {}; (rd.data || []).forEach(function (x) { A.provDias[x.id] = x.dias_pago; });
     var consDe = function (pid) {
       return A.provCons.filter(function (x) { return x.proveedor_id === pid; }).map(function (x) {
         return '<div><button type="button" class="ui-lnk ui-azul" data-adm="prov-con" data-id="' + esc(pid) + '" data-c="' + esc(x.id) + '">' +
@@ -556,11 +559,14 @@
     var nota = '<div class="ui-nota-t u-mb10">Se dan de alta solos al cargar un gasto con su factura. Para corregirlos: Configuración › Datos.</div>';
     if (!r.data.length) { c.innerHTML = nota + '<div class="empty">Todavía no hay proveedores.</div>'; return; }
     var hoy = isoMas(0);
-    c.innerHTML = nota + '<div class="card card-tabla u-p0 u-ovx"><table class="tbl"><thead><tr><th>Proveedor</th><th>CUIT</th><th>Condición IVA</th><th>Contratación</th><th>Se paga con</th><th>Contactos</th>' +
+    c.innerHTML = nota + '<div class="card card-tabla u-p0 u-ovx"><table class="tbl"><thead><tr><th>Proveedor</th><th>CUIT</th><th>Condición IVA</th><th>Contratación</th><th>Se paga con</th><th class="u-tr">Días para pagar</th><th>Contactos</th>' +
       '<th class="u-tr">Facturas</th><th class="u-tr">Total ARS</th><th class="u-tr">A pagar</th><th class="u-tr">Próximo vencimiento</th><th class="u-tr">Última</th></tr></thead><tbody>' + r.data.map(function (p) {
         var ap = Number(p.a_pagar_ars) || 0, venc = p.proximo_vence && p.proximo_vence < hoy;
         return '<tr><td>' + esc(p.razon_social) + '</td><td class="' + (p.cuit ? 'm' : 'u-s11-mt') + '">' + (p.cuit ? esc(p.cuit) : 'Exterior') + '</td><td>' + esc(p.condicion_iva || '—') + '</td><td>' + esc(p.contratacion || '—') + '</td>' +
-          '<td>' + esc(p.medio_pago || '—') + '</td><td>' + consDe(p.id) + '</td><td class="m u-tr">' + (Number(p.facturas) || 0) + '</td><td class="m u-tr">' + fmt(Number(p.total_ars) || 0) + '</td>' +
+          '<td>' + esc(p.medio_pago || '—') + '</td>' +
+          '<td class="u-tr"><button type="button" class="ui-lnk ui-azul m" data-adm="prov-dias" data-id="' + esc(p.id) + '" data-tip="Días para pagar si la factura no trae vencimiento">' +
+            (A.provDias[p.id] != null ? esc(String(A.provDias[p.id])) : '<span class="u-c-mt">30</span>') + '</button></td>' +
+          '<td>' + consDe(p.id) + '</td><td class="m u-tr">' + (Number(p.facturas) || 0) + '</td><td class="m u-tr">' + fmt(Number(p.total_ars) || 0) + '</td>' +
           '<td class="m u-tr ' + (ap ? 'ui-p-pendiente' : '') + '">' + (ap ? fmt(ap) : '—') + '</td>' +
           '<td class="m u-tr u-nw ' + (venc ? 'ui-p-error' : '') + '">' + (p.proximo_vence ? esc(ff(p.proximo_vence)) : '—') + '</td>' +
           '<td class="m u-tr u-nw">' + (p.ultima ? esc(ff(p.ultima)) : '—') + '</td></tr>';
@@ -977,6 +983,15 @@
       if (a === 'gas-pago') return pagarGasto(id, refrescar);
       if (a === 'gas-aviso') return avisarPago(id);
       if (a === 'prov-con') return contactoProveedor(id, b.getAttribute('data-c') || '');
+      if (a === 'prov-dias') {
+        var dd = await pedir('Días para pagar a este proveedor cuando la factura no trae vencimiento. Vacío = 30.', A.provDias[id] != null ? String(A.provDias[id]) : '', 'Días para pagar');
+        if (dd === null) return;
+        dd = String(dd).trim();
+        if (dd !== '' && !/^\d{1,3}$/.test(dd)) return toast('Tiene que ser un número de días', 'err');
+        var rpd = await db().rpc('proveedor_dias_pago', { pid: id, dias: dd === '' ? null : Number(dd) });
+        if (rpd.error) return toast(rpd.error.message, 'err');
+        toast('Guardado', 'ok'); return provPintar();
+      }
       if (a === 'gas-nuevo' || a === 'gas-edit' || a === 'gas-dup') return abrirGasto(a === 'gas-nuevo' ? null : id, a === 'gas-dup', refrescar);
       if (a === 'regla-nueva') return nuevaRegla({}, { onSave: refrescar });
       if (a === 'rec-ver') { A.recAbierto = !A.recAbierto; return pintar(el); }
