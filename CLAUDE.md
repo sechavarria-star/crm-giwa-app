@@ -161,10 +161,16 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Alertas de facturación: se crean al arrancar el desarrollo, nunca al aprobar. Aparecen recién en su ventana de aviso.
 - Fecha probable de cierre de negociación: obligatoria al crear, en Nuevo proyecto y en el Cotizador. El Forecast la usa; sin ella, propuesta + 60 días.
 - El Cotizador guarda sólo lo que se cambió en él (`soloCambios`): no pisa lo cargado en Proyectos. Al tocar Guardar, probar «abrir y guardar» con reversión.
+- Cotizador › edición: cliente y proyecto en una cabecera a todo el ancho, siempre a la vista; debajo, tres columnas: Desarrollos · Lo que suma ·
+  Análisis económico. Un solo modal para el desarrollo (`devPop`). El MMR se tilda dentro de su desarrollo; Costos abre su modal (`terPop`).
+- Nuevo proyecto (modal único, aprobado 10/12/2026): Desarrollos y MMR en una sección; cada desarrollo lleva Funcionalidades (cuestionario,
+  IA desde la minuta o copia de otro proyecto) o precio a mano, su MMR (un segundo desarrollo se suma al MMR existente), Costos y Mockup y propuesta.
+  Cuestionario, IA y Costos son los del Cotizador (`VISTAS.cot.puente`); al crear, se guardan con `cot_guardar` (los demás desarrollos van «igual»).
 - Cotizador › Funcionalidades (la ve todo el equipo): se carga con un cuestionario por bloques y se corrige desde la vista de
   2 columnas, con un clic en la línea. Nunca campos de edición abiertos sin un clic previo. «A definir» no suma hasta definirse;
   Fase II se cotiza aparte. En el cuestionario las marcas son Fase II, A definir y Nota; «Se reutiliza» se elige al corregir la línea. «Otro pedido» (fuera del catálogo) suma sus horas al desarrollo; sin horas queda por definir.
-  Omitir un bloque borra lo cargado en él, con aviso. La minuta sale desde la ficha.
+  Omitir un bloque borra lo cargado en él, con aviso. El cuestionario tiene 2 columnas (preguntas con sus opciones debajo · Respuestas) y cliente,
+  proyecto y desarrollo siempre a la vista. «Exportar minuta» está sólo en el cuestionario.
 - Mockups y propuestas: tabla `entregables`, en Documentos y Drive. Las facturas están en Administración.
 - Análisis: sólo desarrollos aprobados, sin IDs y con fecha de venta.
 
