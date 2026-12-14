@@ -203,6 +203,8 @@
     else { await cargar(); pintar(el); }
     // después de guardar en la ficha: releer y repintar, sin perder pestaña ni filtro
     var alGuardar = { onSave: async function () { await cargar(); pintar(el); } };
+    // #/clientes/nuevo-contacto-EMP-0006 abre «Nuevo contacto» con esa empresa (lo usa Agile)
+    var nc = /^nuevo-contacto-(.+)$/.exec(p); if (nc) abrirContacto(null, Object.assign({ empresa: nc[1] }, alGuardar));
     el.onclick = function (ev) {
       if (ev.target.closest('a')) return;            // mail y WhatsApp: el link, sin abrir la ficha
       var b = ev.target.closest('[data-filtro],[data-pest],[data-ver],[data-ed],[data-con],[data-addcon],[data-addrs],[data-cord],[data-cadd],[data-cver],#cli-exportar,#cli-nuevo,#con-norm');
