@@ -42,7 +42,7 @@
   var NUMS = [['tc_default', 'TC Default ARS/USD'], ['ganancia_default', 'Ganancia default %'], ['dias_pago_proveedor', 'Días para pagar a un proveedor (si la factura no dice)']];
   var CATS = ['Talento', 'Infraestructura', 'Consumo (IA)', 'Canales', 'Externo', 'AFIP'];
   var UNIS = ['Hora', 'Mensual', 'Total', '1M tokens', 'Mensaje'];
-  var SUBS = [['listas', 'Listas'], ['vh', 'Valor hora y targets'], ['gastos', 'Tipos de gastos'], ['usu', 'Usuarios'], ['telegram', 'Telegram'], ['diag', 'Diagnóstico'], ['otros', 'Más']];
+  var SUBS = [['listas', 'Listas'], ['vh', 'Valor hora y targets'], ['gastos', 'Tipos de gastos'], ['usu', 'Usuarios'], ['telegram', 'Telegram'], ['diag', 'Diagnóstico'], ['web', 'Web'], ['otros', 'Más']];
   var C = { usu: [], admin: false, sub: 'listas', cfg: {}, desc: {}, clave: {}, vh: null, vhl: {}, cont: [], tc: 0, q: '', tab: 'clientes', num: {} };
 
   async function cargar() {
@@ -340,6 +340,15 @@
         '<button class="ui-btn ui-s" data-cfg="tg-resumen">' + ico('campana') + ' Mandarme el resumen diario ahora</button></div></div>';
   }
 
+  // ── Web (14/12/2026): sección Web de cot_config; la lee la API de la web (portal de demos y cotizador) ──
+  var WEB = [['Web_MailAviso', 'Mail de aviso', 'email'], ['Web_DiasLimite', 'Días de acceso a las demos', 'number'], ['Web_IngresosLimite', 'Ingresos a las demos', 'number']];
+  function htmlWeb() {
+    return '<div class="ui-tarjeta">' + WEB.map(function (w) {
+      return '<div class="fg"><label class="fl" for="cw-' + w[0] + '">' + w[1] + '</label><input class="fc' + (w[2] === 'number' ? ' ui-num' : '') + '" type="' + w[2] + '" id="cw-' + w[0] + '" value="' + esc(C.cfg[w[0]] || '') + '">' +
+        (C.desc[w[0]] ? '<div class="ft-info">' + esc(C.desc[w[0]]) + '</div>' : '') + '</div>';
+    }).join('') + '<div class="u-row8 u-mt10"><button class="ui-btn ui-p" data-cfg="web">' + ico('guardar') + ' Guardar</button></div></div>';
+  }
+
   function htmlOtros() {
     return '<div class="ui-tarjeta"><p>Estas herramientas siguen en el CRM actual: ' +
       '<b>Plantilla Doc</b> (la usa el documento de propuesta del Cotizador), <b>Mantenimiento de datos</b> y <b>Diagnósticos</b> (reparan la planilla).</p>' +
@@ -405,9 +414,10 @@
       usu: 'Quién entra al CRM y con qué permisos.',
       telegram: 'Los avisos que llegan por Telegram.',
       diag: 'Revisión de datos y procesos automáticos.',
+      web: 'El portal de demos y el cotizador de giwa-ia.com.',
       otros: 'Otros ajustes del CRM.'
     }[C.sub]);
-    el.innerHTML = cab + ({ listas: htmlListas, vh: htmlVh, gastos: htmlGastos, usu: htmlUsu, telegram: htmlTelegram, diag: htmlDiag, otros: htmlOtros }[C.sub])();
+    el.innerHTML = cab + ({ listas: htmlListas, vh: htmlVh, gastos: htmlGastos, usu: htmlUsu, telegram: htmlTelegram, diag: htmlDiag, web: htmlWeb, otros: htmlOtros }[C.sub])();
     if (C.sub === 'telegram') { tgPintar(); gmPintar(); }
     if (C.sub === 'diag') { diagPintar(); recCargar(); }
     if (C.sub === 'listas') LISTAS.forEach(function (li) { renderTags(C.clave[li[0]]); });
@@ -458,6 +468,13 @@
         NUMS.forEach(function (n) { var v = String(C.num[n[0]]).trim(); if (v !== String(C.cfg[n[0]] || '')) cambios[n[0]] = v; });
         if (!Object.keys(cambios).length) return toast('No hay cambios para guardar', 'inf');
         return guardar('guardar_config', { cambios: cambios }, 'Configuración guardada');
+      }
+      if (a === 'web') {
+        var cw = {};
+        WEB.forEach(function (w) { var v = document.getElementById('cw-' + w[0]).value.trim(); if (v !== String(C.cfg[w[0]] || '')) cw[w[0]] = v; });
+        if ('Web_MailAviso' in cw && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(cw.Web_MailAviso)) return toast('Revisá el mail de aviso', 'err');
+        if (!Object.keys(cw).length) return toast('No hay cambios para guardar', 'inf');
+        return guardar('guardar_config', { cambios: cw }, 'Configuración guardada');
       }
       if (a === 'targets') {
         var ct = { target_fee_mensual: document.getElementById('cf-tg-fee').value.trim() }, pa = document.getElementById('cf-tg-proy').value.trim();

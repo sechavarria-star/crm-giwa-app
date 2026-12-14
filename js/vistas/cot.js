@@ -1283,8 +1283,11 @@
       : (alta ? 'Se guarda «' + d.nombre + '» como Borrador. No se ve en Proyectos hasta que lo crees.' : 'Se guardan los cambios de «' + d.nombre + '» (' + CN.estado + ').');
     if (!(await ask(msg, crear ? 'Crear proyecto' : 'Guardar', { ok: crear ? 'Crear' : 'Guardar' }))) return;
     try {
+      var web = CN.web;
       var r = await rpc(crear && alta ? 'cot_guardar_y_crear' : 'cot_guardar', { d: d });
       if (crear && !alta) r = Object.assign(r, await rpc('cot_crear', { pid: r.pid }));
+      // El pedido de la web que lo originó queda «En cotizador», vinculado a este proyecto (14/12/2026)
+      if (web) { var w = await db().from('web_presupuestos').update({ estado: 'En cotizador', proyecto_id: r.pid }).eq('id', web); if (w.error) toast('El pedido ' + web + ' no quedó vinculado: ' + w.error.message, 'err'); }
       if (alta) olvidar();
       toast(r.pid + ' · ' + r.estado + (r.tareas ? ' · ' + r.tareas + ' tarea(s) de integración' : ''), 'ok');
       await cargar(); var o = await abrirCot(r.pid); CN = o.cn; CN.devs.forEach(function (v, i) { estimar(i); }); C.sub = 'nuevo'; pintar(el);
@@ -1305,6 +1308,12 @@
       cargado: function () { return !!C.ini; }, firma: function () { return JSON.stringify(C.ini && C.ini.lista); }, pintar: function () { pintar(el); } });
     // #/cot/nuevo (desde Proyectos › Nueva cotización, 16/11/2026): entra directo a Nuevo proyecto
     if (subPedida() === 'nuevo' && C.sub !== 'nuevo' && C.ini) { C.sub = 'nuevo'; if (!CN) CN = recuperar() || nuevo(); pintar(el); }
+    // Desde Presupuestos web (14/12/2026): Nuevo proyecto con el pedido en la minuta; al guardar, el pedido queda vinculado
+    var web = null; try { web = JSON.parse(sessionStorage.getItem('cot_web') || 'null'); sessionStorage.removeItem('cot_web'); } catch (e) {}
+    if (web && C.ini) {
+      if (CN && CN.devs.some(function (d) { return d.tipo; }) && !(await ask(CN.pid ? 'Se cierra la edición de ' + CN.pid + ' (lo que no guardaste se pierde) y se abre el pedido de la web.' : 'Lo que tenés cargado en Nuevo proyecto se reemplaza por el pedido de la web.', 'Pasar a Cotizador', { ok: 'Seguir' }))) web = null;
+      if (web) { if (CN && !CN.pid) olvidar(); CN = nuevo(); CN.nombre = web.nombre; CN.minuta.texto = CN.minuta.objetivo = CN.minuta._obj = web.texto; CN.web = web.id; C.sub = 'nuevo'; auto(); pintar(el); }
+    }
     if (CN) for (var i = 0; i < CN.devs.length; i++) { if (CN.devs[i].tipo) { await catalogo(CN.devs[i].tipo).catch(function () {}); if (!CN.devs[i].est) estimar(i); } }
     el.onclick = async function (ev) {
       if (_montado !== 'cot') return;
