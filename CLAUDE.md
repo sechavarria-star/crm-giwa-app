@@ -129,6 +129,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - La clave de Gemini no llega al navegador.
 - Configuración › Datos, sólo Vicky: corregir y eliminar en las tablas, con motivo y registro de cambios.
 - Clientes: la ficha de la empresa tiene Actividad (lista «Actividades» de Configuración › Listas).
+- `#/clientes/nuevo-contacto-<empresa_id>` abre «Nuevo contacto» con esa empresa elegida (lo usa la app Agile).
 
 **Tareas y Hoy**
 - Una tarea puede tener varios participantes en un único registro; cualquiera de ellos la cierra para todos. Los recordatorios nacen con uno.
