@@ -1039,10 +1039,10 @@
                 : '<input type="hidden" id="ep-cierre" value="' + esc(d.fecha_cierre_probable || '') + '">') +
           '<div class="fg"><label class="fl" for="ep-prob">Probabilidad de aprobación (%)</label><input class="fc u-tr ui-num" style="width:80px" type="number" min="0" max="100" id="ep-prob" value="' + esc(p.probabilidad || 50) + '"' + (fijo ? ' disabled' : '') + '></div><div></div>' +
         '</div><div id="ep-imp" class="ui-g4"></div>', '', '', 'proy') +
-      sec('Resumen ejecutivo', false,
-        '<div class="u-row8 u-mb6"><span class="ui-f1"></span>' + uiIb('buscar', 'Buscar una minuta guardada', '', 'data-ep="minuta"') +
-          '<label class="ui-lnk ui-azul">' + uiIco('clip') + ' Adjuntar .md o propuesta<input type="file" class="ui-arch-inp" id="ep-doc" accept=".md,.txt,.pdf,.doc,.docx,.ppt,.pptx" hidden></label></div>' +
-        '<textarea class="fc" rows="4" id="ep-res" aria-label="Resumen ejecutivo">' + esc(d.resumen_ejecutivo || '') + '</textarea><div id="ep-docs"></div>', '', '', 'res') +
+      sec('Resumen ejecutivo y minuta', false,
+        '<div class="u-row8 u-mb6"><span class="ui-f1"></span>' + '<button type="button" class="ui-lnk ui-azul" data-ep="minuta">' + uiIco('buscar') + ' Usar una minuta guardada</button>&nbsp;&nbsp;' +
+          '<label class="ui-lnk ui-azul">' + uiIco('clip') + ' Adjuntar archivo<input type="file" class="ui-arch-inp" id="ep-doc" accept=".md,.txt,.pdf,.doc,.docx,.ppt,.pptx" hidden></label></div>' +
+        '<textarea class="fc" rows="4" id="ep-res" aria-label="Resumen ejecutivo">' + esc(d.resumen_ejecutivo || '') + '</textarea><div class="ui-nota-t u-mt6">Escribí o pegá lo que contó el cliente. Adjuntar archivo lo guarda en los documentos del proyecto.</div><div id="ep-docs"></div>', '', '', 'res') +
       sec('Contactos', false,
         '<div class="ui-cols3">' +
           '<div><div class="ui-li-sub">SPONSORS</div><div id="ep-sps"></div><button type="button" class="ui-lnk ui-azul u-mt6" data-ep="sp-agregar">+ Agregar sponsor</button></div>' +
@@ -1050,8 +1050,8 @@
           '<div><div class="ui-li-sub">RESPONSABLES</div><div id="ep-rsp"></div><button type="button" class="ui-lnk ui-azul u-mt6" data-ep="ow-agregar">+ Agregar responsable</button></div></div>',
         '', '', 'con') +
       // 01/12/2026: sin «Estado y cronograma»: los estados y las fechas se registran en el cronograma de la ficha
-      sec('Desarrollos', false, '<div id="ep-devs"></div>', '', '<span id="ep-v-devm"></span>', 'devs') +
-      sec('MMR', false, '<div id="ep-mmr"></div>', '', '<span id="ep-v-mmr"></span>', 'mmr') +
+      sec(alta ? 'Desarrollos y MMR' : 'Desarrollos', alta,  '<div id="ep-devs"></div>', '', '<span id="ep-v-devm"></span>', 'devs') +
+      (alta ? '' : sec('MMR', false, '<div id="ep-mmr"></div>', '', '<span id="ep-v-mmr"></span>', 'mmr')) +
       (alta ? '' : sec('Historial', false, '<div id="ep-hist"></div>', String(hist.length), '', 'hist')),
       '<button class="btn bg" data-cerrar="m-eproy">Cancelar</button><button class="btn bp" id="ep-ok">' + (alta ? 'Crear proyecto' : 'Guardar') + '</button>', 'ep-md');
     lista();
@@ -1073,7 +1073,7 @@
     pintarDocs();
     // ── Desarrollos, MMR e importes (sale de p.items; en el alta, de lo cargado en el modal) ──
     var vivo = function (it) { return _canonSol(it.estado) !== 'rechazada'; };
-    var monto = function (it) { return it.moneda === 'USD' && Number(it.total_usd) ? fmt(it.total_usd, 'USD') : fmt(it.total_ars); };
+    var monto = function (it) { if (it._loc != null && !Number(it.total_ars)) return 'Sin precio'; return it.moneda === 'USD' && Number(it.total_usd) ? fmt(it.total_usd, 'USD') : fmt(it.total_ars); };
     var cuota = function (it) { return Number(it.cuota_act) || Number(it.valor_cuota) || 0; };
     var items = function () { return alta ? LOC.devs.concat(LOC.mmr ? [LOC.mmr] : []) : (p.items || []); };
     var econ = function () {
@@ -1082,11 +1082,20 @@
         return k === 'c' ? esGanado(it.estado) : k === 'p' ? c === 'nueva' : c === 'rechazada'; }); };
       devs.forEach(function (it) { if (esGanado(it.estado)) aprob += Number(it.total_ars) || 0; else if (_canonSol(it.estado) === 'nueva') neg += Number(it.total_ars) || 0; });
       mants.forEach(function (it) { if (!desCerrado(it)) mes += cuota(it); });
+      var hijos = function (it) { var k = 'data-loc="' + it._loc + '"', F = it._f || [], q = LOC.mmr, due = q && q._p.padreLoc === it._loc, sum = q && (q._cubre || []).indexOf(it._loc) >= 0;
+        var hs = it._hs != null ? Math.round(it._hs * 10) / 10 : F.reduce(function (a, x) { return a + x[1]; }, 0);
+        return '<div class="mq-h"><div class="ui-li"><span class="ui-f1">Funcionalidades' + (F.length ? '<div class="ui-li-sub">' + esc(F.map(function (x) { return x[0]; }).join(' · ')) + '</div>' : it._mano ? '<div class="ui-li-sub">Precio puesto a mano</div>' : '') + '</span>' +
+            (F.length ? '<span><span class="ui-num">' + F.length + '</span> · <span class="ui-num">' + hs + '</span> h</span>' + uiIb('editar', 'Editar funcionalidades', '', 'data-ep="fun" ' + k) : '<button type="button" class="ui-lnk ui-azul" data-ep="fun" ' + k + '>Cargar</button>') + '</div>' +
+          '<div class="ui-li"><label class="u-row6 ui-vio ui-f1"><input type="checkbox" data-ep="mq-mmr" ' + k + (due || sum ? ' checked' : '') + '> MMR' + (due ? '<span class="ui-li-sub">' + '<span class="ui-num">' + q.duracion + '</span> meses · ' + (/sin/i.test(q.inflacion) ? 'sin ajuste por IPC' : 'ajuste por IPC') + (q._hs ? ' · <span class="ui-num">' + q._hs + '</span> h por mes' : '') + '</span>' : sum ? '<span class="ui-li-sub">incluido en el ' + esc(q.titulo) + '</span>' : '') + '</label>' +
+            (due ? '<span class="ui-num ui-p-abono">' + fmt(q.cuota_act) + '/mes</span>' + uiIb('editar', 'Editar MMR', '', 'data-ep="mq-mmr-ed" ' + k) : '') + '</div>' +
+          '<div class="ui-li"><span class="ui-f1">Costos' + (it._costos ? '<div class="ui-li-sub"><span class="ui-num">' + it._costos + '</span> cargado' + (it._costos > 1 ? 's' : '') + '</div>' : '') + '</span><button type="button" class="ui-lnk ui-azul" data-ep="mq-cos" ' + k + '>' + (it._costos ? 'Editar' : 'Cargar') + '</button></div>' +
+          '<div class="ui-li"><span class="ui-f1">Mockup y propuesta' + (it._ent || []).map(function (x, j) { return '<div class="ui-li-sub u-row6">' + uiIco('documento') + esc(x.tipo) + ' · ' + esc(x.titulo) + uiIb('cerrar', 'Quitar', '', 'data-ep="mq-ent-q" ' + k + ' data-j="' + j + '"') + '</div>'; }).join('') + '</span>' +
+            '<button type="button" class="ui-lnk ui-azul" data-ep="mq-ent" ' + k + '>Agregar</button></div></div>'; };
       var fila = function (it) { var nuevo = _canonSol(it.estado) === 'nueva', k = it._loc != null ? 'data-loc="' + it._loc + '"' : 'data-id="' + esc(it.id) + '"';
         return '<div class="ui-li"><span class="ui-f1">' + esc(it.titulo || it.id) + '<div class="ui-li-sub">' + esc(it.tipo_nombre || it.tipo || '') + (it.fecha_aprob ? ' · aprobado <span class="ui-num">' + ff(it.fecha_aprob) + '</span>' : '') + '</div></span>' +
           '<span class="ui-num' + (esGanado(it.estado) ? ' ui-p-contratado' : '') + '">' + monto(it) + '</span><span class="ui-li-sub ui-num">' + (it.moneda === 'USD' ? 'USD' : 'ARS') + '</span>' +
-          '<span>' + uiEstado(uiNombreEst(it.estado), { detenido: it.detenido }) + '</span>' + (it._loc != null ? '' : uiIb('editar', 'Editar', '', 'data-ep="dev-editar" ' + k)) +
-          (nuevo ? uiIb('e_cruz', it._loc != null ? 'Quitar' : 'No aceptar', 'bor', 'data-ep="dev-quitar" ' + k) : '') + '</div>'; };
+          '<span>' + uiEstado(uiNombreEst(it.estado), { detenido: it.detenido }) + '</span>' + uiIb('editar', 'Editar', '', 'data-ep="dev-editar" ' + k) +
+          (nuevo ? uiIb('e_cruz', it._loc != null ? 'Quitar' : 'No aceptar', 'bor', 'data-ep="dev-quitar" ' + k) : '') + '</div>' + (it._loc != null ? hijos(it) : ''); };
       var gc = grupo('c'), gp = grupo('p'), gr = grupo('r');
       set('ep-devs', (devs.length ? '' : '<div class="ui-nota-t">Sin desarrollos.</div>') +
         (gc.length ? '<div class="ui-li-sub u-mb6">CONTRATADOS</div>' + gc.map(fila).join('') : '') +
@@ -1126,41 +1135,54 @@
     };
     econ(); estado();
     // Agregar desarrollo suelto (alta_desarrollo · clase desarrollo), sin horas. En el alta queda en el modal hasta crear el proyecto.
-    var altaDesarrollo = async function () {
+    var altaDesarrollo = async function (ed) {
+      var modo = ed && ed._mano ? 'mano' : 'fun';
       var L = await Promise.all([db().from('tipos_desarrollo').select('id,nombre').order('orden'), db().from('modelos_pago').select('id,nombre').order('orden')]);
       var o = function (X, ph) { return '<option value="">' + ph + '</option>' + (X.data || []).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nombre) + '</option>'; }).join(''); };
       var mon = 'ARS';
-      var md = armarModal('m-adev', 'Agregar desarrollo' + (p.nombre ? ' · ' + p.nombre : ''),
+      var md = armarModal('m-adev', (ed ? 'Editar desarrollo' : 'Agregar desarrollo') + (p.nombre ? ' · ' + p.nombre : ''),
         '<div class="ui-filas"><div class="fg ui-w-l"><label class="fl" for="ad2-tipo">Tipo de desarrollo <span class="req">*</span></label><select class="fc" id="ad2-tipo">' +
           o({ data: (L[0].data || []).filter(function (t) { return !/mantenimiento/i.test(t.nombre); }) }, 'Elegí') + '</select></div>' +
           '<div class="fg ui-w-f"><label class="fl" for="ad2-tit">Título <span class="req">*</span></label><input class="fc" id="ad2-tit"></div></div>' +
         '<div class="fg"><label class="fl" for="ad2-alc">Alcance</label><textarea class="fc" rows="2" id="ad2-alc"></textarea></div>' +
+        '<div class="fg"><span class="fl">Precio</span><div class="mq-modo"><label class="u-row6"><input type="radio" name="ad2-modo" value="fun"' + (modo === 'fun' ? ' checked' : '') + '> Por funcionalidades</label><label class="u-row6"><input type="radio" name="ad2-modo" value="mano"' + (modo === 'mano' ? ' checked' : '') + '> A mano</label></div></div>' +
         '<div class="ui-filas"><div class="fg ui-w-s"><span class="fl">Moneda</span><span class="ui-mon" role="group" aria-label="Moneda"><button type="button" class="ui-mon-b ui-mon-ars on" data-ad2="ARS">ARS</button><button type="button" class="ui-mon-b ui-mon-usd" data-ad2="USD">USD</button></span></div>' +
-          '<div class="fg ui-w-l"><label class="fl" for="ad2-monto">Monto <span class="req">*</span></label><input class="fc u-tr ui-num" type="number" min="0" id="ad2-monto" data-monto><div class="u-s11-mt" id="ad2-eq"></div></div>' +
+          '<div class="fg ui-w-l" id="ad2-monto-w"><label class="fl" for="ad2-monto">Monto <span class="req">*</span></label><input class="fc u-tr ui-num" type="number" min="0" id="ad2-monto" data-monto><div class="u-s11-mt" id="ad2-eq"></div></div>' +
           '<div class="fg ui-w-f"><label class="fl" for="ad2-fp">Forma de pago <span class="req">*</span></label><select class="fc" id="ad2-fp">' + o(L[1], 'Elegí') + '</select></div></div>' +
         '<div class="ui-filas ui-rep"><div class="fg"><label class="fl" for="ad2-cuo">Cuotas</label><input class="fc u-tr ui-num" style="width:80px" type="number" min="1" id="ad2-cuo" value="1"></div>' +
           '<div class="fg"><label class="fl" for="ad2-sem">Semanas <span class="req">*</span></label><input class="fc u-tr ui-num" style="width:80px" type="number" min="1" id="ad2-sem"></div>' +
           '<div class="fg"><label class="fl" for="ad2-gar">Días de garantía</label><input class="fc u-tr ui-num" style="width:80px" type="number" min="0" id="ad2-gar"></div>' +
           '<div class="fg"><span class="fl">Ajuste por IPC</span><label class="u-row6 ui-vio"><input type="checkbox" id="ad2-ipc" checked> Ajusta</label></div></div>' +
-        '<div class="ui-nota-t">Nace en Nuevo y sin horas: no hay comparación con el mercado ni con el costo. Para cotizar por funcionalidad, usá el Cotizador.</div>' +
+        '<div class="ui-nota-t" id="ad2-nota"></div>' +
         '<div class="u-c-rd u-s11" id="ad2-err"></div>',
-        '<button class="btn bg" data-cerrar="m-adev">Cancelar</button><button class="btn bg" data-ad2ok="otro">Agregar y cargar otro</button><button class="btn bp" data-ad2ok="1">Agregar</button>');
+        '<button class="btn bg" data-cerrar="m-adev">Cancelar</button><button class="btn bp" data-ad2ok="1">Agregar</button>');
       var eq = function () { var n = Number($e('ad2-monto').value) || 0, tc = window.TC || 0;
         set('ad2-eq', n && tc ? '= <span class="ui-num ui-p-usd">' + (mon === 'USD' ? fmt(n * tc) : fmt(n / tc, 'USD')) + '</span>' : ''); };
+      var verModo = function () { modo = md.querySelector('[name=ad2-modo]:checked').value; $e('ad2-monto-w').hidden = modo === 'fun'; $e('ad2-monto-w').style.display = modo === 'fun' ? 'none' : '';
+        set('ad2-nota', modo === 'fun' ? 'El precio sale de las funcionalidades que elijas en el paso siguiente.' : 'Sin funcionalidades no hay comparación con el mercado. Las podés cargar después.');
+        md.querySelector('[data-ad2ok]').textContent = ed ? 'Guardar' : modo === 'fun' ? 'Continuar a funcionalidades' : 'Agregar'; };
+      if (ed) { var P0 = ed._p, X0 = ed._x; $e('ad2-tipo').value = P0.tipo; $e('ad2-tit').value = P0.titulo; $e('ad2-alc').value = P0.descripcion; $e('ad2-monto').value = P0.monto; $e('ad2-fp').value = P0.forma_pago; $e('ad2-cuo').value = P0.cuotas; $e('ad2-sem').value = X0.sem; $e('ad2-gar').value = X0.gar; $e('ad2-ipc').checked = X0.ipc;
+        mon = P0.moneda; md.querySelectorAll('[data-ad2]').forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-ad2') === mon); }); }
+      verModo(); eq(); md.onchange = function (ev) { if (ev.target.name === 'ad2-modo') verModo(); };
       md.oninput = eq;
       md.onclick = async function (ev) {
         var b = ev.target.closest('[data-ad2],[data-ad2ok]'); if (!b) return;
         if (b.hasAttribute('data-ad2')) { mon = b.getAttribute('data-ad2'); md.querySelectorAll('[data-ad2]').forEach(function (x) { x.classList.toggle('on', x === b); });
           $e('ad2-ipc').checked = mon === 'ARS'; return eq(); }   // en USD no suele ajustarse por IPC
         var v = function (id) { return String($e(id).value || '').trim(); };
-        var falta = [!v('ad2-tipo') && 'el tipo', !v('ad2-tit') && 'el título', !(Number(v('ad2-monto')) > 0) && 'el monto', !v('ad2-fp') && 'la forma de pago', !(Number(v('ad2-sem')) > 0) && 'las semanas'].filter(Boolean);
+        var falta = [!v('ad2-tipo') && 'el tipo', !v('ad2-tit') && 'el título', modo === 'mano' && !(Number(v('ad2-monto')) > 0) && 'el monto', !v('ad2-fp') && 'la forma de pago', !(Number(v('ad2-sem')) > 0) && 'las semanas'].filter(Boolean);
         if (falta.length) return set('ad2-err', 'Falta ' + falta.join(', ') + '.');
         var P2 = { clase: 'desarrollo', tipo: v('ad2-tipo'), titulo: v('ad2-tit'), descripcion: v('ad2-alc'), moneda: mon, monto: v('ad2-monto'), forma_pago: v('ad2-fp'), cuotas: v('ad2-cuo') };
         var extra = { sem: Number(v('ad2-sem')), gar: v('ad2-gar'), ipc: $e('ad2-ipc').checked };
         if (alta) {   // queda en el modal; se crea con el proyecto
           var tc = window.TC || 0, n = Number(P2.monto) || 0, t = $e('ad2-tipo');
-          LOC.devs.push({ _loc: LOC.devs.length, _p: P2, _x: extra, titulo: P2.titulo, tipo: P2.tipo, tipo_nombre: t.options[t.selectedIndex].text, estado: 'Nuevo', moneda: mon,
-                          total_ars: mon === 'USD' ? Math.round(n * tc) : n, total_usd: mon === 'USD' ? n : (tc ? n / tc : 0) });
+          var nd = ed || { _loc: LOC.devs.length, _f: [], estado: 'Nuevo' }; if (!ed) LOC.devs.push(nd);
+          if (ed && ed.tipo !== P2.tipo) { nd._f = []; delete nd._cot; nd._costos = 0; }   // otro tipo: el cuestionario es otro
+          if (modo === 'mano') { nd._f = []; delete nd._cot; } else if (nd._f.length) n = mon === 'USD' ? (tc ? Math.round(nd._fars / tc * 100) / 100 : 0) : nd._fars;
+          Object.assign(nd, { _p: P2, _x: extra, _mano: modo === 'mano', titulo: P2.titulo, tipo: P2.tipo, tipo_nombre: t.options[t.selectedIndex].text, moneda: mon });
+          if (modo === 'fun' && !nd._f.length) n = 0; nd.total_ars = mon === 'USD' ? Math.round(n * tc) : n; nd.total_usd = mon === 'USD' ? n : (tc ? n / tc : 0); if (modo === 'fun') nd._p.monto = String(n || '');
+          if (LOC.mmr && LOC.mmr._p.padreLoc === nd._loc) LOC.mmr.titulo = 'MMR de ' + nd.titulo;
+          econ(); closeM('m-adev'); if (modo === 'fun' && !nd._f.length) elegirFun(nd); return;
           econ();
         } else {
           md.querySelectorAll('[data-ad2ok]').forEach(function (x) { x.disabled = true; });
@@ -1175,14 +1197,49 @@
       };
       openM('m-adev');
     };
+    // ── Funcionalidades y Costos: el cuestionario, la IA de la minuta, la copia y Costos del Cotizador (VISTAS.cot.puente), sobre el desarrollo del modal ──
+    var cotAbrir = async function (it, que, extra) {
+      try {
+        if (que === 'ia') toast('Leyendo la minuta…', 'inf');
+        var x = await VISTAS.cot.puente(Object.assign({ que: que, empresa: p.empresa_id || '', nombre: $e('ep-nom').value.trim(), tipo: it.tipo, titulo: it.titulo, cot: it._cot || null }, extra || {}));
+        if (!x) return say('Este tipo de desarrollo no tiene cuestionario. Poné el precio a mano con el lápiz.', 'Funcionalidades');
+        it._cot = x.cot; it._costos = x.costos;
+        if (que !== 'ter') { it._f = x.lista; it._hs = x.horas; it._fars = x.total; it._mano = false;
+          var tc = window.TC || 0; it.total_ars = x.total; it.total_usd = tc ? Math.round(x.total / tc * 100) / 100 : 0; it._p.monto = String(it.moneda === 'USD' ? it.total_usd : x.total); }
+        econ();
+      } catch (e) { aviso(e.message); }
+    };
+    var copiarFun = function (it) {
+      var L = (P.proys || []).filter(function (x) { return x.estado !== 'Borrador'; });
+      var mc = armarModal('m-mqc', 'Copiar funcionalidades · ' + it.titulo,
+        '<div class="fg"><label class="fl" for="mqc-p">Proyecto anterior</label><select class="fc" id="mqc-p"><option value="">Elegí un proyecto…</option>' +
+          L.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc((x.empresa || '') + ' · ' + (x.nombre || '')) + '</option>'; }).join('') + '</select></div><div id="mqc-l"></div>',
+        '<button class="btn bg" data-cerrar="m-mqc">Cancelar</button>'); openM('m-mqc');
+      mc.onchange = async function (ev) { if (ev.target.id !== 'mqc-p' || !ev.target.value) return set('mqc-l', '');
+        set('mqc-l', '<div class="ui-nota-t">Buscando…</div>'); try { mc._b = await VISTAS.cot.base(ev.target.value); } catch (e) { return set('mqc-l', esc(e.message)); }
+        set('mqc-l', !mc._b.length ? '<div class="ui-nota-t">Ese proyecto no tiene funcionalidades cargadas.</div>' : mc._b.map(function (d, k) {
+          return '<button type="button" class="cot-ini" data-mqc="' + k + '"><span><span class="cot-ini-t">' + esc(d.titulo || '') + '</span><span class="ui-nota-t"><span class="ui-num">' + d.ids.length + '</span> funcionalidades' + (d.tipo !== it.tipo ? ' · otro tipo de desarrollo: se copian las que coinciden' : '') + '</span></span></button>'; }).join('')); };
+      mc.onclick = function (ev) { var b = ev.target.closest('[data-mqc]'); if (!b) return; var d = mc._b[Number(b.getAttribute('data-mqc'))]; closeM('m-mqc');
+        cotAbrir(it, 'cue', { base: { ids: d.ids, cant: d.cant || {}, id: d.id } }); };
+    };
+    var elegirFun = function (it) {
+      if (it._cot) return cotAbrir(it, 'cue');
+      var mm = armarModal('m-mqe', 'Funcionalidades · ' + it.titulo, '<div class="ui-nota-t">¿Cómo las querés cargar?</div>' + [['cue', 'lista', 'Contestar el cuestionario', 'Elegís una por una.'], ['min', 'documento', 'Que la IA las busque en la minuta', 'Lee el texto del Resumen y las tilda en el cuestionario. Vos las revisás.'], ['cop', 'repetir', 'Copiar de un proyecto anterior', 'Trae las de un desarrollo que ya hiciste. Después las ajustás.']].map(function (x) {
+        return '<button type="button" class="cot-ini" data-mqe="' + x[0] + '">' + uiIco(x[1]) + '<span><span class="cot-ini-t">' + x[2] + '</span><span class="ui-nota-t">' + x[3] + '</span></span></button>'; }).join(''), '<button class="btn bg" data-cerrar="m-mqe">Más tarde</button>'); openM('m-mqe');
+      mm.onclick = function (ev) { var b = ev.target.closest('[data-mqe]'); if (!b) return; var a = b.getAttribute('data-mqe');
+        if (a === 'min' && $e('ep-res').value.trim().length < 40) return aviso('Primero escribí o pegá la minuta en «Resumen ejecutivo y minuta».');
+        closeM('m-mqe');
+        if (a === 'cue') cotAbrir(it, 'cue');
+        if (a === 'min') cotAbrir(it, 'ia', { texto: $e('ep-res').value.trim() });
+        if (a === 'cop') copiarFun(it); }; };
     var completarDev = async function (did, x) {   // semanas, IPC y garantía: las mismas funciones de siempre
       var pr = [db().rpc('desarrollo_semanas', { did: did, semanas: x.sem }), db().rpc('desarrollo_ajuste', { did: did, si: x.ipc })];
       if (x.gar) pr.push(db().rpc('guardar_desarrollo', { p: { id: did, garantia_dias: x.gar } }));
       var e = (await Promise.all(pr)).find(function (y) { return y.error; }); return e ? e.error.message : '';
     };
     // MMR: el mismo modal para agregar (alta_abono) y para editar (Nuevo: guardar_desarrollo · aprobado: editar_monto_aprobado)
-    var mmrModal = function (it) {
-      var nuevoM = !it, gan = it && esGanado(it.estado), mon = 'ARS';
+    var mmrModal = function (it, loc) {
+      var nuevoM = !it || it._loc != null, gan = it && esGanado(it.estado), mon = 'ARS';
       var devs = items().filter(function (x) { return vivo(x) && !esMant(x); });
       if (nuevoM && !devs.length) return say('Primero agregá el desarrollo que va a mantener.', 'MMR');
       var ipc0 = nuevoM ? true : (!/sin/i.test(it.inflacion || '') && !!it.inflacion);
@@ -1198,6 +1255,7 @@
         '</div><div id="mm-tot"></div>' + (gan ? '<div class="ui-nota-t">Aprobado: sólo se cambian la cuota y los meses. El ajuste por IPC y las horas quedan como se contrataron.</div>' : '') +
         '<div class="u-c-rd u-s11" id="mm-err"></div>',
         '<button class="btn bg" data-cerrar="m-mmr">Cancelar</button><button class="btn bp" data-mmok="1">' + (nuevoM ? 'Agregar' : 'Guardar') + '</button>');
+      if (alta) { $e('mm-padre').value = 'loc:' + loc; $e('mm-padre').disabled = true; if (it) { mt.querySelector('.mt2').textContent = 'Editar MMR'; mon = it._p.moneda; $e('mm-cuota').value = it._p.cuota; $e('mm-ipc').checked = it._p.ajuste; $e('mm-hs').value = it._hs || ''; mt.querySelectorAll('[data-mm]').forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-mm') === mon); }); mt.querySelector('[data-mmok]').textContent = 'Guardar'; } }
       var tot = function () { var c = Number($e('mm-cuota').value) || 0, n = Number($e('mm-meses').value) || 0, tc = window.TC || 0, ars = (mon === 'USD' ? c * tc : c) * n;
         set('mm-tot', c && n ? '<div class="ui-kv"><span>Anual · <span class="ui-num">' + n + '</span> meses</span><span class="ui-num ui-p-abono">' + fmt(ars) + '</span></div>' +
           (tc ? '<div class="ui-kv"><span>Equivale a</span><span class="ui-num ui-p-usd">' + fmt(ars / tc, 'USD') + '</span></div>' : '') + (mon === 'USD' ? '<div class="ui-nota-t">El abono se guarda en pesos, al tipo de cambio del día.</div>' : '') : ''); };
@@ -1209,7 +1267,7 @@
         if (!(c > 0) || !(n > 0)) return set('mm-err', 'Poné la cuota y los meses.');
         if (alta) {   // queda en el modal; se crea con el proyecto
           var pv = $e('mm-padre').value, dv = LOC.devs[Number(pv.slice(4))], tc = window.TC || 0;
-          LOC.mmr = { _loc: 'mmr', _p: { padreLoc: Number(pv.slice(4)), cuota: c, meses: n, ajuste: si, moneda: mon, horas: hs === '' ? null : Number(hs) }, titulo: 'MMR de ' + (dv ? dv.titulo : ''),
+          LOC.mmr = { _cubre: (LOC.mmr && LOC.mmr._cubre) || [], _loc: 'mmr', _p: { padreLoc: Number(pv.slice(4)), cuota: c, meses: n, ajuste: si, moneda: mon, horas: hs === '' ? null : Number(hs) }, titulo: 'MMR de ' + (dv ? dv.titulo : ''),
                       modelo: 'FP-03', estado: 'Nuevo', cuota_act: mon === 'USD' ? Math.round(c * tc) : c, duracion: n, inflacion: si ? 'Ajuste' : 'Sin Ajuste', _hs: hs };
           closeM('m-mmr'); return econ();
         }
@@ -1258,9 +1316,33 @@
         ev.preventDefault(); var hay = items().some(function (x) { return vivo(x) && esMant(x); });
         return hay ? toast('Para quitar el MMR usá la ✕ de su fila (sólo si está en Nuevo).', 'inf') : mmrModal(null);
       }
+      var loc = b.hasAttribute('data-loc') ? Number(b.getAttribute('data-loc')) : -1;
+      if (a === 'fun') return elegirFun(LOC.devs[loc]);
+      if (a === 'mq-ent-q') { LOC.devs[loc]._ent.splice(Number(b.getAttribute('data-j')), 1); return econ(); }
+      if (a === 'mq-ent') {   // la misma ventana de Proyectos (Tipo, Título, URL), con la opción de subir el archivo; queda en entregables con su desarrollo
+        var me = armarModal('m-ment', 'Mockup o propuesta · ' + LOC.devs[loc].titulo,
+          '<div class="fg"><label class="fl" for="en-tipo">Tipo</label><select class="fc" id="en-tipo"><option>Mockup</option><option>Propuesta comercial</option></select></div>' +
+          '<div class="fg"><label class="fl" for="en-tit">Título <span class="req">*</span></label><input class="fc" id="en-tit"></div>' +
+          '<div class="fg"><label class="fl" for="en-url">URL</label><input class="fc" id="en-url" placeholder="https://…"></div>' +
+          '<label class="ui-lnk ui-azul">' + uiIco('clip') + ' O subí el archivo<input type="file" class="ui-arch-inp" id="en-arch" accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.fig" hidden></label><div class="ui-li-sub u-mt6" id="en-arch-n"></div>' +
+          '<div class="u-c-rd u-s11" id="en-err"></div>',
+          '<button class="btn bg" data-cerrar="m-ment">Cancelar</button><button class="btn bp" data-en-ok="1">Agregar</button>'); openM('m-ment');
+        me.onchange = function (e2) { if (e2.target.id === 'en-arch' && e2.target.files[0]) { set('en-arch-n', esc(e2.target.files[0].name) + ' · se sube al Drive al crear el proyecto'); if (!$e('en-tit').value) $e('en-tit').value = e2.target.files[0].name.replace(/\.[^.]+$/, ''); } };
+        me.onclick = function (e2) { if (!e2.target.closest('[data-en-ok]')) return; var tt = $e('en-tit').value.trim(), u = $e('en-url').value.trim(), f = $e('en-arch').files[0];
+          if (!tt) return set('en-err', 'Poné un título.'); if (!f && !/^https?:\/\/\S+$/i.test(u)) return set('en-err', 'Poné la URL (empieza con https://) o subí el archivo.');
+          (LOC.devs[loc]._ent = LOC.devs[loc]._ent || []).push({ tipo: $e('en-tipo').value, titulo: tt, url: u, archivo: f || null }); closeM('m-ment'); econ(); };
+        return; }
+      if (a === 'mq-cos') return cotAbrir(LOC.devs[loc], 'ter');
+      if (a === 'mq-mmr-ed') return mmrModal(LOC.mmr, loc);
+      if (a === 'mq-mmr') { ev.preventDefault(); var q = LOC.mmr, due = q && q._p.padreLoc === loc;
+        if (!q) return mmrModal(null, loc);
+        if (due) { if (await ask('Se quita el ' + q.titulo + (q._cubre.length ? ', que también incluye otros desarrollos.' : '.'), 'Quitar MMR', { ok: 'Quitar' })) { LOC.mmr = null; econ(); } return; }
+        var ix = q._cubre.indexOf(loc); if (ix >= 0) q._cubre.splice(ix, 1); else { q._cubre.push(loc); toast('Se suma al ' + q.titulo + '. La cuota la cambiás con el lápiz.', 'inf'); } return econ(); }
+      if (a === 'dev-editar' && loc >= 0) return altaDesarrollo(LOC.devs[loc]);
       if (a === 'dev-editar') return window.abrirDesarrollo(b.getAttribute('data-id'), { onSave: recargar });
       if ((a === 'dev-quitar' || a === 'mmr-quitar') && b.hasAttribute('data-loc')) {   // alta: se saca del modal
-        if (a === 'mmr-quitar') LOC.mmr = null; else { LOC.devs.splice(Number(b.getAttribute('data-loc')), 1); LOC.devs.forEach(function (x, i) { x._loc = i; }); LOC.mmr = null; }
+        if (a === 'mmr-quitar') LOC.mmr = null; else { LOC.devs.splice(loc, 1); LOC.devs.forEach(function (x, i) { x._loc = i; }); var qm = LOC.mmr, cor = function (i) { return i > loc ? i - 1 : i; };
+          if (qm && qm._p.padreLoc === loc) LOC.mmr = null; else if (qm) { qm._p.padreLoc = cor(qm._p.padreLoc); qm._cubre = qm._cubre.filter(function (i) { return i !== loc; }).map(cor); } }
         return econ();
       }
       if (a === 'dev-quitar' || a === 'mmr-quitar') {
@@ -1321,12 +1403,14 @@
         // Nuevo proyecto: crea el proyecto, después sus desarrollos, el MMR y los adjuntos
         if (!p.empresa_id) return toast('Elegí la empresa', 'err');
         if (!$e('ep-nom').value.trim()) return toast('Falta el título del proyecto', 'err');
+        var sinP = LOC.devs.filter(function (x) { return !(Number(x.total_ars) > 0); }).map(function (x) { return x.titulo; });
+        if (sinP.length) return aviso('Falta el precio de ' + sinP.join(', ') + ': cargá sus funcionalidades o ponelo a mano con el lápiz.');
         var bo = $e('ep-ok'); bo.disabled = true;
         try {
           var rp = await db().rpc('alta_proyecto', { p: { empresa_id: p.empresa_id, nombre: $e('ep-nom').value.trim(), fecha_cierre: $e('ep-cierre').value, probabilidad: $e('ep-prob').value,
             resumen: $e('ep-res').value, sponsors: E.sps, contactos_cliente: E.con, responsables: E.rsp.length ? E.rsp : [yo()] } });
           if (rp.error) throw new Error(rp.error.message);
-          var pid = rp.data.pid, ids = [], avisos = [];
+          var pid = rp.data.pid, ids = [], avisos = [], mmrId = null;
           for (var i = 0; i < LOC.devs.length; i++) {
             var rd2 = await db().rpc('alta_desarrollo', { p: Object.assign({ pid: pid }, LOC.devs[i]._p) });
             if (rd2.error) { avisos.push(LOC.devs[i].titulo + ': ' + rd2.error.message); ids.push(null); continue; }
@@ -1334,7 +1418,23 @@
           }
           if (LOC.mmr && ids[LOC.mmr._p.padreLoc]) { var q2 = LOC.mmr._p;
             var ra = await db().rpc('alta_abono', { pid: pid, padre: ids[q2.padreLoc], cuota: q2.cuota, meses: q2.meses, ajuste: q2.ajuste, inicio: null, moneda: q2.moneda, horas: q2.horas });
-            if (ra.error) avisos.push('MMR: ' + ra.error.message); }
+            if (ra.error) avisos.push('MMR: ' + ra.error.message); else mmrId = ra.data && ra.data.id; }
+          // Funcionalidades, Costos y los desarrollos que suma el MMR: lo mismo que guarda el Cotizador (cot_guardar); lo demás va sin cambios («igual»)
+          var q3 = LOC.mmr && LOC.mmr._p, conCot = LOC.devs.some(function (x) { return x._cot; }), suma = q3 && mmrId && (LOC.mmr._cubre || []).length;
+          if ((conCot || suma) && ids.every(Boolean)) {
+            var dd = LOC.devs.map(function (x, k) { var c = x._cot, mt = q3 && mmrId && q3.padreLoc === k ? { on: true, id: mmrId, igual: true } : suma && LOC.mmr._cubre.indexOf(k) >= 0 ? { on: true, comparte: q3.padreLoc } : { on: false };
+              if (!c) return { id: ids[k], igual: true, mant: mt };
+              return { id: ids[k], tipo: x._p.tipo, titulo: x._p.titulo, objetivo: x._p.descripcion, mejora: !!c.mejora, escala: c.escala || '', r: c.r, cant: c.cant, etapa: c.etapa, hs: c.hs || {}, reu: c.reu || {},
+                notas: c.notas, ext: c.ext, base: c.base, na: c.na, otros: c.otros || [], precio: x.total_ars, mant: mt, moneda: x._p.moneda, forma_pago: x._p.forma_pago, inicio: '', semanas: String(x._x.sem || '') }; });
+            var rc = await db().rpc('cot_guardar', { d: { pid: pid, empresa: p.empresa_id, nombre: $e('ep-nom').value.trim(), minuta: {}, borrados: [], devs: dd } });
+            if (rc.error) avisos.push('Funcionalidades y costos: ' + rc.error.message);
+          } else if (conCot || suma) avisos.push('Las funcionalidades y costos no se guardaron porque faltó crear algún desarrollo.');
+          // Mockup y propuesta de cada desarrollo: en entregables, con su desarrollo (el archivo va al Drive del cliente)
+          for (var k2 = 0; k2 < LOC.devs.length; k2++) for (var e2 = 0; e2 < (LOC.devs[k2]._ent || []).length; e2++) { var en = LOC.devs[k2]._ent[e2];
+            if (!ids[k2]) { avisos.push(en.titulo + ': no se creó su desarrollo'); continue; }
+            try { var url = en.url; if (en.archivo) { var up2 = await puente('subirDoc', { archivo: en.archivo, empresa: p.empresa }); if (!up2 || !up2.url) throw new Error('No se pudo subir ' + en.archivo.name); url = up2.url; }
+              var re2 = await db().from('entregables').insert({ proyecto_id: pid, desarrollo_id: ids[k2], titulo: en.titulo, tipo: en.tipo, estado: 'activo', accesos: [{ tipo: en.tipo, nombre: en.titulo, url: url }] });
+              if (re2.error) throw new Error(re2.error.message); } catch (e5) { avisos.push(en.titulo + ': ' + e5.message); } }
           for (var j = 0; j < LOC.docs.length; j++) { try { await subirDoc(LOC.docs[j], pid, p.empresa); } catch (e3) { avisos.push(e3.message); } }
           closeM('m-eproy'); toast(pid + ' creado como Prospecto', 'ok'); if (avisos.length) aviso('El proyecto se creó, pero hubo problemas:\n· ' + avisos.join('\n· '));
           await cargar(); P.sub = 'proy'; abrirFicha(document.getElementById('vista'), pid); res(null);
