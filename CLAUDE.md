@@ -148,8 +148,11 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - «Cargar gastos del mes»: uno solo abierto; el del mes nuevo le corre la fecha.
 
 **Proyectos**
-- Ficha del proyecto única, sin pestañas, con secciones plegables. El desarrollo abierto, sin recuadro ni pestañas:
-  Descripción, Módulos y Cronograma plegables.
+- Ficha del proyecto única, sin pestañas, con secciones plegables. Única excepción: el desarrollo abierto tiene 4 pestañas,
+  INFORMACIÓN · MÓDULOS · MMR · SOPORTE (MMR con su monto por mes; Soporte con la cantidad). MMR y soporte van en su pestaña,
+  no con sangría; las mejoras siguen con sangría. Si cubren varios desarrollos, se ven en el primero y los demás lo nombran.
+- La fila del desarrollo, aun plegada, muestra «MMR $ X/mes · estado». El bloque MMR del tablero aparece siempre que haya un MMR
+  vigente (no rechazado ni finalizado), con su estado debajo de «Por mes»; aprobado sin arrancar: Por facturar = cuota × meses.
 - Edición limitada. Proyecto: Sponsor, Probabilidad y Fecha probable de cierre. Desarrollo: sólo el monto. Lo demás, en Datos.
 - Pausar se hace con el botón general del proyecto, que pregunta qué se pausa; en el desarrollo sólo queda Reanudar.
 - Aprobar: cada desarrollo queda Aprobado, No aceptado o Nuevo (sin cambios). No existe «En espera». Un mantenimiento se carga con cuota mensual y meses.
