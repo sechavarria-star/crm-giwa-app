@@ -90,6 +90,7 @@ body.lat-cerrado .mo { left: 56px; }
 /* Teléfono: el menú se esconde y lo abre ☰ en la barra; la vista y los popups usan todo el ancho */
 @media (max-width: 720px) {
   .nav-menu { display: inline-flex; margin-right: 4px; }
+  .lat-tog { display: none; }   /* en el celular se abre y se cierra con ☰ */
   .lat { transform: translateX(-100%); transition: transform .15s; }
   body.lat-flota .lat { transform: none; }
   body .mo, body.lat-cerrado .mo, body.lat-flota .mo { left: 0; }
@@ -722,8 +723,8 @@ a[href^="mailto:"].btn-ico, a[href^="mailto:"] .ico { color: var(--principal); }
    Nada se corta: lo que no entra baja de línea o tiene su propio scroll. En escritorio no cambia nada
    (wrap y scroll sólo actúan cuando no entra). Las columnas se apilan con los @media de cada componente. */
 /* Barras de scroll visibles (antes 4 px y del color del fondo) */
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: var(--contorno); border-radius: 4px; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: var(--contorno); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--brillo); }
 /* Encabezado de la vista, acciones, pestañas y filtros */
 .ui-hd { flex-wrap: wrap; }

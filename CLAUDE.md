@@ -202,6 +202,9 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Editar un cobro sin pagar: el mismo modal de Nueva factura, con una sola línea (`editar_cobro`). Uno pagado sólo se comenta.
 - Popups: el menú lateral y los botones Atrás y Adelante los cierran y navegan (`cerrarModales`); con cambios sin guardar, preguntan antes.
   Todo popup nuevo se arma con `armarModal` y `openM`; si aplica en vivo, define `alDescartar` para deshacer.
+- Pantallas angostas: lo que no entra baja de línea o tiene su propio scroll (bloque «Pantallas angostas», al final de `css/app.css`).
+  Debajo de 1024 px el menú va colapsado y se abre por encima; hasta 720 px se esconde y lo abre ☰ (`alternarMenu`).
+  Popups: hasta el 90 % del alto, con scroll adentro y el título y los botones siempre a la vista.
 - Ajuste por IPC: un único modal (`abrirAjusteIPC`, como el del Apps Script) desde Administración y la alerta de IPC.
   Desde/Hasta en meses, cuota y hora extra editables, se aplica lo tildado. La alerta trimestral pasa sola a la próxima.
   Para facturar un mes se usan los índices de 4 a 2 meses antes (enero: septiembre, octubre y noviembre); el arranque sale de `ipc_desde`.
