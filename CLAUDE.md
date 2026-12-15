@@ -128,7 +128,8 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Deshacer (`js/deshacer.js`): 5 minutos, sólo quien hizo la acción. Cubre Registrar pago, Arrancar, cambio de estado de un desarrollo, Aprobar y Autorizar soporte.
 - La clave de Gemini no llega al navegador.
 - Configuración › Datos, sólo Vicky: corregir y eliminar en las tablas, con motivo y registro de cambios.
-- Configuración: Listas · Estados · Contrataciones y tarifas · Usuarios · Integraciones (Telegram y Gemini) · Diagnóstico · Web · Datos.
+- Configuración: Listas · Estados · Contrataciones y tarifas · Usuarios · Integraciones (Telegram y Gemini) · Diagnóstico · Web ·
+  Solicitudes de mejoras (pedidos y feedback, con aviso por Telegram a Administración) · Datos.
   Las pestañas de Listas van por nombre de lista. Los estados viven en `proyecto_estados` y `desarrollo_estados`: en Estados se editan
   sus reglas y la prioridad (`estados_guardar`, sólo Sebas y Vicky, con registro en `admin_auditoria`); no se crean, borran ni renombran.
 - Hora de soporte (ARS y USD), horas por mes y targets: sólo en Herramientas › Política económica (pestañas Política económica y Targets),
@@ -227,7 +228,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Tarifas por mensaje (`contrataciones`, Canales): se actualizan solas una vez por día con el ciclo del BCRA (`tarifas_fuentes`):
   WhatsApp desde la calculadora pública de Meta, SMS desde la lista de Twilio; pesos al TC del día. RCS, a mano y a confirmar.
   Si la fuente falla o el valor salta más del doble o menos de la mitad, queda el anterior y el motivo en `tarifas_fuentes.estado`.
-- Solicitudes de mejoras: pedidos y feedback, con aviso por Telegram a Administración.
+- Simulador Costos Meta · NDA · Política económica · IPC y TC · Funcionalidades. Evaluar costos de infraestructura: sólo en el Cotizador.
 
 **Pendientes**
 - Rechazar tarea (pospuesta).

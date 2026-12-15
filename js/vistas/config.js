@@ -9,6 +9,7 @@
      Integraciones             Telegram (token, quién recibe, pruebas) y la clave de Gemini (sólo Victoria)
      Diagnóstico               v_diag_alertas y todos los recordatorios
      Web                       el portal de demos y el cotizador de la web
+     Solicitudes de mejoras    pedidos y feedback sobre el CRM (solicitudes_crm)
    Los valores de soporte, horas por mes y targets están en Herramientas › Política económica.
 
    Cada lista se guarda en la clave que realmente se usa: la primera de
@@ -37,7 +38,7 @@
   var CATS = ['Talento', 'Infraestructura', 'Consumo (IA)', 'Canales', 'Externo', 'AFIP'];
   var UNIS = ['Hora', 'Mensual', 'Total', '1M tokens', 'Mensaje'];
   // 14/12/2026: Valor hora y targets pasa a Herramientas › Política económica; sale «Más» (llevaba al CRM viejo)
-  var SUBS = [['listas', 'Listas'], ['estados', 'Estados'], ['gastos', 'Contrataciones y tarifas'], ['usu', 'Usuarios'], ['telegram', 'Integraciones'], ['diag', 'Diagnóstico'], ['web', 'Web']];
+  var SUBS = [['listas', 'Listas'], ['estados', 'Estados'], ['gastos', 'Contrataciones y tarifas'], ['usu', 'Usuarios'], ['telegram', 'Integraciones'], ['diag', 'Diagnóstico'], ['web', 'Web'], ['mejoras', 'Solicitudes de mejoras']];
   var C = { usu: [], admin: false, sub: 'listas', cfg: {}, desc: {}, clave: {}, vh: null, cont: [], tc: 0, q: '', tab: 'clientes' };
 
   async function cargar() {
@@ -401,11 +402,46 @@
     toast('Estados guardados', 'ok'); EST.p = null; return estPintar();
   }
 
+  // ── Solicitudes de mejoras al CRM (solicitudes_crm; avisa por Telegram a Administración) · antes en Herramientas (15/12/2026) ──
+  var MJ = { filas: null };
+  async function pintarMejoras(el) {
+    if (!MJ.filas) {
+      el.innerHTML = '<div class="loading"><div class="spin"></div> Cargando…</div>';
+      var r = await db().from('solicitudes_crm').select('*').order('creado', { ascending: false });
+      if (r.error) { el.innerHTML = '<div class="card">No pude cargar los datos: ' + esc(r.error.message) + '</div>'; return; }
+      MJ.filas = r.data;
+      if (_montado !== 'config' || C.sub !== 'mejoras') return;
+    }
+    var yo = String((CRM_USUARIO && CRM_USUARIO.mail) || '').toLowerCase(), duena = yo === 'v.gagey@giwa-ia.com';
+    el.innerHTML = uiHd('Solicitudes de mejoras', 'Pedidos y feedback sobre el CRM.', '') +
+      '<div class="fg"><label class="fl" for="mj-txt">¿Qué necesitás que cambie o mejore?</label><textarea class="fc" id="mj-txt" rows="3"></textarea></div>' +
+      '<div class="ui-barra ui-der">' + uiBtn('Enviar', 'check', 'p', 'data-mj="enviar"') + '</div>' +
+      (!MJ.filas.length ? '<div class="empty">Todavía no hay pedidos.</div>' :
+      '<div class="u-ovx"><table class="ui-tbl"><thead><tr><th>Pedido</th><th>Quién</th><th class="ui-r">Fecha</th><th>Estado</th><th></th></tr></thead><tbody>' + MJ.filas.map(function (x) {
+        var hecha = x.estado === 'Hecha';
+        return '<tr' + (hecha ? ' class="u-op6"' : '') + '><td class="fin-mj">' + esc(x.texto) + '</td><td>' + esc(String(x.quien || '').split('@')[0]) + '</td><td class="ui-num ui-r">' + esc(ff(x.creado)) + '</td><td>' + esc(x.estado) + '</td>' +
+          '<td class="ui-r">' + (duena ? '<button class="ui-lnk ui-azul" data-mj="estado" data-id="' + x.id + '" data-e="' + (hecha ? 'Nueva' : 'Hecha') + '">' + (hecha ? 'Reabrir' : 'Marcar hecha') + '</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>');
+  }
+  async function accionMejoras(el, b) {
+    var r;
+    if (b.getAttribute('data-mj') === 'enviar') {
+      var t = document.getElementById('mj-txt').value.trim(); if (!t) return toast('Escribí el pedido', 'err');
+      r = await db().rpc('enviar_solicitud', { txt: t });
+      if (r.error) return toast(r.error.message, 'err');
+      toast('Pedido enviado', 'ok');
+    } else {
+      r = await db().from('solicitudes_crm').update({ estado: b.getAttribute('data-e') }).eq('id', b.getAttribute('data-id'));
+      if (r.error) return toast(r.error.message, 'err');
+    }
+    MJ.filas = null; pintarMejoras(el);
+  }
+
   // ── pintar ───────────────────────────────────────────────────
   // Las subpantallas están en el menú lateral (marcarSub lo mantiene al día)
   function pintar(el) {
     if (_montado !== 'config') return;            // se terminó de leer con otro módulo en pantalla
     marcarSub(C.sub);
+    if (C.sub === 'mejoras') return pintarMejoras(el);
     var cab = uiHd(SUBS.find(function (s) { return s[0] === C.sub; })[1], {
       listas: 'Las opciones de cada lista desplegable.',
       estados: 'Los estados de proyectos y desarrollos y lo que permite cada uno.',
@@ -425,6 +461,7 @@
   VISTAS.config = async function (el, op) {
     var refrescar = async function () { await cargar(); pintar(el); };
     var s = subPedida(); if (SUBS.some(function (x) { return x[0] === s; })) C.sub = s;
+    if (op && op.forzar) MJ.filas = null;
     await abrirModulo(el, { id: 'config', texto: 'Cargando Configuración…', forzar: op && op.forzar, cargar: cargar,
       cargado: function () { return !!C.vh; }, firma: function () { return JSON.stringify([C.cfg, C.vh, C.cont, C.usu]); }, pintar: function () { pintar(el); } });
     var guardar = async function (fn, args, msg) {
@@ -449,6 +486,7 @@
       if (i !== null && i !== undefined) { ev.preventDefault(); agregar(Number(i)); }
     };
     el.onclick = async function (ev) {
+      var mj = ev.target.closest('[data-mj]'); if (mj) return accionMejoras(el, mj);
       var b = ev.target.closest('[data-cfg]'); if (!b) return;
       var a = b.getAttribute('data-cfg'), id = b.getAttribute('data-id'), t = b.getAttribute('data-t');
       if (a === 'add') return agregar(Number(b.getAttribute('data-i')));

@@ -19,14 +19,11 @@
                                Actualizar (sólo Victoria) guarda con admin_editar.
                                Desde el 30/11/2026 es una sección de Política económica.
      Política económica (30/11/2026) = vistas/pol.js · sólo Sebas y Victoria.
-     Solicitudes de mejoras (05/11/2026) = pedidos y feedback sobre el CRM
-                               (solicitudes_crm); avisa por Telegram a Administración.
-     Análisis (04/11/2026)   = «Evaluar costos» del Cotizador suelto
-                               (cot_herramientas): no guarda nada.
+     IPC y TC (15/12/2026)   = indices_ipc y «Traer del BCRA» (actualizar_indices).
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
-  var SUBS = [['meta', 'Simulador Costos Meta'], ['nda', 'NDA'], ['pol', 'Política económica'], ['analisis', 'Análisis'], ['mejoras', 'Solicitudes de mejoras'], ['fun', 'Funcionalidades']];
-  var MJ = { filas: null }, MK = { filas: null, tipo: '' }, EV = { categoria: 'Hosting', backend: true, db: true, evitar_tarjeta: false, presupuesto: 'Bajo', complejidad: 'Baja', costo_max: '' };
+  var SUBS = [['meta', 'Simulador Costos Meta'], ['nda', 'NDA'], ['pol', 'Política económica'], ['idx', 'IPC y TC'], ['fun', 'Funcionalidades']];
+  var IX = { filas: null }, MK = { filas: null, tipo: '' };
   function subValida(s) { if (s === 'mercado') s = 'pol'; return SUBS.some(function (x) { return x[0] === s; }) ? s : 'meta'; }
   var S = { sub: 'meta' }, DM = { tc: 0, fecha: '', tar: [] };   // DM: lo que necesita el simulador de mensajería
 
@@ -176,39 +173,6 @@
     if (_montado !== 'her' || S.sub !== 'pol') return;
     await POL.pintar(el, mk);
   }
-  // ── Solicitudes de mejoras al CRM ──
-  async function pintarMejoras(el) {
-    marcarSub('mejoras');
-    if (!MJ.filas) {
-      el.innerHTML = '<div class="loading"><div class="spin"></div> Cargando…</div>';
-      var r = await db().from('solicitudes_crm').select('*').order('creado', { ascending: false });
-      if (r.error) { el.innerHTML = '<div class="card">No pude cargar los datos: ' + esc(r.error.message) + '</div>'; return; }
-      MJ.filas = r.data;
-      if (_montado !== 'her' || S.sub !== 'mejoras') return;
-    }
-    var yo = String((CRM_USUARIO && CRM_USUARIO.mail) || '').toLowerCase(), duena = yo === 'v.gagey@giwa-ia.com';
-    el.innerHTML = uiHd('Solicitudes de mejoras', 'Pedidos y feedback sobre el CRM.', '') +
-      '<div class="fg"><label class="fl" for="mj-txt">¿Qué necesitás que cambie o mejore?</label><textarea class="fc" id="mj-txt" rows="3"></textarea></div>' +
-      '<div class="ui-barra ui-der">' + uiBtn('Enviar', 'check', 'p', 'data-mj="enviar"') + '</div>' +
-      (!MJ.filas.length ? '<div class="empty">Todavía no hay pedidos.</div>' :
-      '<div class="u-ovx"><table class="ui-tbl"><thead><tr><th>Pedido</th><th>Quién</th><th class="ui-r">Fecha</th><th>Estado</th><th></th></tr></thead><tbody>' + MJ.filas.map(function (x) {
-        var hecha = x.estado === 'Hecha';
-        return '<tr' + (hecha ? ' class="u-op6"' : '') + '><td class="fin-mj">' + esc(x.texto) + '</td><td>' + esc(String(x.quien || '').split('@')[0]) + '</td><td class="ui-num ui-r">' + esc(ff(x.creado)) + '</td><td>' + esc(x.estado) + '</td>' +
-          '<td class="ui-r">' + (duena ? '<button class="ui-lnk ui-azul" data-mj="estado" data-id="' + x.id + '" data-e="' + (hecha ? 'Nueva' : 'Hecha') + '">' + (hecha ? 'Reabrir' : 'Marcar hecha') + '</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>');
-  }
-  async function accionMejoras(el, b) {
-    var r;
-    if (b.getAttribute('data-mj') === 'enviar') {
-      var t = document.getElementById('mj-txt').value.trim(); if (!t) return toast('Escribí el pedido', 'err');
-      r = await db().rpc('enviar_solicitud', { txt: t });
-      if (r.error) return toast(r.error.message, 'err');
-      toast('Pedido enviado', 'ok');
-    } else {
-      r = await db().from('solicitudes_crm').update({ estado: b.getAttribute('data-e') }).eq('id', b.getAttribute('data-id'));
-      if (r.error) return toast(r.error.message, 'err');
-    }
-    MJ.filas = null; pintarMejoras(el);
-  }
   // Las webs de una referencia (mercado_referencias.url, separadas por espacio): con texto, un solo vínculo; sin texto, uno por web
   function mkUrls(x) { return String(x.url || '').split(/\s+/).filter(Boolean); }
   function mkLink(u, t) { return '<a class="ui-lnk ui-azul" href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(t) + '</a>'; }
@@ -252,43 +216,47 @@
     };
     openM('m-mk');
   }
-  // ── Análisis: qué herramienta conviene y cuánto cuesta (misma regla que «Evaluar costos») ──
-  function pintarAnalisis(el) {
-    marcarSub('analisis');
-    var c = EV, sel = function (k, ops) { return '<select class="fc" data-ev="' + k + '">' + ops.map(function (o) { return '<option' + (c[k] === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>'; };
-    var ck = function (k, t) { return '<label class="u-row6 u-s11"><input type="checkbox" data-ev="' + k + '"' + (c[k] ? ' checked' : '') + '> ' + t + '</label>'; };
-    el.innerHTML = uiHd('Análisis', 'Compará la opción más económica, una intermedia y la recomendada.', uiBtn('Evaluar', 'buscar', 'p', 'data-her-ev="1"')) +
-      '<div class="g2"><div class="fg"><label class="fl">Qué se busca</label>' + sel('categoria', ['Hosting', 'Base de datos', 'App no-code', 'Automatización', 'IA']) + '</div>' +
-      '<div class="fg"><label class="fl">Presupuesto</label>' + sel('presupuesto', ['Bajo', 'Medio', 'Alto']) + '</div>' +
-      '<div class="fg"><label class="fl">Complejidad</label>' + sel('complejidad', ['Baja', 'Media', 'Alta']) + '</div>' +
-      '<div class="fg"><label class="fl">Costo máximo USD por mes</label><input class="fc u-tr" type="number" min="0" data-ev="costo_max" value="' + esc(c.costo_max) + '"></div></div>' +
-      ck('backend', 'Necesita backend') + ck('db', 'Necesita base de datos') + ck('evitar_tarjeta', 'Evitar tarjeta (el cliente no tiene)') + '<div id="her-ev-res" class="u-mt10"></div>';
+  // ── IPC y TC (indices_ipc · actualizar_indices = bcra_ciclo) · antes en Administración (15/12/2026) ──
+  async function pintarIdx(el) {
+    marcarSub('idx');
+    if (!IX.filas) {
+      el.innerHTML = '<div class="loading"><div class="spin"></div> Cargando…</div>';
+      var r = await db().from('indices_ipc').select('mes,ipc,tc,fuente').order('mes', { ascending: false }).limit(36);
+      if (r.error) { el.innerHTML = '<div class="card">No pude cargar los datos: ' + esc(r.error.message) + '</div>'; return; }
+      IX.filas = r.data;
+      if (_montado !== 'her' || S.sub !== 'idx') return;
+    }
+    el.innerHTML = uiHd('IPC y TC', 'Índice IPC y tipo de cambio que usan los ajustes.') + htmlIdx();
   }
-  async function evaluarHer(el) {
-    el.querySelectorAll('[data-ev]').forEach(function (x) { EV[x.getAttribute('data-ev')] = x.type === 'checkbox' ? x.checked : x.value; });
-    var box = document.getElementById('her-ev-res'), r = await db().rpc('cot_herramientas', { c: EV });
-    if (r.error) { box.innerHTML = '<div class="ui-p-error">' + esc(r.error.message) + '</div>'; return; }
-    box.innerHTML = !r.data.opciones.length ? '<div class="ui-nota-t">Ninguna herramienta de esa categoría cumple lo pedido.</div>' : r.data.opciones.map(function (o) {
-      return '<div class="ui-linea"><span class="ui-f1">' + esc(o.rol) + ' · ' + esc(o.producto) + '<div class="ui-nota-t">' + esc(o.ideal || '') + ' · <span class="ui-num">' + o.puntos + '</span> de <span class="ui-num">' + r.data.maximo + '</span> puntos</div></span>' +
-        '<span class="ui-num">' + fmt(o.usd, 'USD') + '/mes</span></div>'; }).join('');
+  function htmlIdx() {
+    var L = IX.filas || [];
+    return '<div class="u-row8 u-mb12"><button class="btn bp sm" data-ix="bcra">' + ico('recargar') + ' Traer del BCRA</button>' +
+      '<span class="u-s11-mt">Agrega los meses que falten. Lo que corregiste a mano no se toca.</span></div>' +
+      (L.length ? '<div class="card u-p0 u-ovx"><table class="tbl"><thead><tr><th>Mes</th><th class="u-tr">IPC</th><th class="u-tr">TC</th><th>Fuente</th></tr></thead><tbody>' +
+        L.map(function (x) { return '<tr><td class="m">' + esc(String(x.mes || '').slice(0, 7)) + '</td><td class="m u-tr">' + (x.ipc != null ? String(x.ipc).replace('.', ',') + ' %' : '—') + '</td>' +
+          '<td class="m m-usd u-tr">' + (Number(x.tc) ? fmt(x.tc) : '—') + '</td><td class="u-s10-mt">' + esc(x.fuente || '') + '</td></tr>'; }).join('') + '</tbody></table></div>'
+        : '<div class="empty">Sin índices cargados.</div>');
+  }
+  async function traerBcra(el) {
+    if (!(await ask('Se piden al BCRA los índices de IPC y tipo de cambio que falten y se guardan en la tabla de índices.', 'Actualizar índices', { ok: 'Actualizar' }))) return;
+    var r = await db().rpc('actualizar_indices'); if (r.error) return toast(r.error.message, 'err');
+    toast(r.data && r.data.pedido ? 'Pedido al BCRA: los meses nuevos aparecen en unos minutos' : 'Índices al día', 'ok');
+    IX.filas = null; if (_montado === 'her' && S.sub === 'idx') pintarIdx(el);
   }
 
   function pintar(el) {
     if (_montado !== 'her') return;
     if (S.sub === 'nda') return pintarNda(el);
     if (S.sub === 'pol') return pintarPol(el);   // vistas/pol.js (30/11/2026)
-    if (S.sub === 'analisis') return pintarAnalisis(el);
-    if (S.sub === 'mejoras') return pintarMejoras(el);
+    if (S.sub === 'idx') return pintarIdx(el);
     if (S.sub === 'fun') return FUN.pintar(el);   // vistas/fun.js (20/11/2026)
     marcarSub('meta');
     MSJ.montar(el, { tc: DM.tc, tcFecha: DM.fecha, tarFecha: DM.tarFecha, contrataciones: DM.tar });
   }
 
   VISTAS.her = async function (el, op) {
-    // IPC y TC (17/11/2026): vive en Herramientas, pero la pantalla es la de Administración (admin.js), con sus botones
-    if (subPedida() === 'idx') { _montado = 'admin'; return VISTAS.admin(el, op); }
     S.sub = subValida(subPedida());
-    if (op && op.forzar) N.ok = false;
+    if (op && op.forzar) { N.ok = false; IX.filas = null; }
     await abrirModulo(el, { id: 'her', texto: 'Cargando Herramientas…', forzar: op && op.forzar, cargar: cargar,
       cargado: function () { return !!DM.ok; }, firma: function () { return JSON.stringify(DM); }, pintar: function () { pintar(el); } });
     el.oninput = function (ev) {
@@ -306,14 +274,12 @@
     el.onclick = function (ev) {
       if (_montado !== 'her') return;
       var nb = ev.target.closest('[data-nda="descargar"]'); if (nb) return descargarNda(nb);
-      if (ev.target.closest('[data-her-ev]')) return evaluarHer(el);
-      var mj = ev.target.closest('[data-mj]'); if (mj) return accionMejoras(el, mj);
+      if (ev.target.closest('[data-ix="bcra"]')) return traerBcra(el);
       var mk = ev.target.closest('[data-mk-act]'); if (mk) return actualizarMk(el, mk.getAttribute('data-mk-act'));
       if (S.sub === 'pol' && ev.target.closest('[data-pol],[data-pol-enl-borrar]')) return POL.clic(ev, el, function () { pintar(el); });
     };
   };
   VISTAS.her.irA = function (s) {
-    if (s === 'idx') { _montado = 'admin'; return VISTAS.admin(document.getElementById('vista')); }
     S.sub = subValida(s); pintar(document.getElementById('vista'));
   };
   VISTAS.her.precargar = cargar;

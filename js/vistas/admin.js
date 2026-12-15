@@ -2,9 +2,8 @@
    vistas/admin.js · Administración
    ──────────────────────────────────────────────────────────────────────
    Reemplaza Admin_Index.html + _ResumenAdm.html. Dashboard, Facturación y
-   Gastos (27/10: guardar_gasto · borrar_gasto · v_prorrateo_gastos); las otras
-   vistas (IPC y TC, Impuestos, Tipos) abren el CRM actual hasta que pasen.
-
+   Gastos (27/10: guardar_gasto · borrar_gasto · v_prorrateo_gastos), Proveedores
+   e Impuestos. IPC y TC está en Herramientas (her.js).
    Dashboard: cada número sale de una vista de la base, validada contra
    getResumenAdmin. Acá no se suma plata: sólo se agrupa y se muestra (los
    totales de una lista son la suma de lo que la vista ya calculó).
@@ -21,15 +20,13 @@
 (function () {
   var A = { d: null, sub: 'dash', gastosMes: null, abiertos: {}, f: null, ff: { q: '', emp: '', dep: '', own: '' }, recAbierto: false,
             gf: { cat: '', pag: '', rec: '', q: '' } };
-  var SUBS = [['dash', 'Dashboard'], ['fact', 'Facturación'], ['gastos', 'Gastos'], ['prov', 'Proveedores'], ['idx', 'IPC y TC'], ['imp', 'Impuestos'], ['tip', 'Tipos de desarrollo']];
+  var SUBS = [['dash', 'Dashboard'], ['fact', 'Facturación'], ['gastos', 'Gastos'], ['prov', 'Proveedores'], ['imp', 'Impuestos']];
   var NOTAS = {   // C2: una nota propia por pantalla
     dash: 'Lo que toca facturar, cobrar y revisar.',
     fact: 'Facturas emitidas y cobros, por empresa.',
     gastos: 'Gastos por tipo y por socio.',
     prov: 'A quién le pagamos, cuánto y cuándo vence.',
-    idx: 'Índice IPC y tipo de cambio que usan los ajustes.',
-    imp: 'Lo facturado contra los topes del monotributo.',
-    tip: 'Tipos de desarrollo y cómo se cotizan.'
+    imp: 'Lo facturado contra los topes del monotributo.'
   };
 
   async function cargar() {
@@ -60,7 +57,6 @@
   // ── ayudas ───────────────────────────────────────────────────
   function suma(arr, k) { return arr.reduce(function (a, x) { return a + (Number(x[k]) || 0); }, 0); }
   function n(x, s, p) { return x + ' ' + (x === 1 ? s : (p || s + 's')); }
-  function viejo() { return '<a class="btn bg xs" href="' + CRM_CONFIG.crmViejo + '" target="_blank" rel="noopener">'; }
   // Sección plegable con el conteo y el total en el título; recuerda si estaba abierta
   function sec(k, tit, cnt, extra, cuerpo) {
     return '<details class="desp adm-desp" data-sec="' + esc(k) + '"' + (A.abiertos[k] ? ' open' : '') + '><summary>' +
@@ -850,24 +846,10 @@
     } catch (e) { box.innerHTML = '<div class="u-s11 ui-p-pendiente">' + esc(e.message) + ' · completá los datos a mano.</div>'; }
   }
 
-  // ── IPC y TC (indices_ipc · actualizar_indices = bcra_ciclo) e Impuestos (v_monotributo) ──
-  async function cargarExtra(s) {
-    if (s === 'idx') {
-      var r = await db().from('indices_ipc').select('mes,ipc,tc,fuente').order('mes', { ascending: false }).limit(36);
-      if (r.error) throw new Error(r.error.message); A.idx = r.data;
-    } else {
-      var q = await db().from('v_monotributo').select('*').order('limite');
-      if (q.error) throw new Error(q.error.message); A.imp = q.data;
-    }
-  }
-  function htmlIdx() {
-    var L = A.idx || [];
-    return '<div class="u-row8 u-mb12"><button class="btn bp sm" data-adm="idx-bcra">' + ico('recargar') + ' Traer del BCRA</button>' +
-      '<span class="u-s11-mt">Agrega los meses que falten. Lo que corregiste a mano no se toca.</span></div>' +
-      (L.length ? '<div class="card u-p0 u-ovx"><table class="tbl"><thead><tr><th>Mes</th><th class="u-tr">IPC</th><th class="u-tr">TC</th><th>Fuente</th></tr></thead><tbody>' +
-        L.map(function (x) { return '<tr><td class="m">' + esc(String(x.mes || '').slice(0, 7)) + '</td><td class="m u-tr">' + (x.ipc != null ? String(x.ipc).replace('.', ',') + ' %' : '—') + '</td>' +
-          '<td class="m m-usd u-tr">' + (Number(x.tc) ? fmt(x.tc) : '—') + '</td><td class="u-s10-mt">' + esc(x.fuente || '') + '</td></tr>'; }).join('') + '</tbody></table></div>'
-        : '<div class="empty">Sin índices cargados.</div>');
+  // ── Impuestos (v_monotributo) ──
+  async function cargarImp() {
+    var q = await db().from('v_monotributo').select('*').order('limite');
+    if (q.error) throw new Error(q.error.message); A.imp = q.data;
   }
   function htmlImp() {
     var L = A.imp || []; if (!L.length) return '<div class="empty">No hay categorías cargadas.</div>';
@@ -913,24 +895,19 @@
     if (A.sub === 'fact') { el.innerHTML = uiHd('Facturación', NOTAS.fact, '<button class="btn bg sm" data-adm="cb-manual">' + ico('editar') + ' Carga manual</button> <button class="btn bp sm" data-adm="cb-ia">' + ico('subir') + ' Carga con IA</button>') + htmlFact(); return; }
     if (A.sub === 'gastos') { el.innerHTML = cab + htmlGastos(A.d); return; }
     if (A.sub === 'prov') { el.innerHTML = cab + '<div id="prov-c"><div class="loading"><div class="spin"></div></div></div>'; provPintar(); return; }
-    if (A.sub === 'idx' && A.idx) { el.innerHTML = cab + htmlIdx(); return; }
     if (A.sub === 'imp' && A.imp) { el.innerHTML = cab + htmlImp(); return; }
-    if (A.sub !== 'dash') {
-      el.innerHTML = cab + '<div class="card"><p>Esta vista todavía funciona en el CRM actual.</p>' + viejo() + ico('abrir') + ' Abrir el CRM actual</a></div>';
-      return;
-    }
     var D = A.d;
     el.innerHTML = cab + tablero(D) + faltan(D) + pendiente(D) + socio(D) + ajustes(D) + facturacion(D) + otros(D) + gastos(D);
   }
 
   VISTAS.admin = async function (el, op) {
     var pedido = A.pedido; A.pedido = null;
-    var leer = async function () { await cargar(); if (A.sub === 'fact') await cargarFact(); if (A.sub === 'idx' || A.sub === 'imp') await cargarExtra(A.sub); };
+    var leer = async function () { await cargar(); if (A.sub === 'fact') await cargarFact(); if (A.sub === 'imp') await cargarImp(); };
     var refrescar = async function () { await leer(); pintar(el); };
     // Entrar a Administración (sin subpantalla) es el Dashboard: no está en el menú porque es la portada
     var s = subPedida(); if (SUBS.some(function (x) { return x[0] === s; })) A.sub = s; else A.sub = 'dash';
     await abrirModulo(el, { id: 'admin', texto: 'Cargando Administración…', forzar: op && op.forzar, cargar: leer,
-      cargado: function () { return !!A.d && (A.sub !== 'fact' || !!A.f) && ((A.sub !== 'idx' && A.sub !== 'imp') || !!A[A.sub]); }, firma: function () { return JSON.stringify([A.d, A.f]); },
+      cargado: function () { return !!A.d && (A.sub !== 'fact' || !!A.f) && (A.sub !== 'imp' || !!A.imp); }, firma: function () { return JSON.stringify([A.d, A.f]); },
       pintar: function () { pintar(el); } });
     var alerta = function (id) { return A.d.alertas.find(function (a) { return a.id === id; }); };
     if (!el._admToggle) {                      // una vez: #vista es el mismo para todos los módulos
@@ -975,11 +952,6 @@
       if (a === 'aut-sop') { var so = A.d.sop.find(function (x) { return x.item_id === id; }); return so && autorizarSoporte({ id: id, titulo: so.titulo, monto: so.monto }, refrescar); }
       if (a === 'aj-ipc') return abrirAjusteIPC({ item_ids: [id], onSave: refrescar });
       if (a === 'cb-pago') return abrirPago({ item_id: id || '' }, { onSave: refrescar });
-      if (a === 'idx-bcra') {
-        if (!(await ask('Se piden al BCRA los índices de IPC y tipo de cambio que falten y se guardan en la tabla de índices.', 'Actualizar índices', { ok: 'Actualizar' }))) return;
-        var rb =await db().rpc('actualizar_indices'); if (rb.error) return toast(rb.error.message, 'err');
-        toast(rb.data && rb.data.pedido ? 'Pedido al BCRA: los meses nuevos aparecen en unos minutos' : 'Índices al día', 'ok'); await cargarExtra('idx'); return pintar(el);
-      }
       if (a === 'gas-pago') return pagarGasto(id, refrescar);
       if (a === 'gas-aviso') return avisarPago(id);
       if (a === 'prov-con') return contactoProveedor(id, b.getAttribute('data-c') || '');
@@ -1055,7 +1027,7 @@
     var el = document.getElementById('vista');
     A.sub = s;
     if (s === 'fact' && !A.f) { el.innerHTML = '<div class="loading"><div class="spin"></div> Cargando Facturación…</div>'; await cargarFact(); }
-    if ((s === 'idx' || s === 'imp') && !A[s]) { el.innerHTML = '<div class="loading"><div class="spin"></div></div>'; await cargarExtra(s); }
+    if (s === 'imp' && !A.imp) { el.innerHTML = '<div class="loading"><div class="spin"></div></div>'; await cargarImp(); }
     pintar(el); window.scrollTo(0, 0);
   };
   VISTAS.admin.precargar = cargar;

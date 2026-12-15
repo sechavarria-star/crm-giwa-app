@@ -28,12 +28,12 @@ var MODULOS = [
   { id: 'pweb',     nombre: 'Presupuestos web', ico: 'documento', listo: true },   // pedidos del cotizador de la web (14/12/2026)
   { id: 'demos',    nombre: 'Demos',          ico: 'web',      listo: true },   // registros del portal app.giwa-ia.com (14/12/2026)
   { id: 'admin',    nombre: 'Administración', ico: 'plata',    listo: true,
-    subs: [['fact', 'Facturación'], ['gastos', 'Gastos'], ['prov', 'Proveedores'], ['imp', 'Impuestos'], ['tip', 'Tipos de desarrollo']] },   // IPC y TC pasa a Herramientas (17/11/2026)
+    subs: [['fact', 'Facturación'], ['gastos', 'Gastos'], ['prov', 'Proveedores'], ['imp', 'Impuestos']] },   // IPC y TC está en Herramientas
   { id: 'fin',      nombre: 'Estado financiero', ico: 'porcentaje', listo: true },
   { id: 'her',      nombre: 'Herramientas',   ico: 'lamparita', listo: true,
-    subs: [['meta', 'Simulador Costos Meta'], ['nda', 'NDA'], ['pol', 'Política económica', ['v.gagey@giwa-ia.com', 's.echavarria@giwa-ia.com']], ['idx', 'IPC y TC'], ['analisis', 'Análisis'], ['mejoras', 'Solicitudes de mejoras'], ['fun', 'Funcionalidades', ['v.gagey@giwa-ia.com', 's.echavarria@giwa-ia.com']]] },   // Funcionalidades: sólo Sebas y Victoria (20/11/2026)
+    subs: [['meta', 'Simulador Costos Meta'], ['nda', 'NDA'], ['pol', 'Política económica', ['v.gagey@giwa-ia.com', 's.echavarria@giwa-ia.com']], ['idx', 'IPC y TC'], ['fun', 'Funcionalidades', ['v.gagey@giwa-ia.com', 's.echavarria@giwa-ia.com']]] },   // Funcionalidades: sólo Sebas y Victoria (20/11/2026)
   { id: 'config',   nombre: 'Configuración',  ico: 'ajustes',  listo: true,
-    subs: [['listas', 'Listas'], ['estados', 'Estados'], ['gastos', 'Contrataciones y tarifas'], ['usu', 'Usuarios'], ['telegram', 'Integraciones'], ['diag', 'Diagnóstico'], ['web', 'Web'], ['datos', 'Datos', 'v.gagey@giwa-ia.com', '#/datos']] },   // 14/12/2026: Estados nuevo; Valor hora y targets pasa a Política económica
+    subs: [['listas', 'Listas'], ['estados', 'Estados'], ['gastos', 'Contrataciones y tarifas'], ['usu', 'Usuarios'], ['telegram', 'Integraciones'], ['diag', 'Diagnóstico'], ['web', 'Web'], ['mejoras', 'Solicitudes de mejoras'], ['datos', 'Datos', 'v.gagey@giwa-ia.com', '#/datos']] },   // 14/12/2026: Estados nuevo; Valor hora y targets pasa a Política económica
   // Administración de datos (03/11/2026): el menú sólo se lo muestra a Victoria; el permiso real lo da la base (crm_giwa.es_duena)
   { id: 'datos',    nombre: 'Datos',          ico: 'lista',    listo: true, solo: 'v.gagey@giwa-ia.com', oculto: true }   // se entra desde Configuración
 ];
