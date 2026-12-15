@@ -199,6 +199,8 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
   recién con «Enviar» en la ventana de revisión (`mailAdmin`, `js/cobro.js`). Factura, reclamo y aviso de pago (`via` 'admin') salen
   desde administracion@ por el Puente, con CC, CCO, adjuntos y el PDF; los de Soporte (`via` 'cola') los manda el cartero.
   Salen en el momento: «Creá tu contraseña», el blanqueo con PIN y los avisos internos al equipo.
+- Facturación: en Toca facturar, Sin alerta y Próximas se tildan líneas de una misma empresa y «Facturar juntas» abre Nueva factura con
+  todas (un solo comprobante, una fila por desarrollo). Soporte por autorizar sigue de a una.
 - Editar un cobro sin pagar: el mismo modal de Nueva factura, con una sola línea (`editar_cobro`). Uno pagado sólo se comenta.
 - Popups: el menú lateral y los botones Atrás y Adelante los cierran y navegan (`cerrarModales`); con cambios sin guardar, preguntan antes.
   Todo popup nuevo se arma con `armarModal` y `openM`; si aplica en vivo, define `alDescartar` para deshacer.

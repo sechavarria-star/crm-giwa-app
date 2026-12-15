@@ -137,6 +137,11 @@
       '<button class="btn bp u-mla" data-adm="pc-reg" disabled>' + ico('check') + ' Registrar depósito</button></div></div>';
     return sec('cob', 'Pendiente de cobrar', D.cobros.length, '<span class="m m-pendiente u-s11 u-mla">' + fmt(tot) + '</span>', h);
   }
+  function fgElegidas() { return Array.prototype.slice.call(document.querySelectorAll('[data-fg]:checked')); }
+  function fgBarra() {
+    var sel = fgElegidas(); document.getElementById('fg-barra').hidden = !sel.length;
+    set('fg-n', sel.length ? n(sel.length, 'seleccionada') + ' de ' + sel[0].getAttribute('data-fg') : '');
+  }
   function pcBarra() {
     var sel = Array.prototype.slice.call(document.querySelectorAll('#pc-wrap [data-pc=fc]:checked'));
     var tot = sel.reduce(function (a, x) { return a + (Number(x.getAttribute('data-m')) || 0); }, 0);
@@ -233,13 +238,19 @@
       (a ? ((String(a.fecha || '').slice(0, 10) <= hoyIso || (f.pk && periodoLlego(f.pk))) ? g.toca : g.prox) : g.sin).push(f); });
     var porVence = function (x, y) { return String(x.vence).localeCompare(String(y.vence)); };
     g.toca.sort(porVence); g.prox.sort(porVence);
+    // Las líneas de una empresa van juntas, en el orden de la primera que vence (15/12/2026)
+    ['toca', 'sin', 'prox'].forEach(function (k) {
+      var orden = g[k].map(function (f) { return f.ctx[0]; });
+      g[k] = g[k].map(function (f, i) { return [orden.indexOf(f.ctx[0]), i, f]; }).sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; }).map(function (x) { return x[2]; });
+    });
     // Cada grupo (Toca facturar · Sin alerta · Próximas) es un desplegable con el mismo encabezado: flecha, título, cantidad y total
     var tabla = function (k, tit, arr, abierto) {
       if (!arr.length) return '';
       var ab = A.abiertos[k] !== undefined ? A.abiertos[k] : abierto;
       return '<details class="fact-g" data-sec="' + k + '"' + (ab ? ' open' : '') + '><summary><span class="chev">' + ico('derecha') + '</span>' +
         '<span>' + tit + '</span><span class="cnt">' + arr.length + '</span><span class="m u-mla">' + fmt(suma(arr, 'monto')) + '</span></summary><table class="tbl fg-tb"><tbody>' + arr.map(function (f) {
-        return '<tr><td><b>' + esc(f.titulo || '—') + '</b><div class="u-s10-mt">' + esc(f.ctx.filter(Boolean).join(' · ')) + '</div></td>' +
+        var t = '<b>' + esc(f.titulo || '—') + '</b><div class="u-s10-mt">' + esc(f.ctx.filter(Boolean).join(' · ')) + '</div>';
+        return '<tr><td>' + (k === 'fg-sop' ? t : '<label class="fg-t"><input type="checkbox" data-fg="' + esc(f.ctx[0] || '') + '" data-id="' + esc(f.item) + '" data-per="' + esc(f.pk ? f.det || '' : '') + '" aria-label="Elegir"><span>' + t + '</span></label>') + '</td>' +
           '<td class="u-td-mt-r">' + esc(f.det || '') + '</td>' +
           '<td class="u-td-mt-r">' + (f.vence ? ico('calendario') + ' ' + esc(ff(f.vence)) : '') + '</td>' +
           '<td class="m ' + f.cls + ' u-tr">' + fmt(f.monto) + '</td>' +
@@ -251,7 +262,9 @@
     var sop = D.sop.map(function (s) { return { titulo: s.titulo, ctx: [s.empresa, s.proyecto], det: s.horas ? Number(s.horas).toLocaleString('es-AR') + ' h' : '', monto: s.monto, item: s.item_id, cls: 'm-pendiente' }; });
     var h = fil.length || sop.length ? '' : '<div class="empty u-p10">Nada pendiente de facturar.</div>';
     h += tabla('fg-sop', 'Soporte por autorizar', sop, true) + tabla('fg-toca', 'Toca facturar', g.toca, true) + tabla('fg-sin', 'Sin alerta (se crea en la próxima sincronización)', g.sin, true) +
-      tabla('fg-prox', 'Próximas', g.prox, false);
+      tabla('fg-prox', 'Próximas', g.prox, false) +
+      // Varias líneas de una empresa en una sola factura (15/12/2026)
+      '<div class="pc-barra u-row8" id="fg-barra" hidden><span class="u-s11" id="fg-n"></span><button class="btn bp u-mla" data-adm="fg-fact">' + ico('documento') + ' Facturar juntas</button></div>';
     // Una factura cargada sin desarrollo no tiene de dónde descontarse: por eso
     // algo ya facturado puede seguir apareciendo arriba.
     if (D.sinDes.length) {
@@ -935,6 +948,10 @@
       if (t.id === 'adm-gmes') { A.gastosMes = t.value; return pintar(el); }
       if (t.id === 'gf-cat' || t.id === 'gf-pag' || t.id === 'gf-rec') { A.gf[t.id.slice(3)] = t.value; return pintar(el); }
       if (t.id === 'fa-emp' || t.id === 'fa-dep' || t.id === 'fa-own') { A.ff[t.id.slice(3)] = t.value; return pintar(el); }
+      if (t.matches('[data-fg]')) {   // una factura es de un solo cliente
+        if (t.checked && fgElegidas().some(function (x) { return x.getAttribute('data-fg') !== t.getAttribute('data-fg'); })) { t.checked = false; toast('Elegí líneas de un solo cliente', 'err'); }
+        return fgBarra();
+      }
       var pc = t.getAttribute && t.getAttribute('data-pc');
       // Un solo cliente: tildar otra empresa no se suma a la selección
       var otra = t.checked && pc && Array.prototype.some.call(document.querySelectorAll('#pc-wrap [data-pc=fc]:checked'), function (x) { return x.getAttribute('data-e') !== t.getAttribute('data-e'); });
@@ -949,6 +966,7 @@
       if (a === 'cb-manual') return abrirFactura({}, { manual: true, onSave: refrescar });
       if (a === 'cb-ia') return abrirFacturaIA({ onSave: refrescar });
       if (a === 'cb-fact') return abrirFactura({ item_id: id || '' }, { onSave: refrescar });
+      if (a === 'fg-fact') return abrirFactura({ lineas: fgElegidas().map(function (x) { return { item_id: x.getAttribute('data-id'), periodo: x.getAttribute('data-per') }; }) }, { onSave: refrescar });
       if (a === 'aut-sop') { var so = A.d.sop.find(function (x) { return x.item_id === id; }); return so && autorizarSoporte({ id: id, titulo: so.titulo, monto: so.monto }, refrescar); }
       if (a === 'aj-ipc') return abrirAjusteIPC({ item_ids: [id], onSave: refrescar });
       if (a === 'cb-pago') return abrirPago({ item_id: id || '' }, { onSave: refrescar });
