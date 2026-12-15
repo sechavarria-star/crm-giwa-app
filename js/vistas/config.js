@@ -94,7 +94,7 @@
     inp.value = ''; renderTags(k); inp.focus();
   }
 
-  // ── Tipos de gastos ──────────────────────────────────────────
+  // ── Contrataciones y tarifas ──────────────────────────────────────────
   // Dos pestañas (14/11/2026): Contrataciones (lo de siempre) y Proveedores (v_proveedores; se corrigen en Datos)
   // Proveedores pasó a Administración › Proveedores (16/11/2026)
   function htmlGastos() { return htmlContrataciones(); }
@@ -343,13 +343,13 @@
   // del estado del proyecto los reconoce por su nombre. Guarda estados_guardar (sólo Sebas y Victoria),
   // que deja el antes y el después en admin_auditoria.
   var EST = { p: null, d: null, cam: {} };
+  // Sólo las reglas que la base usa. Sin efecto hoy, y por eso fuera: probabilidad y editable (proyecto);
+  // detenido, recotizar y renovar (desarrollo).
   var EST_P = [['prioridad', 'Prioridad', 'Orden en que se evalúa la cascada: gana el primero que se cumple.'],
-    ['ganado', 'Ganado', 'Cuenta como venta en indicadores y Estado financiero.'], ['facturable', 'Facturable', 'Puede tener facturas y cobros.'],
-    ['probabilidad', 'Probabilidad', 'Se le carga probabilidad de cierre.'], ['editable', 'Se elige a mano', 'Aparece para elegir al cambiar el estado.']];
-  var EST_D = [['ganado', 'Ganado', 'Cuenta como venta.'], ['facturable', 'Facturable', 'Puede tener facturas y cobros.'],
-    ['ejecutandose', 'En ejecución', 'Hace que el proyecto quede Activo.'], ['detenido', 'Se puede pausar', 'Admite la marca Pausado.'],
-    ['rechazar', 'Se puede rechazar', 'Admite pasar a No aceptado.'], ['recotizar', 'Se puede recotizar', ''],
-    ['renovar', 'Se puede renovar', 'Admite renovar el mantenimiento.'], ['ajuste_ipc', 'Ajuste por IPC', 'Entra en el ajuste por IPC.']];
+    ['ganado', 'Ganado', 'Cuenta como venta en los totales.'], ['facturable', 'Facturable', 'Entra en los totales a facturar.']];
+  var EST_D = [['ganado', 'Ganado', 'Cuenta como venta en los totales.'], ['facturable', 'Facturable', 'Entra en los totales a facturar y en sus alertas.'],
+    ['ejecutandose', 'En ejecución', 'Hace que el proyecto quede Activo.'], ['rechazar', 'Se puede rechazar', 'Admite pasar a No aceptado.'],
+    ['ajuste_ipc', 'Ajuste por IPC', 'Crea la alerta de ajuste por IPC de los mantenimientos.']];
   function puedeEstados() { return ['v.gagey@giwa-ia.com', 's.echavarria@giwa-ia.com'].indexOf(String((CRM_USUARIO && CRM_USUARIO.mail) || '').toLowerCase()) >= 0; }
   function htmlEstados() { return '<div id="est-c"><div class="loading"><div class="spin"></div></div></div>'; }
   async function estCargar() {
@@ -376,7 +376,7 @@
     if (!EST.p) { try { await estCargar(); } catch (e) { c.innerHTML = '<div class="empty u-c-rd">' + esc(e.message || e) + '</div>'; return; } }
     var n = Object.keys(EST.cam).length, ok = puedeEstados();
     c.innerHTML = '<div class="u-row8 u-mb10"><div class="ui-nota-t u-f1">' + (ok
-        ? 'Los estados no se crean ni se renombran: el cálculo del estado del proyecto los reconoce por su nombre. Cada cambio pide un motivo y queda registrado.'
+        ? 'Los estados no se crean ni se renombran: el cálculo del estado del proyecto los reconoce por su nombre. Un cambio recalcula los totales y las alertas de todos los proyectos; pide un motivo y queda registrado.'
         : 'Sólo Sebas y Victoria pueden cambiar las reglas.') + '</div>' +
         (ok ? '<span class="ui-nota-t" id="est-n">' + (n ? n + ' estado' + (n === 1 ? '' : 's') + ' con cambios' : '') + '</span>' + uiBtn('Guardar cambios', 'guardar', 'p', 'data-cfg="est-guardar"') : '') + '</div>' +
       uiDesp({ t: 'Proyecto', n: EST.p.length, open: true }, estTabla('p', EST.p, EST_P)) +

@@ -91,8 +91,8 @@ var POL = (function () {
               '<span class="ui-f1">' + esc(n) + '</span>' + inp('cat:' + m.id, Number(m.horas_base), 'Horas de ' + n, 'h') + '</div>'; }).join(''));
       }).join(''));
   }
-  // Los valores viejos de CotConfig pueden venir como «$ 62.246»: el campo los muestra como número
-  function nCfg(x) { var t = String(x == null ? '' : x).replace(/[^\d,.-]/g, ''); if (!t) return ''; var n = Number(t.replace(/\./g, '').replace(',', '.')); return n > 0 ? String(n) : ''; }
+  // Los valores viejos de CotConfig pueden venir como «$ 62.246»: el campo los muestra como número. «36.64» ya es un número: ese punto es decimal
+  function nCfg(x) { var t = String(x == null ? '' : x).replace(/[^\d,.-]/g, ''); if (!t) return ''; if (/^\d+(\.\d{1,2})?$/.test(t)) return Number(t) > 0 ? t : ''; var n = Number(t.replace(/\./g, '').replace(',', '.')); return n > 0 ? String(n) : ''; }
   function htmlSop() {
     var c = P.d.config;
     return fila('Hora de soporte (ARS)', inp('config:VHSOPORTEGIWAARS', nCfg(c.VHSOPORTEGIWAARS), 'Hora de soporte en pesos')) +
