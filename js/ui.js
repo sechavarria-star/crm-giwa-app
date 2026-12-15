@@ -8,10 +8,10 @@
 
 function uiIco(n) { return ico(n, 'ui-ico'); }
 
-// Importe sin decimales, con «.» de miles; USD con su prefijo (30/10/2026)
+// Pesos sin decimales, con «.» de miles; USD con su prefijo y dos decimales (15/12/2026)
 function uiMonto(n, usd) {
   var v = Number(n) || 0;
-  return (usd ? 'USD ' : '$ ') + Math.round(v).toLocaleString('es-AR');
+  return usd ? 'USD ' + v.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '$ ' + Math.round(v).toLocaleString('es-AR');
 }
 
 // ── C6 · Estado: nombre, ícono y qué significa (va en el hover) ──

@@ -134,7 +134,7 @@
       '<span class="u-s11" id="pc-n">Ninguna seleccionada</span>' +
       '<span class="u-s11">Total <b class="m m-pendiente" id="pc-tot">' + fmt(0) + '</b></span>' +
       '<span class="u-s11">' + pct + '% <b class="m m-neutro" id="pc-mitad" data-pct="' + pct + '">' + fmt(0) + '</b></span>' +
-      '<button class="btn bp u-mla" data-adm="pc-reg" disabled>' + ico('check') + ' Registrar depósito</button></div></div>';
+      '<button class="btn bp u-mla" data-adm="pc-reg" disabled>' + ico('check') + ' Registrar pago</button></div></div>';
     return sec('cob', 'Pendiente de cobrar', D.cobros.length, '<span class="m m-pendiente u-s11 u-mla">' + fmt(tot) + '</span>', h);
   }
   function pcBarra() {
@@ -162,9 +162,9 @@
     var m = document.getElementById('m-dep');
     if (!m) {
       m = document.createElement('div'); m.className = 'mo'; m.id = 'm-dep';
-      m.innerHTML = '<div class="md md-sm"><div class="mh"><span class="mt2">Registrar depósito</span>' +
+      m.innerHTML = '<div class="md md-sm"><div class="mh"><span class="mt2">Registrar pago</span>' +
         '<button class="btn bg sm btn-ico" data-tip="Cerrar" aria-label="Cerrar" data-cerrar="m-dep">' + ico('cerrar') + '</button></div><div class="mb2" id="dep-cuerpo"></div>' +
-        '<div class="mf"><button class="btn bg" data-cerrar="m-dep">Cancelar</button><button class="btn bp" id="dep-ok">' + ico('check') + ' Confirmar</button></div></div>';
+        '<div class="mf"><button class="btn bg" data-cerrar="m-dep">Cancelar</button><button class="btn bp" id="dep-ok">' + ico('check') + ' Registrar pago</button></div></div>';
       document.body.appendChild(m);
     }
     document.getElementById('dep-cuerpo').innerHTML =
@@ -209,7 +209,7 @@
               (a.pct != null ? '+' + String(a.pct).replace('.', ',') + ' %' : '—') + '</td>' +
             '<td class="m m-neutro u-tr">' + fmt(a.cuota_actual) + '</td>' +
             '<td class="m m-abono u-tr">' + (a.cuota_sugerida ? fmt(a.cuota_sugerida) : '—') + '</td>' +
-            '<td class="u-tr"><button class="btn bg xs" data-adm="aj-ipc" data-id="' + esc(a.item_id) + '">' + ico('editar') + ' Ajustar</button></td></tr>';
+            '<td class="u-tr"><button class="btn bg xs" data-adm="aj-ipc" data-id="' + esc(a.item_id) + '">' + ico('editar') + ' Actualizar IPC</button></td></tr>';
         }).join('') + '</tbody></table></div>';
     }
     h += '<div class="ft-info u-mt8">' + (D.ultimoIpc ? 'IPC acumulado desde el último ajuste de cada desarrollo. Último mes cargado: ' + esc(String(D.ultimoIpc).slice(0, 7)) + '.'
@@ -243,7 +243,7 @@
           '<td class="u-td-mt-r">' + esc(f.det || '') + '</td>' +
           '<td class="u-td-mt-r">' + (f.vence ? ico('calendario') + ' ' + esc(ff(f.vence)) : '') + '</td>' +
           '<td class="m ' + f.cls + ' u-tr">' + fmt(f.monto) + '</td>' +
-          '<td class="u-tr u-nw"><button class="btn bp xs" data-adm="' + (k === 'fg-sop' ? 'aut-sop' : 'cb-fact') + '" data-id="' + esc(f.item) + '">' + ico('documento') + (k === 'fg-sop' ? ' Autorizar y facturar' : ' Facturar') + '</button>' +
+          '<td class="u-tr u-nw"><button class="btn bp xs" data-adm="' + (k === 'fg-sop' ? 'aut-sop' : 'cb-fact') + '" data-id="' + esc(f.item) + '">' + ico('documento') + ' Facturar' + '</button>' +
             '</td></tr>';   // sin Registrar pago ni Posponer: el pago va en cada FC de Pendiente de cobrar (14/11/2026)
       }).join('') + '</tbody></table></details>';
     };
@@ -272,14 +272,14 @@
     // 04/12/2026: el % es de lo cobrado menos lo pagado a proveedores del proyecto
     var h = '<div class="card card-tabla u-p0 u-ovx"><div class="u-row8 u-p10 u-s11-mt">Depositado sin repartir ' + fmt(tot) + ' · le corresponde el ' + pct + '%' +
       (des > 0 ? ' de lo que queda después de pagar a proveedores (' + fmt(des) + ')' : '') +
-      '<button class="btn bg xs u-mla" data-adm="socio-todo">' + ico('check') + ' Ya le transferí todo</button></div><table class="tbl"><tbody>' +
+      '<button class="btn bg xs u-mla" data-adm="socio-todo">' + ico('check') + ' Transferir todo a socio</button></div><table class="tbl"><tbody>' +
       p.map(function (c) {
         return '<tr><td class="u-nw u-fw6">' + (c.nro ? 'FC ' + esc(c.nro) : '—') + '</td>' +
           '<td class="u-c-mt pc-concepto">' + esc([c.empresa, c.concepto].filter(Boolean).join(' · ')) + '</td>' +
           '<td class="u-td-mt-r">depositó ' + esc(ff(c.deposito)) + '</td>' +
           '<td class="m u-tr u-nw">' + fmt(c.monto) + (Number(c.descuento) > 0 ? '<div class="u-s10-mt">− proveedores <span class="m">' + fmt(c.descuento) + '</span></div>' : '') + '</td>' +
           '<td class="m m-pendiente u-tr" title="Lo que le tenés que transferir">' + fmt(c.socio) + '</td>' +
-          '<td class="u-tr"><button class="btn bg xs" data-adm="socio" data-id="' + esc(c.id) + '" data-tip="Ya le transferí esta">' + ico('check') + ' Transferí</button></td></tr>';
+          '<td class="u-tr"><button class="btn bg xs" data-adm="socio" data-id="' + esc(c.id) + '" data-tip="Registrar que ya se lo transferiste">' + ico('check') + ' Transferir a socio</button></td></tr>';
       }).join('') +
       '<tr><td colspan="3" class="u-fw6">Total a transferir</td><td class="m u-tr u-fw6">' + fmt(tot) + '</td><td class="m m-pendiente u-tr">' + fmt(soc) + '</td><td></td></tr>' +
       '</tbody></table></div>';
@@ -295,7 +295,7 @@
       (d === null ? g.futuras : d < 0 ? g.vencidas : d === 0 ? g.hoy : d <= 7 ? g.semana : g.futuras).push(a);
     });
     var accion = function (a) {
-      return a.tipo === 'Renovación' ? 'Renovar el mantenimiento' : a.tipo === 'Cobro' ? 'Registrar el cobro' : (a.titulo || 'Recordatorio');
+      return a.tipo === 'Renovación' ? 'Renovar el mantenimiento' : a.tipo === 'Cobro' ? 'Registrar pago' : (a.titulo || 'Recordatorio');
     };
     var grupo = function (tit, tono, arr) {
       if (!arr.length) return '';
@@ -411,10 +411,10 @@
         opt('sinfc', 'Cobros sin factura', F.dep) + opt('depositado', 'Depositados', F.dep) + '</select>' +
       '<select class="fc u-wauto" id="fa-own" aria-label="Quién facturó">' + opt('', 'Todos', F.own) +
         Object.keys(owns).sort().map(function (o) { return opt(o, A.f.nombres[o] || o.split('@')[0], F.own); }).join('') + '</select></div>';
-    var list = filtrarFact(), pend = list.filter(sinDep);
+    var list = filtrarFact(), pend = list.filter(sinDep), cob = list.filter(fCobro);   // cobrado = con depósito o transferencia; las notas de crédito restan (15/12/2026)
     h += '<div class="g3 u-mb12">' +
-      '<div class="kpi k-cobrado"><div class="kpi-lbl">Total cobrado ARS (neto)</div><div class="kpi-val">' + fmt(suma(list, 'monto')) + '</div><div class="kpi-sub">' + n(list.length, 'cobro') + '</div></div>' +
-      '<div class="kpi k-usd"><div class="kpi-lbl">Total USD</div><div class="kpi-val">' + fmt(Math.round(suma(list, 'total_usd')), 'USD') + '</div><div class="kpi-sub">al TC de cada comprobante</div></div>' +
+      '<div class="kpi k-cobrado"><div class="kpi-lbl">Total cobrado ARS (neto)</div><div class="kpi-val">' + fmt(suma(cob, 'monto')) + '</div><div class="kpi-sub">' + n(cob.length, 'cobro') + '</div></div>' +
+      '<div class="kpi k-usd"><div class="kpi-lbl">Total cobrado USD</div><div class="kpi-val">' + fmt(suma(cob, 'total_usd'), 'USD') + '</div><div class="kpi-sub">al TC de cada comprobante</div></div>' +
       '<div class="kpi ' + (pend.length ? 'k-alerta' : 'k-neutro') + '"><div class="kpi-lbl">Sin depósito</div><div class="kpi-val">' + pend.length + '</div><div class="kpi-sub">' + (pend.length ? fmt(suma(pend, 'monto')) : 'todo depositado') + '</div></div></div>';
     if (!list.length) return h + '<div class="empty">Sin cobros para este filtro.</div>';
     // Empresa › Proyecto, plegables; los títulos de columna van una sola vez, arriba de todo
@@ -455,7 +455,7 @@
       '<td class="m u-c-mt u-nw u-tr">' + esc(ff(c.fecha_comp)) + '</td>' +
       '<td class="m u-nw u-tr">' + (fCobro(c) ? esc(ff(fCobro(c))) + (dp !== null ? ' <span class="' + (dp < 0 ? 'm-pendiente' : 'u-s10-mt') + '">· ' + dp + ' d</span>' : '') : '—') + '</td>' +
       '<td class="m ' + mc + ' u-tr u-nw">' + fmt(c.monto) + '</td>' +
-      '<td class="m m-usd u-tr u-nw">' + (c.total_usd > 0 ? fmt(Math.round(c.total_usd), 'USD') : '—') + '</td>' +
+      '<td class="m m-usd u-tr u-nw">' + (c.total_usd > 0 ? fmt(c.total_usd, 'USD') : '—') + '</td>' +
       '<td>' + (c.link_fc ? '<a class="btn bg xs" href="' + esc(c.link_fc) + '" target="_blank" rel="noopener">' + ico('documento') + ' Ver</a>' : ib('fa-link', 'clip', 'Adjuntar el PDF')) + '</td>' +
       '<td class="u-nw u-tr">' +
         (sinDep(c) && !nc ? ib('fa-pago', 'cobro', 'Registrar pago') : '') +
@@ -687,7 +687,7 @@
           (g.ref_pago ? ' <span class="u-s11-mt">· ref. <span class="m">' + esc(g.ref_pago) + '</span></span>' : '') + '</td>' +
           '<td class="u-tr">' + fmt(g.monto_ars || 0) + '</td><td class="u-tr m m-usd">' + (Number(g.monto_usd) ? fmt(g.monto_usd, 'USD') : '') + '</td>' +
           '<td>' + esc(g.recurrencia || '') + '</td><td>' + esc(nomUsr(g.pagador)) + '</td><td>' + (g.prorratear ? 'Sí' : 'No') + '</td>' +
-          '<td class="u-nw">' + (g.a_pagar ? '<button class="btn bg xs btn-ico" data-tip="Registrar pago" aria-label="Registrar pago" data-adm="gas-pago" data-id="' + esc(g.id) + '">' + ico('cobro') + '</button>' : '') +
+          '<td class="u-nw">' + (g.a_pagar ? '<button class="btn bg xs btn-ico" data-tip="Pagar proveedor" aria-label="Pagar proveedor" data-adm="gas-pago" data-id="' + esc(g.id) + '">' + ico('cobro') + '</button>' : '') +
           // Avisar el pago (04/12/2026): el mail de Administración con el detalle, para revisar y enviar
           (g.pagado && g.proveedor_id ? '<button class="btn bg xs btn-ico" data-tip="Avisar el pago" aria-label="Avisar el pago" data-adm="gas-aviso" data-id="' + esc(g.id) + '">' + ico('mail') + '</button>' : '') +
           '<button class="btn bg xs btn-ico" data-tip="Editar" aria-label="Editar" data-adm="gas-edit" data-id="' + esc(g.id) + '">' + ico('editar') + '</button>' +
@@ -803,16 +803,16 @@
   // Registrar el pago de un gasto a pagar: cierra su alerta; se deshace en 5 minutos (gasto y alerta)
   async function pagarGasto(id, alGuardar) {
     var g = A.d.gastos.find(function (x) { return x.id === id; }); if (!g) return;
-    var t = await pedir('Fecha del pago de «' + g.descripcion + '» (' + fmt(g.monto_ars) + '):', ff(isoMas(0)), 'Registrar pago');
+    var t = await pedir('Fecha del pago de «' + g.descripcion + '» (' + fmt(g.monto_ars) + '):', ff(isoMas(0)), 'Pagar proveedor');
     if (t === null || t === undefined || t === false) return;
     var m = String(t).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
     if (!m) return toast('Escribí la fecha como dd/mm/aaaa', 'err');
     var f = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
     // 04/12/2026: el número de referencia de la transferencia (opcional), para el aviso al proveedor
-    var ref = await pedir('Número de referencia de la transferencia (opcional):', '', 'Registrar pago');
+    var ref = await pedir('Número de referencia de la transferencia (opcional):', '', 'Pagar proveedor');
     if (ref === null || ref === undefined || ref === false) ref = '';
     var al = await db().from('tareas').select('id').eq('origen', id).eq('alerta_tipo', 'Pago a proveedor');
-    var r; await conDeshacer('Registrar pago', 'gastos_internos', [id], async function () { r = await db().rpc('registrar_pago_gasto', { ids: [id], fecha: f, ref: String(ref).trim() || null }); return !r.error; },
+    var r; await conDeshacer('Pagar proveedor', 'gastos_internos', [id], async function () { r = await db().rpc('registrar_pago_gasto', { ids: [id], fecha: f, ref: String(ref).trim() || null }); return !r.error; },
       al.data && al.data.length ? { tabla: 'tareas', ids: al.data.map(function (x) { return x.id; }) } : null);
     if (r.error) return toast(r.error.message, 'err');
     toast('Pago registrado', 'ok'); alGuardar();
@@ -984,8 +984,8 @@
       if (a === 'socio' || a === 'socio-todo') {
         var p = A.d.rep.filter(function (c) { return !c.hecho; });
         var lista = a === 'socio' ? [id] : p.map(function (c) { return c.id; });
-        if (a === 'socio-todo' && !(await ask('¿Marcar las ' + lista.length + ' como transferidas por ' + fmt(suma(p, 'socio')) + '?', 'Confirmá'))) return;
-        var fe = await pedir('¿Qué día le transferiste?', isoMas(0), 'Transferencia al socio'); if (!fe) return;
+        if (a === 'socio-todo' && !(await ask('¿Marcar las ' + lista.length + ' como transferidas por ' + fmt(suma(p, 'socio')) + '?', 'Transferir a socio', { ok: 'Transferir a socio' }))) return;
+        var fe = await pedir('¿Qué día le transferiste?', isoMas(0), 'Transferir a socio'); if (!fe) return;
         var r2 = await db().rpc('marcar_transferido_socio', { ids: lista, fecha: fe });
         if (r2.error) return toast(r2.error.message, 'err');
         toast(n(r2.data.marcados, 'marcada') + (r2.data.aviso === false ? ' · no se pudo comentar el aviso' : ''), r2.data.aviso === false ? 'inf' : 'ok'); return refrescar();

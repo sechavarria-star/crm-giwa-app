@@ -438,6 +438,9 @@ details.hoy-sec > summary::-webkit-details-marker { display: none; }
 .md .mh, .md .mf { background: var(--modal); }
 .md .mb2 { max-height: none; overflow: visible; }
 /* La cabecera y el pie se pegan al borde del fondo: sin esto quedaba una franja (el padding de .mo) por donde se veía pasar el contenido (12/11/2026) */
+/* Con una ventana abierta, la página de atrás no se mueve: la rueda sólo desplaza la ventana (15/12/2026) */
+html:has(.mo.open), html:has(#dlg-back[style*="flex"]) { overflow: hidden; }
+.mo { overscroll-behavior: contain; }
 .mo .mh { top: -16px; } .mo .mf { bottom: -16px; }
 @media (max-width: 720px) { .mo .mh { top: -6px; } .mo .mf { bottom: -6px; } }
 .mo .fc { background: var(--fondo); border: 1px solid var(--contorno); }

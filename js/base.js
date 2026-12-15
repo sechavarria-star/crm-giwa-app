@@ -34,11 +34,12 @@ function set(id, v) {
    Si hace falta cambiarlos, se cambian acá una vez.
    ══════════════════════════════════════════════════════════════════════ */
 
-// Plata. Los decimales sólo aparecen si el número los tiene.
+// Plata: pesos sin decimales, USD con dos.
 function fmt(v, m) {
   var n = Number(v || 0);
   var sym = (m === 'USD' || m === 'U$') ? 'USD' : '$';   // USD 1.250,50 (22/10/2026)
-  return sym + ' ' + Math.round(n).toLocaleString('es-AR')   // sin decimales (30/10/2026);
+  if (sym === 'USD') return 'USD ' + n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });   // USD con dos decimales (15/12/2026)
+  return sym + ' ' + Math.round(n).toLocaleString('es-AR');   // pesos sin decimales (30/10/2026)
 }
 // Fecha dd/mm/aaaa, siempre con dos dígitos. Antes devolvía «19 de ago de
 // 2026», que ocupa el triple y no se puede ordenar de un vistazo.
