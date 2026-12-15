@@ -749,10 +749,12 @@ a[href^="mailto:"].btn-ico, a[href^="mailto:"] .ico { color: var(--principal); }
 @media (max-width: 720px) {
   .md { max-height: calc(100vh - 48px); }
   .ui-hd .ui-acc { margin-left: 0; justify-content: flex-start; }
-  .u-row8, .u-row6 { flex-wrap: wrap; }
+  div.u-row8, div.u-row6 { flex-wrap: wrap; }   /* los label no: el tilde queda al lado de su texto */
   .ui-tbl { display: block; overflow-x: auto; }
   body .fg-tb { table-layout: auto; }   /* Facturación: las columnas se miden por su contenido y la tabla se desplaza */
   body .ui-d { display: flex; flex-wrap: wrap; }
+  body .ui-d .ui-d-t { max-width: calc(100% - 72px); }   /* el título largo parte el renglón y no cae debajo de la flecha */
+  body .ui-d .ui-d-v { margin-left: auto; }
   body .ui-ficha-hd { flex-wrap: wrap; }   /* desplegables: el importe y los botones bajan de línea */
   body .pm-emp-h { flex-wrap: wrap; }
   body .ui-g3, body .ui-g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* body: componentes.css carga después */
