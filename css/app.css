@@ -80,19 +80,20 @@ a.nav-b.on { pointer-events: none; }
 body .mo { top: 36px; left: 220px; }
 body.lat-cerrado .mo { left: 56px; }
 
+/* Menos de 1024 (10/12/2026): el menú va colapsado (app.js le pone lat-cerrado) y «Expandir» lo abre por encima del contenido */
+.nav-menu { display: none; }
+@media (max-width: 1023px) {
+  body.lat-flota .lat { width: 220px; box-shadow: var(--sombra); }
+  body.lat-flota .vista { margin-left: 56px; }
+  body.lat-flota .mo { left: 56px; }
+}
+/* Teléfono: el menú se esconde y lo abre ☰ en la barra; la vista y los popups usan todo el ancho */
 @media (max-width: 720px) {
-  body .mo { left: 56px; }
-  .vista, body.lat-cerrado .vista { padding: 48px 12px 20px; margin-left: 56px; }
-  /* en el teléfono el menú va siempre colapsado */
-  .lat { width: 56px; }
-  .lat-nav { overflow: visible; }
-  .lat-txt, .lat-chev, .lat-tog { display: none; }
-  .lat .lat-mod { justify-content: center; padding: 9px 0; }
-  .lat-grupo { position: relative; }
-  .lat .lat-subs, .lat .lat-subs.abierto { display: none; position: absolute; left: 38px; top: 0; margin: 0; padding: 6px; min-width: 170px;
-    background: var(--abierto); border: 1px solid var(--marco); border-radius: var(--r); box-shadow: var(--sombra); z-index: 260; }
-  .lat-grupo:hover .lat-subs, .lat-grupo:focus-within .lat-subs { display: flex; }
-  .lat-tit { display: block; padding: 4px 10px 6px; font-size: var(--t-xs); letter-spacing: var(--espaciado); text-transform: uppercase; color: var(--texto); }
+  .nav-menu { display: inline-flex; margin-right: 4px; }
+  .lat { transform: translateX(-100%); transition: transform .15s; }
+  body.lat-flota .lat { transform: none; }
+  body .mo, body.lat-cerrado .mo, body.lat-flota .mo { left: 0; }
+  .vista, body.lat-cerrado .vista, body.lat-flota .vista { padding: 48px 12px 20px; margin-left: 0; }
   .nav-der #top-fecha { display: none; }
 }
 
@@ -716,3 +717,40 @@ a[href^="mailto:"].btn-ico, a[href^="mailto:"] .ico { color: var(--principal); }
 .fu-est { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 8px 28px; }
 .fu-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 8px 0; }
 .fu-tools .ui-campo { flex: 1; min-width: 180px; }
+
+/* ══ Pantallas angostas (10/12/2026) ═══════════════════════════════════════
+   Nada se corta: lo que no entra baja de línea o tiene su propio scroll. En escritorio no cambia nada
+   (wrap y scroll sólo actúan cuando no entra). Las columnas se apilan con los @media de cada componente. */
+/* Barras de scroll visibles (antes 4 px y del color del fondo) */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--contorno); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--brillo); }
+/* Encabezado de la vista, acciones, pestañas y filtros */
+.ui-hd { flex-wrap: wrap; }
+.ui-tabs { overflow-x: auto; overflow-y: hidden; }
+.ui-tab { white-space: nowrap; flex: none; }
+.ui-seg { min-width: max-content; }
+@media (max-width: 1279px) {
+  .vista .ui-kpis { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }   /* componentes.css carga después: por eso .vista */
+}
+@media (max-width: 1099px) { body .fa-wrap table { min-width: 960px; } }   /* Facturas: la tabla se desplaza en vez de apretar Concepto */
+@media (max-width: 1023px) {
+  .ui-hd .ui-acc { flex-wrap: wrap; justify-content: flex-end; }
+  .ui-riel { overflow-x: auto; padding-top: 10px; margin-top: -10px; }   /* el brillo del estado elegido no se corta */
+  :has(> .ui-flt) { flex-wrap: wrap; }
+}
+/* Popups: hasta el 90 % del alto, con scroll adentro; el título y los botones quedan a la vista */
+.md { max-height: min(90vh, calc(100vh - 68px)); display: flex; flex-direction: column; }
+.md > .mh, .md > .mf { flex: none; position: static; }
+.md > .mb2, .md .mb2 { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; }
+@media (max-width: 720px) {
+  .md { max-height: calc(100vh - 48px); }
+  .ui-hd .ui-acc { margin-left: 0; justify-content: flex-start; }
+  .u-row8, .u-row6 { flex-wrap: wrap; }
+  .ui-tbl { display: block; overflow-x: auto; }
+  body .fg-tb { table-layout: auto; }   /* Facturación: las columnas se miden por su contenido y la tabla se desplaza */
+  body .ui-d { display: flex; flex-wrap: wrap; }
+  body .ui-ficha-hd { flex-wrap: wrap; }   /* desplegables: el importe y los botones bajan de línea */
+  body .pm-emp-h { flex-wrap: wrap; }
+  body .ui-g3, body .ui-g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* body: componentes.css carga después */
+}

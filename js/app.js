@@ -75,15 +75,30 @@ function pintarBarra() {
   set('top-fecha', new Date().toLocaleDateString('es-AR', { weekday:'short', day:'numeric', month:'short' }));
   set('user-lbl-top', CRM_USUARIO ? CRM_USUARIO.nombre : '');
 }
+// Pantallas de menos de 1024 (10/12/2026): el menú va colapsado y se abre por encima del contenido (lat-flota), sin guardar
+// la preferencia. En el teléfono (≤ 720) está oculto y lo abre el botón de la barra (☰).
+var _LAT_ANGOSTO = window.matchMedia('(max-width: 1023px)');
 function _latCerrado(v) {
   if (v !== undefined) { try { localStorage.setItem('lat_cerrado', v ? '1' : ''); } catch (e) {} }
   var c = false; try { c = localStorage.getItem('lat_cerrado') === '1'; } catch (e) {}
+  if (!_LAT_ANGOSTO.matches) document.body.classList.remove('lat-flota');
+  else c = !document.body.classList.contains('lat-flota');
   document.body.classList.toggle('lat-cerrado', c);
   var b = document.getElementById('lat-tog');
   if (b) { b.setAttribute('aria-label', c ? 'Expandir el menú' : 'Colapsar el menú'); b.setAttribute('data-tip', c ? 'Expandir el menú' : 'Colapsar el menú'); }
   return c;
 }
-function alternarMenu() { _latCerrado(!document.body.classList.contains('lat-cerrado')); }
+function alternarMenu() {
+  if (_LAT_ANGOSTO.matches) { document.body.classList.toggle('lat-flota'); return _latCerrado(); }
+  _latCerrado(!document.body.classList.contains('lat-cerrado'));
+}
+function _latFlotaCerrar() { if (document.body.classList.contains('lat-flota')) { document.body.classList.remove('lat-flota'); _latCerrado(); } }
+_LAT_ANGOSTO.addEventListener('change', function () { _latCerrado(); });
+// Abierto encima del contenido: se cierra al elegir una pantalla o al tocar afuera
+document.addEventListener('click', function (ev) {
+  if (!document.body.classList.contains('lat-flota') || ev.target.closest('#lat-tog, #nav-menu')) return;
+  if (ev.target.closest('a.lat-mod, a.lat-sub') || !ev.target.closest('.lat')) _latFlotaCerrar();
+});
 
 // ── las vistas ──────────────────────────────────────────────────
 async function mostrarVista() {
