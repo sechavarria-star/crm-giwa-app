@@ -95,9 +95,9 @@ var POL = (function () {
   function nCfg(x) { var t = String(x == null ? '' : x).replace(/[^\d,.-]/g, ''); if (!t) return ''; var n = Number(t.replace(/\./g, '').replace(',', '.')); return n > 0 ? String(n) : ''; }
   function htmlSop() {
     var c = P.d.config;
-    return fila('Hora de soporte (ARS)', inp('config:valor_hora_soporte_ars', nCfg(c.valor_hora_soporte_ars), 'Hora de soporte en pesos')) +
-      fila('Hora de soporte (USD)', inp('config:valor_hora_soporte_usd', nCfg(c.valor_hora_soporte_usd), 'Hora de soporte en dólares')) +
-      fila('Horas por mes', inp('config:horas_mes', nCfg(c.horas_mes), 'Horas por mes', 'h'));
+    return fila('Hora de soporte (ARS)', inp('config:VHSOPORTEGIWAARS', nCfg(c.VHSOPORTEGIWAARS), 'Hora de soporte en pesos')) +
+      fila('Hora de soporte (USD)', inp('config:VHSOPORTEGIWAUSD', nCfg(c.VHSOPORTEGIWAUSD), 'Hora de soporte en dólares')) +
+      fila('Horas por mes', inp('config:horas_mes', nCfg(c.horas_mes) || '60', 'Horas por mes', 'h'));
   }
   function htmlTargets() {
     var c = P.d.config;

@@ -20,7 +20,7 @@ begin
   select jsonb_object_agg(clave, valor) into cfg from crm_giwa.cot_config
    where clave in ('vh_usd', 'base_horas_sencillo', 'base_horas_evolucion', 'abono_tope_horas', 'abono_h_monitoreo',
                    'abono_h_reunion', 'abono_h_analisis', 'abono_h_ajustes', 'pol_actualizado',
-                   'valor_hora_soporte_ars', 'valor_hora_soporte_usd', 'horas_mes', 'target_fee_mensual', 'target_proyectos_anio');
+                   'VHSOPORTEGIWAARS', 'VHSOPORTEGIWAUSD', 'horas_mes', 'target_fee_mensual', 'target_proyectos_anio');
   return jsonb_build_object(
     'config', coalesce(cfg, '{}'),
     'tc', crm_giwa._cot_tc(), 'valor_hora', crm_giwa._cot_valor_hora(),
@@ -38,7 +38,7 @@ begin
   for k, v in select * from jsonb_each_text(coalesce(c -> 'config', '{}')) loop
     if k not in ('vh_usd', 'base_horas_sencillo', 'base_horas_evolucion', 'abono_tope_horas', 'abono_h_monitoreo',
                  'abono_h_reunion', 'abono_h_analisis', 'abono_h_ajustes',
-                 'valor_hora_soporte_ars', 'valor_hora_soporte_usd', 'horas_mes', 'target_fee_mensual', 'target_proyectos_anio')
+                 'VHSOPORTEGIWAARS', 'VHSOPORTEGIWAUSD', 'horas_mes', 'target_fee_mensual', 'target_proyectos_anio')
       then raise exception 'No es un valor de la política: %', k; end if;
     if crm_giwa.num_ar(v) is null or crm_giwa.num_ar(v) < 0 then raise exception 'Valor inválido para %', k; end if;
     -- las claves que venían de Configuración pueden no existir todavía: se crean
