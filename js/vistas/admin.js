@@ -156,8 +156,8 @@
       e.checked = fs.length > 0 && Array.prototype.every.call(fs, function (x) { return x.checked; });
     });
   }
-  // ── Depósito: un popup para el depósito del cliente y, si ya se hizo, la transferencia al socio ──
-  // registrar_deposito: deposito_fecha y cobrado una sola vez; transf_fecha (= socio, como v_reparto_socio) sólo si viene.
+  // ── Depósito: un popup sólo para el depósito del cliente; la transferencia al socio va aparte ──
+  // registrar_deposito: deposito_fecha y cobrado una sola vez; transf_fecha queda vacía (queda «Para transferirle a tu socio»).
   function abrirDeposito(alGuardar, lista) {   // lista: el cobro de la línea (Facturación); sin ella, los tildados de la tabla
     var ids = lista ? lista.map(function (c) { return c.id; }) : Array.prototype.map.call(document.querySelectorAll('#pc-wrap [data-pc=fc]:checked'), function (x) { return x.getAttribute('data-id'); });
     var fcs = lista || A.d.cobros.filter(function (c) { return ids.indexOf(c.id) >= 0; }); if (!fcs.length) return;
@@ -178,9 +178,8 @@
           (c.concepto ? ' · <span class="u-c-mt">' + esc(c.concepto) + '</span>' : '') + '</span><span class="m">' + fmt(c.monto) + '</span></div>'; }).join('') + '</div>' +
       '<div class="dep-imp"><div><span class="fl">Recibo del cliente</span><b class="m m-cobrado">' + fmt(tot) + '</b></div>' +
         '<div><span class="fl">Le toca al socio (' + pct + '%)</span><b class="m m-pendiente" id="dep-soc">' + fmt(soc) + '</b><div class="u-s10-mt" id="dep-des"></div></div></div>' +
-      '<div class="g2"><div class="fg"><label class="fl" for="dep-f">Fecha del depósito del cliente <span class="req">*</span></label><input class="fc" type="date" id="dep-f" value="' + isoMas(0) + '"></div>' +
-        '<div class="fg"><label class="fl" for="dep-s">Fecha de transferencia al socio</label><input class="fc" type="date" id="dep-s"></div></div>' +
-      '<div class="ft-info">Si todavía no le transferiste, dejá la fecha vacía: queda en «Para transferirle a tu socio».</div>';
+      // 11/12/2026: sin fecha de transferencia al socio (confundía); se marca desde «Para transferirle a tu socio»
+      '<div class="fg"><label class="fl" for="dep-f">Fecha del depósito del cliente <span class="req">*</span></label><input class="fc" type="date" id="dep-f" value="' + isoMas(0) + '"></div>';
     // 04/12/2026: neto de lo pagado a proveedores del proyecto
     db().rpc('socio_estimado', { ids: ids }).then(function (r) {
       if (r.error || !r.data) return;
@@ -189,10 +188,10 @@
     });
     var ok = document.getElementById('dep-ok'); ok.disabled = false;
     ok.onclick = async function () {
-      var f = document.getElementById('dep-f').value, fs = document.getElementById('dep-s').value;
+      var f = document.getElementById('dep-f').value;
       if (!f) return toast('Falta la fecha del depósito', 'err');
       ok.disabled = true;                          // un clic = un registro
-      var r; await conDeshacer('Registrar pago', 'cobros', ids, async function () { r = await db().rpc('registrar_deposito', { ids: ids, fecha_deposito: f, fecha_socio: fs || null }); return !r.error; });
+      var r; await conDeshacer('Registrar pago', 'cobros', ids, async function () { r = await db().rpc('registrar_deposito', { ids: ids, fecha_deposito: f, fecha_socio: null }); return !r.error; });
       if (r.error) { ok.disabled = false; return toast(r.error.message, 'err'); }
       closeM('m-dep'); toast(r.data.msg, 'ok'); alGuardar();
     };
@@ -315,7 +314,7 @@
             '<div class="u-s11 t-' + tono + '">' + esc(ff(a.fecha)) + '</div><div class="u-s10-mt">' + esc(a.tipo) + '</div></div>' +
           '<div class="u-row6">' +
             '<button class="btn bg xs btn-ico" data-adm="alt-hecha" data-id="' + esc(a.id) + '" data-tip="Marcar hecha" aria-label="Marcar hecha">' + ico('check') + '</button>' +
-            '<button class="btn bg xs btn-ico" data-adm="alt-posp" data-id="' + esc(a.id) + '" data-tip="Posponer" aria-label="Posponer">' + ico('calendario') + '</button>' +
+            '<button class="btn bg xs btn-ico" data-adm="alt-posp" data-id="' + esc(a.id) + '" data-tip="Postergar" aria-label="Postergar">' + ico('calendario') + '</button>' +
             '<button class="btn bg xs btn-ico" data-adm="alt-ver" data-id="' + esc(a.id) + '" data-tip="Ver, comentar" aria-label="Abrir">' + ico('abrir') + '</button>' +
           '</div></div></div>';
       }).join('') + '</div>';
@@ -471,8 +470,8 @@
             ib('fa-com', 'chat', 'Ya cobrado: sólo se le puede comentar')) +
       '</td></tr>';
   }
-  // Reclamo de una factura sin pagar (16/11/2026): vista previa en la app con la plantilla de GIWA,
-  // se corrige en la ventana de mail de Administración y sale desde administracion@ con «Enviar».
+  // Reclamo de una factura sin pagar (16/11/2026): con la plantilla de GIWA, queda en Mails por enviar (11/12/2026);
+  // ahí se revisa y sale desde administracion@ con «Enviar».
   async function reclamarFact(c) {
     var rz = await db().from('razones_sociales').select('nombre,mail_facturacion').eq('empresa_id', c.empresa_id).order('por_defecto', { ascending: false });
     if (rz.error) return toast(rz.error.message, 'err');
@@ -489,8 +488,9 @@
       (c.link_fc ? '<p style="margin-top:18px"><a href="' + esc(c.link_fc) + '" style="display:inline-block;background:#0090FF;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600">Ver la factura</a></p>' : '') +
       '<p>Muchas gracias.</p>' +
       '<p style="font-size:11.5px;color:#888;margin:22px 0 0;border-top:1px solid #eee;padding-top:10px">GIWA {IA}</p></div></div>';
-    // sale desde administracion@ con la ventana de mail de Administración (17/11/2026)
-    window.mailAdmin({ para: para, asunto: 'Factura ' + c.nro_factura + ' pendiente de pago · GIWA', html: html });
+    try { await window.mailPorEnviar({ tipo: 'reclamo', para: para, asunto: 'Factura ' + c.nro_factura + ' pendiente de pago · GIWA', html: html,
+      empresa_id: c.empresa_id || '', desarrollo_id: c.item_id || '' }, 'El reclamo quedó en Mails por enviar'); }
+    catch (e) { toast(e.message, 'err'); }
   }
   // Adjuntar: el PDF va a la carpeta de Drive de quien facturó y el link queda en el cobro
   function adjuntarFact(el, c) {
@@ -547,6 +547,9 @@
     // Contactos del proveedor (04/12/2026): a quién se le avisa el pago
     var rc = await db().from('contactos').select('id,nombre,apellido,email,telefono,proveedor_id').not('proveedor_id', 'is', null).order('nombre');
     A.provCons = rc.data || [];
+    // Días para pagar, por proveedor (14/12/2026): vencen la factura que no trae fecha; vacío = 30
+    var rd = await db().from('proveedores').select('id,dias_pago');
+    A.provDias = {}; (rd.data || []).forEach(function (x) { A.provDias[x.id] = x.dias_pago; });
     var consDe = function (pid) {
       return A.provCons.filter(function (x) { return x.proveedor_id === pid; }).map(function (x) {
         return '<div><button type="button" class="ui-lnk ui-azul" data-adm="prov-con" data-id="' + esc(pid) + '" data-c="' + esc(x.id) + '">' +
@@ -556,11 +559,14 @@
     var nota = '<div class="ui-nota-t u-mb10">Se dan de alta solos al cargar un gasto con su factura. Para corregirlos: Configuración › Datos.</div>';
     if (!r.data.length) { c.innerHTML = nota + '<div class="empty">Todavía no hay proveedores.</div>'; return; }
     var hoy = isoMas(0);
-    c.innerHTML = nota + '<div class="card card-tabla u-p0 u-ovx"><table class="tbl"><thead><tr><th>Proveedor</th><th>CUIT</th><th>Condición IVA</th><th>Contratación</th><th>Se paga con</th><th>Contactos</th>' +
+    c.innerHTML = nota + '<div class="card card-tabla u-p0 u-ovx"><table class="tbl"><thead><tr><th>Proveedor</th><th>CUIT</th><th>Condición IVA</th><th>Contratación</th><th>Se paga con</th><th class="u-tr">Días para pagar</th><th>Contactos</th>' +
       '<th class="u-tr">Facturas</th><th class="u-tr">Total ARS</th><th class="u-tr">A pagar</th><th class="u-tr">Próximo vencimiento</th><th class="u-tr">Última</th></tr></thead><tbody>' + r.data.map(function (p) {
         var ap = Number(p.a_pagar_ars) || 0, venc = p.proximo_vence && p.proximo_vence < hoy;
         return '<tr><td>' + esc(p.razon_social) + '</td><td class="' + (p.cuit ? 'm' : 'u-s11-mt') + '">' + (p.cuit ? esc(p.cuit) : 'Exterior') + '</td><td>' + esc(p.condicion_iva || '—') + '</td><td>' + esc(p.contratacion || '—') + '</td>' +
-          '<td>' + esc(p.medio_pago || '—') + '</td><td>' + consDe(p.id) + '</td><td class="m u-tr">' + (Number(p.facturas) || 0) + '</td><td class="m u-tr">' + fmt(Number(p.total_ars) || 0) + '</td>' +
+          '<td>' + esc(p.medio_pago || '—') + '</td>' +
+          '<td class="u-tr"><button type="button" class="ui-lnk ui-azul m" data-adm="prov-dias" data-id="' + esc(p.id) + '" data-tip="Días para pagar si la factura no trae vencimiento">' +
+            (A.provDias[p.id] != null ? esc(String(A.provDias[p.id])) : '<span class="u-c-mt">30</span>') + '</button></td>' +
+          '<td>' + consDe(p.id) + '</td><td class="m u-tr">' + (Number(p.facturas) || 0) + '</td><td class="m u-tr">' + fmt(Number(p.total_ars) || 0) + '</td>' +
           '<td class="m u-tr ' + (ap ? 'ui-p-pendiente' : '') + '">' + (ap ? fmt(ap) : '—') + '</td>' +
           '<td class="m u-tr u-nw ' + (venc ? 'ui-p-error' : '') + '">' + (p.proximo_vence ? esc(ff(p.proximo_vence)) : '—') + '</td>' +
           '<td class="m u-tr u-nw">' + (p.ultima ? esc(ff(p.ultima)) : '—') + '</td></tr>';
@@ -598,7 +604,7 @@
     openM('m-pcon');
   }
   // Avisar el pago (04/12/2026): arma el mail de Administración con las transferencias del mismo proyecto y el mismo día
-  // (o sólo ese gasto si no tiene proyecto), para los contactos de esos proveedores. Nada sale sin «Enviar».
+  // (o sólo ese gasto si no tiene proyecto), para los contactos de esos proveedores. Queda en Mails por enviar (11/12/2026).
   async function avisarPago(id) {
     var g0 = A.d.gastos.find(function (x) { return x.id === id; }); if (!g0 || !g0.pagado) return;
     var q = db().from('gastos_internos').select('id,descripcion,monto_ars,pagado,ref_pago,datos_fc,proveedor_id,proyecto_id,proveedores(razon_social)')
@@ -609,7 +615,7 @@
     var pids = G.map(function (g) { return g.proveedor_id; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
     var rc = await db().from('contactos').select('email').in('proveedor_id', pids);
     var para = (rc.data || []).map(function (x) { return x.email; }).filter(Boolean).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(', ');
-    var pr = g0.proyecto_id ? (await db().from('v_proy_mapa').select('nombre,empresa').eq('id', g0.proyecto_id).maybeSingle()).data : null;
+    var pr = g0.proyecto_id ? (await db().from('v_proy_mapa').select('nombre,empresa,empresa_id').eq('id', g0.proyecto_id).maybeSingle()).data : null;
     var n2 = function (v) { return Number(v || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
     var num = function (t) { return '<span style="font-family:\'Courier New\',monospace">' + esc(t) + '</span>'; };
     var td = 'style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:left"', tdr = 'style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:right"';
@@ -622,8 +628,9 @@
           '<td ' + tdr + '>' + num('$ ' + n2(g.monto_ars)) + '</td><td ' + td + '>' + (g.ref_pago ? num(g.ref_pago) : '—') + '</td></tr>'; }).join('') +
       (G.length > 1 ? '<tr><td ' + td + '><b>Total</b></td><td ' + td + '></td><td ' + tdr + '><b>' + num('$ ' + n2(tot)) + '</b></td><td ' + td + '></td></tr>' : '') +
       '</table><p>Adjuntamos los comprobantes de transferencia.</p><p>Saludos,<br>GIWA {IA} · Administración</p>';
-    window.mailAdmin({ para: para, asunto: 'Pago' + (pr ? ' ' + pr.nombre : '') + ' · GIWA', html: html });
-    toast(para ? 'Adjuntá los comprobantes con «Adjuntar» antes de enviar' : 'El proveedor no tiene contactos con mail: completá «Para»', 'inf');
+    try { await window.mailPorEnviar({ tipo: 'pago', para: para, asunto: 'Pago' + (pr ? ' ' + pr.nombre : '') + ' · GIWA', html: html, empresa_id: (pr && pr.empresa_id) || '' },
+      'El aviso quedó en Mails por enviar: al revisarlo, adjuntá los comprobantes' + (para ? '' : ' y completá «Para» (el proveedor no tiene contactos con mail)')); }
+    catch (e) { toast(e.message, 'err'); }
   }
   function htmlGastos(D) {
     var G = D.gastos, P = D.pro || {}, mesTxt = String(P.mes || '').split('-').reverse().join('/');
@@ -976,6 +983,15 @@
       if (a === 'gas-pago') return pagarGasto(id, refrescar);
       if (a === 'gas-aviso') return avisarPago(id);
       if (a === 'prov-con') return contactoProveedor(id, b.getAttribute('data-c') || '');
+      if (a === 'prov-dias') {
+        var dd = await pedir('Días para pagar a este proveedor cuando la factura no trae vencimiento. Vacío = 30.', A.provDias[id] != null ? String(A.provDias[id]) : '', 'Días para pagar');
+        if (dd === null) return;
+        dd = String(dd).trim();
+        if (dd !== '' && !/^\d{1,3}$/.test(dd)) return toast('Tiene que ser un número de días', 'err');
+        var rpd = await db().rpc('proveedor_dias_pago', { pid: id, dias: dd === '' ? null : Number(dd) });
+        if (rpd.error) return toast(rpd.error.message, 'err');
+        toast('Guardado', 'ok'); return provPintar();
+      }
       if (a === 'gas-nuevo' || a === 'gas-edit' || a === 'gas-dup') return abrirGasto(a === 'gas-nuevo' ? null : id, a === 'gas-dup', refrescar);
       if (a === 'regla-nueva') return nuevaRegla({}, { onSave: refrescar });
       if (a === 'rec-ver') { A.recAbierto = !A.recAbierto; return pintar(el); }
@@ -1006,8 +1022,8 @@
       if (a === 'alt-ver') return verTarea(id, { onSave: refrescar });
       if (a === 'alt-hecha') return tareaHecha({ id: id, title: al.titulo, type: 'Administración' }, { onSave: refrescar });
       if (a === 'alt-posp') {
-        var fp = await pedir('¿Para qué fecha lo posponés?\n\n' + (al.titulo || ''), isoMas(30), 'Posponer'); if (!fp) return;
-        var nota = (await pedir('¿Por qué? (queda registrado, opcional)', '', 'Posponer')) || '';
+        var fp = await pedir('¿Para qué fecha la postergás?\n\n' + (al.titulo || ''), isoMas(30), 'Postergar'); if (!fp) return;
+        var nota = (await pedir('¿Por qué? (queda registrado, opcional)', '', 'Postergar')) || '';
         var r3 = await db().rpc('posponer_alerta', { tid: id, fecha: fp, nota: nota });
         if (r3.error) return toast(r3.error.message, 'err');
         toast('Pospuesta al ' + ff(fp), 'ok'); return refrescar();

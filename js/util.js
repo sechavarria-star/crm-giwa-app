@@ -34,8 +34,8 @@ function elegirVarios(tit, items, op) {
   var ya = op.ya || [], L = items.filter(function (x) { return ya.indexOf(x.v) < 0; });
   var m = armarModal('m-elegir', tit,
     '<input class="fc u-mb10" id="eg-bus" placeholder="Buscar" aria-label="Buscar">' +
-    (L.length ? L.map(function (x) { return '<label class="ui-li" data-txt="' + esc(String(x.t + ' ' + (x.sub || '')).toLowerCase()) + '"><input type="checkbox" value="' + esc(x.v) + '">' +
-      '<span class="ui-f1">' + esc(x.t) + (x.sub ? ' <span class="ui-li-sub">· ' + esc(x.sub) + '</span>' : '') + '</span></label>'; }).join('') : '<div class="ui-nota-t">No hay más para agregar.</div>') +
+    (L.length ? L.map(function (x) { return '<label class="ui-li" data-txt="' + esc(String(x.t + ' ' + (x.sub || '')).toLowerCase()) + '"><input type="' + (op.uno ? 'radio" name="eg-uno' : 'checkbox') + '" value="' + esc(x.v) + '">' +
+      '<span class="ui-f1">' + esc(x.t) + (x.sub ? ' <span class="ui-li-sub">· ' + esc(x.sub) + '</span>' : '') + '</span>' + (x.m ? '<span class="ui-num u-nw">' + esc(x.m) + '</span>' : '') + '</label>'; }).join('') : '<div class="ui-nota-t">No hay más para agregar.</div>') +
     (op.nuevo ? '<div class="ui-nota-t u-mt10">' + (ya.length ? 'No aparecen los que ya están en la lista. ' : '') + '¿No está el que buscás?</div>' +
       '<button type="button" class="ui-lnk ui-azul u-mt6" data-eg="nuevo">+ ' + esc(op.nuevo.txt) + '</button>' : ''),
     '<button class="btn bg" data-cerrar="m-elegir">Cancelar</button><button class="btn bp" data-eg="ok">' + esc(op.ok || 'Agregar') + '</button>');
@@ -48,7 +48,7 @@ function elegirVarios(tit, items, op) {
     m.onclick = function (ev) {
       var b = ev.target.closest('[data-eg]'); if (!b) return;
       if (b.getAttribute('data-eg') === 'nuevo') { closeM('m-elegir'); return op.nuevo.fn(); }
-      var v = Array.prototype.map.call(m.querySelectorAll('input[type=checkbox]:checked'), function (x) { return x.value; });
+      var v = Array.prototype.map.call(m.querySelectorAll('input[type=checkbox]:checked, input[type=radio]:checked'), function (x) { return x.value; });
       closeM('m-elegir'); res(v);
     };
   });

@@ -169,7 +169,7 @@ var MSJ = (function () {
       (O.tarFecha ? '<span' + (Date.now() - new Date(O.tarFecha) > 3 * 864e5 ? ' class="ui-p-pendiente"' : '') + '>Tarifas oficiales de Meta al ' + m(ff(new Date(O.tarFecha).toLocaleDateString('en-CA'))) + '</span>' : '') +
       (O.aplicar ? '' : '<button type="button" class="ui-lnk ui-azul u-mla" data-ms-ed="1">' + (S.edita ? 'Volver a los valores del CRM' : 'Editar') + '</button>') + '</div>' +
       (S.edita ? '<div class="msj-edit">' + campo('e-tc', 'Dólar (ARS)', inp('e-tc', T.tc || '')) + TAR.map(function (x) { return campo('e-' + x[0], x[1] + ' (USD)', inp('e-' + x[0], T[x[0]].v || '')); }).join('') + '</div>' +
-        '<div class="ui-nota-t u-mb10">Sólo para simular: no se guarda. Las de WhatsApp y SMS se actualizan solas; RCS se cambia en Configuración › Tipos de gastos.</div>' : '');
+        '<div class="ui-nota-t u-mb10">Sólo para simular: no se guarda. Las de WhatsApp y SMS se actualizan solas; RCS se cambia en Configuración › Contrataciones y tarifas.</div>' : '');
   }
 
   function pintar() {

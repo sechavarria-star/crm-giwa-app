@@ -1,19 +1,18 @@
 /* ══════════════════════════════════════════════════════════════════════
    vistas/config.js · Configuración
    ──────────────────────────────────────────────────────────────────────
-   Reemplaza Config_Index.html en lo que vive en la base:
-     Listas                 CotConfig (guardar_config)
-     Valor hora y márgenes  CotConfig (params_cotizacion / guardar_params_cotizacion)
-     Tipos de gastos        contrataciones (guardar_contratacion / borrar_contratacion)
-     Usuarios               usuarios (guardar_usuario: sólo Administración) · 29/10/2026
-     Diagnóstico            v_diag_alertas (alertas mal armadas) y pruebas de Telegram · 29/10/2026
+   Lo que se configura del CRM (14/12/2026):
+     Listas                    CotConfig (guardar_config)
+     Estados                   proyecto_estados y desarrollo_estados: reglas y prioridad (estados_guardar)
+     Contrataciones y tarifas  contrataciones (guardar_contratacion / borrar_contratacion)
+     Usuarios                  usuarios (guardar_usuario: sólo Administración)
+     Integraciones             Telegram (token, quién recibe, pruebas) y la clave de Gemini (sólo Victoria)
+     Diagnóstico               v_diag_alertas y todos los recordatorios
+     Web                       el portal de demos y el cotizador de la web
+   Los valores de soporte, horas por mes y targets están en Herramientas › Política económica.
 
    Cada lista se guarda en la clave que realmente se usa: la primera de
-   «claves» que tiene valores en CotConfig (si ninguna, la primera). La
-   pantalla vieja escribía en el nombre del navegador y leía por alias.
-
-   Telegram, Plantilla Doc, Mantenimiento de datos y Diagnósticos siguen en
-   el CRM actual (secretos, Drive y herramientas de la planilla).
+   «claves» que tiene valores en CotConfig (si ninguna, la primera).
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
   var LISTAS = [
@@ -22,11 +21,7 @@
     ['Actividades', ['Empresa_Actividad']],   // 01/12/2026: actividad del cliente, para comparar con enlatados
     ['Áreas de contacto', ['Contacto_AreaTrabajo', 'areas_contacto']],
     ['Puestos', ['Contacto_Puesto', 'Contacto_puesto', 'puestos']],
-    ['Usuarios GIWA', ['usuarios_giwa']],
-    ['Estados de Proyecto', ['estados_proyecto']],
-    ['Estados de Desarrollo', ['estados_desarrollo']],
     ['Estados de Tarea', ['Tarea_Estado', 'tareas_estados', 'estados_tarea']],
-    ['Estados de Actividad', ['PHoras_EstadoActividad', 'Estado_actividad']],
     ['Provincias', ['Empresa_Provincia', 'provincias']],
     ['Localidades', ['Empresa_Localidad', 'localidades']],
     ['Frecuencia de Tarea', ['Tarea_Frecuencia', 'tareas_frecuencia', 'Frecuencia_Tarea']],
@@ -39,11 +34,11 @@
     ['Etapas (Diseño, Configuración, Pruebas, Producción)', ['Modulos_crono']],
     ['Categorías de Gasto', ['Gasto_Categoria', 'categorias_gasto']]
   ];
-  var NUMS = [['tc_default', 'TC Default ARS/USD'], ['ganancia_default', 'Ganancia default %'], ['dias_pago_proveedor', 'Días para pagar a un proveedor (si la factura no dice)']];
   var CATS = ['Talento', 'Infraestructura', 'Consumo (IA)', 'Canales', 'Externo', 'AFIP'];
   var UNIS = ['Hora', 'Mensual', 'Total', '1M tokens', 'Mensaje'];
-  var SUBS = [['listas', 'Listas'], ['vh', 'Valor hora y targets'], ['gastos', 'Tipos de gastos'], ['usu', 'Usuarios'], ['telegram', 'Telegram'], ['diag', 'Diagnóstico'], ['otros', 'Más']];
-  var C = { usu: [], admin: false, sub: 'listas', cfg: {}, desc: {}, clave: {}, vh: null, vhl: {}, cont: [], tc: 0, q: '', tab: 'clientes', num: {} };
+  // 14/12/2026: Valor hora y targets pasa a Herramientas › Política económica; sale «Más» (llevaba al CRM viejo)
+  var SUBS = [['listas', 'Listas'], ['estados', 'Estados'], ['gastos', 'Contrataciones y tarifas'], ['usu', 'Usuarios'], ['telegram', 'Integraciones'], ['diag', 'Diagnóstico'], ['web', 'Web']];
+  var C = { usu: [], admin: false, sub: 'listas', cfg: {}, desc: {}, clave: {}, vh: null, cont: [], tc: 0, q: '', tab: 'clientes' };
 
   async function cargar() {
     var r = await Promise.all([
@@ -63,9 +58,7 @@
       C.clave[li[0]] = k;
       _cfgLists[k] = String(C.cfg[k] || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
     });
-    NUMS.forEach(function (n) { C.num[n[0]] = C.cfg[n[0]] || ''; });
     C.vh = r[1].data;
-    ['dificultad', 'especialidad', 'mercado'].forEach(function (t) { C.vhl[t] = (C.vh[t] || []).map(function (x) { return { k: x.k, v: Number(x.v) }; }); });
     C.cont = r[2].data;
     C.usu = r[4].data; C.admin = !!r[5].data;
     C.monoCats = (r[6].data || []).map(function (x) { return x.categoria; }).filter(Boolean);
@@ -75,28 +68,24 @@
   // ── Listas ───────────────────────────────────────────────────
   // En pestañas por tema, una tarjeta por lista (como Valor hora y márgenes).
   // Lo que se agrega en una pestaña queda en _cfgLists: «Guardar» guarda todas.
-  var TABS = [['clientes', 'Clientes', [0, 1, 2, 3, 9, 10]], ['proyectos', 'Proyectos', [5, 6, 8, 12, 17]],
-              ['tareas', 'Tareas', [7, 11, 15, 16]], ['cobros', 'Cobros y gastos', [13, 14, 18]], ['equipo', 'Equipo', [4]]];
+  // Por nombre, no por posición (14/12/2026): con posiciones, al sumar Actividades las pestañas quedaron corridas
+  var TABS = [['clientes', 'Clientes', ['Condición Fiscal', 'Rubros', 'Actividades', 'Áreas de contacto', 'Puestos', 'Provincias', 'Localidades']],
+              ['proyectos', 'Proyectos', ['Modelos de Proyecto (cuotas)', 'Etapas (Diseño, Configuración, Pruebas, Producción)']],
+              ['tareas', 'Tareas', ['Estados de Tarea', 'Tipos de Tarea', 'Tareas rápidas', 'Tipos de Alerta', 'Frecuencia de Tarea']],
+              ['cobros', 'Cobros y gastos', ['Formas de pago', 'Condiciones de pago', 'Categorías de Gasto']]];
   function htmlListas() {
     var tab = TABS.find(function (t) { return t[0] === C.tab; }) || TABS[0];
     var h = '<div class="ui-tabs" role="group" aria-label="Listas">' + TABS.map(function (t) {
       return '<button class="ui-tab' + (t === tab ? ' on' : '') + '" data-cfg="tab" data-t="' + t[0] + '">' + t[1] + '</button>';
     }).join('') + '</div><div class="gauto">';
-    tab[2].forEach(function (i) {
-      var li = LISTAS[i], k = C.clave[li[0]], d = C.desc[k];
+    tab[2].forEach(function (nom) {
+      var i = LISTAS.findIndex(function (x) { return x[0] === nom; }), li = LISTAS[i], k = C.clave[li[0]], d = C.desc[k];
       h += '<div class="ui-tarjeta"><div class="ui-lat-h">' + esc(li[0]) + '</div>' + (d ? '<div class="ui-nota-t">' + esc(d) + '</div>' : '') +
         '<div id="tags-' + esc(k) + '" class="tag-list"></div><div class="tag-add u-mt6"><input class="fc u-f1" data-cfgadd="' + i + '" placeholder="Nuevo valor..." aria-label="Nuevo valor de ' + esc(li[0]) + '">' +
         '<button class="ui-btn ui-p" data-cfg="add" data-i="' + i + '">+</button></div></div>';
     });
-    if (tab[0] === 'cobros') h += '<div class="ui-tarjeta"><div class="ui-lat-h">Valores por defecto</div>' + NUMS.map(function (n) {
-      return '<label class="fl u-mt6" for="cf-' + n[0] + '">' + n[1] + '</label><input class="fc" type="number" id="cf-' + n[0] + '" value="' + esc(C.num[n[0]]) + '">';
-    }).join('') + '</div>';
     return h + '</div><div class="u-row8 u-mt10"><button class="ui-btn ui-p" data-cfg="listas">' + ico('guardar') + ' Guardar</button>' +
       '<span class="ui-nota-t">Los cambios afectan los selectores en todo el sistema.</span></div>';
-  }
-  function hsHint() {
-    var ars = Number((document.getElementById('cf-hs-ars') || {}).value || C.cfg.valor_hora_soporte_ars) || 0;
-    return ars > 0 && C.tc > 0 ? '≈ ' + fmt(Math.round(ars / C.tc * 100) / 100, 'USD') + ' al TC actual (' + fmt(C.tc) + ')' : '';
   }
   function agregar(i) {
     var inp = document.querySelector('[data-cfgadd="' + i + '"]'), v = inp && inp.value.trim(); if (!v) return;
@@ -105,49 +94,7 @@
     inp.value = ''; renderTags(k); inp.focus();
   }
 
-  // ── Valor hora y márgenes ────────────────────────────────────
-  var VH_T = { mercado: ['Valor hora de mercado ($)', 'En pesos, por dificultad. Vienen de los Honorarios Recomendados del CPCIPC (Córdoba), columna «Hora a Demanda».', 500],
-               dificultad: ['Multiplicador por dificultad', 'Ajusta las horas. Las del catálogo ya son el caso típico, por eso el ajuste es suave.', 0.05],
-               especialidad: ['Multiplicador por especialidad', 'Ajusta el valor hora, no las horas. La hora especializada en datos e IA se paga más que la de desarrollo general.', 0.05] };
-  // Valor hora y targets (16/11/2026): sólo lo que usa el Cotizador y Estado financiero. Sin márgenes,
-  // dificultad ni especialidad: no cambiaban ningún precio.
-  // Los valores de la base pueden venir como «$ 62.246»: se muestran y se comparan como número
-  function nCfg(x) { var t = String(x == null ? '' : x).replace(/[^\d,.-]/g, ''); if (!t) return ''; var n = Number(t.replace(/\./g, '').replace(',', '.')); return n > 0 ? String(n) : ''; }
-  function htmlVh() {
-    var num = function (id, lbl, ayuda, val, monto) { val = nCfg(val); return '<label class="fl u-mt10" for="' + id + '">' + lbl + '</label><div class="ui-nota-t">' + ayuda + '</div>' +
-      '<input class="fc ui-num" type="number" min="0" id="' + id + '"' + (monto ? ' data-monto' : '') + ' value="' + esc(val || '') + '">'; };
-    var h = '<div class="gauto">';
-    h += '<div class="ui-tarjeta"><div class="ui-lat-h">Valor hora</div>' +
-      '<div class="ui-nota-t">El valor hora de desarrollo está en Herramientas › Política económica.</div>' +
-      num('cf-hs-ars', 'Soporte (ARS)', 'Lo que se cobra cada hora de soporte. Arma el abono mensual.', C.cfg.valor_hora_soporte_ars, true) +
-      num('cf-hs-usd', 'Soporte (USD)', 'Si lo dejás vacío se calcula solo al TC del día.', C.cfg.valor_hora_soporte_usd, false) +
-      num('vh-hm', 'Horas por mes', 'Con cuántas horas por mes se calcula el plazo de un desarrollo.', C.vh.horas_mes, false) +
-      '<button class="ui-btn ui-p u-mt10" data-cfg="vh">' + ico('guardar') + ' Guardar valor hora</button></div>';
-    h += '<div class="ui-tarjeta"><div class="ui-lat-h">Targets</div>' +
-      num('cf-tg-fee', 'Facturación por mes (ARS)', 'Es la línea punteada del gráfico de Estado financiero.', C.cfg.target_fee_mensual, true) +
-      num('cf-tg-proy', 'Proyectos nuevos por año', 'Cuántos proyectos nuevos queremos cerrar en el año.', C.cfg.target_proyectos_anio, false) +
-      '<button class="ui-btn ui-p u-mt10" data-cfg="targets">' + ico('guardar') + ' Guardar targets</button></div>';
-    return h + '</div><div class="ui-nota-t u-mt10">Cambia lo que se cotiza de acá en adelante. Las cotizaciones ya hechas no se tocan.</div>';
-  }
-  function vhLista(t) {
-    var arr = C.vhl[t];
-    if (!arr.length) return '<div class="ui-nota-t">Sin valores. Agregá al menos uno.</div>';
-    return arr.map(function (x, i) {
-      return '<div class="u-row6 u-mb6"><span class="u-f1m u-s12">' + esc(x.k) + '</span>' +
-        '<input class="fc ui-num" type="number" step="' + VH_T[t][2] + '" min="0" value="' + x.v + '" data-vhset="' + t + '" data-i="' + i + '" aria-label="' + esc(x.k) + '" style="width:96px">' +
-        '<button class="ui-btn ui-s" data-cfg="vh-del" data-t="' + t + '" data-i="' + i + '" title="Quitar" aria-label="Quitar">×</button></div>';
-    }).join('');
-  }
-  // Una hora concreta, para no tener que imaginarse el efecto (con la dificultad Media)
-  function vhEjemplo() {
-    var g = function (id, d) { var e = document.getElementById(id); return Number(e ? e.value : d) / 100; };
-    var mv = g('vh-mv', C.vh.margen_venta), mh = g('vh-mh', C.vh.margen_horas), m = C.vhl.mercado;
-    var merc = m.length ? m[Math.min(1, m.length - 1)].v : 66617, venta = Math.round(merc * (1 + mv));
-    return '<b>Ejemplo</b> con una hora de mercado de ' + fmt(merc) + ': la vendés a <b>' + fmt(venta) + '</b> y tu costo interno es <b>' + fmt(Math.round(venta * (1 - mh))) + '</b>.';
-  }
-  function vhTexto(t) { return C.vhl[t].map(function (x) { return x.k + ':' + x.v; }).join(', '); }
-
-  // ── Tipos de gastos ──────────────────────────────────────────
+  // ── Contrataciones y tarifas ──────────────────────────────────────────
   // Dos pestañas (14/11/2026): Contrataciones (lo de siempre) y Proveedores (v_proveedores; se corrigen en Datos)
   // Proveedores pasó a Administración › Proveedores (16/11/2026)
   function htmlGastos() { return htmlContrataciones(); }
@@ -213,13 +160,10 @@
     return '<div class="u-row8 u-mb10"><div class="ui-nota-t u-f1">Quién usa el CRM. El chat de Telegram es el que recibe los avisos y el resumen diario.' +
         (C.admin ? '' : ' Sólo Administración puede cambiarlos.') + '</div>' +
         (C.admin ? '<button class="ui-btn ui-p" data-cfg="usu" data-id="">' + ico('mas') + ' Nuevo usuario</button>' : '') + '</div>' +
-      '<div class="ui-tarjeta u-p0 u-ovx"><table class="ui-tbl"><thead><tr><th>Nombre</th><th>Mail</th><th>Rol</th><th class="u-tc">Factura</th><th>Monotributo</th>' +
-      '<th>Titular</th><th>CUIT</th><th>Banco</th><th>CBU</th><th>Alias</th><th>DNI</th><th>Cargo</th><th>Telegram</th><th class="u-tc">GIWA</th><th class="u-tc">Activo</th><th></th></tr></thead><tbody>' + C.usu.map(function (u) {
+      // 14/12/2026: cinco columnas; lo fiscal y bancario se ve y se corrige en la ventana de cada usuario
+      '<div class="ui-tarjeta u-p0 u-ovx"><table class="ui-tbl"><thead><tr><th>Nombre</th><th>Mail</th><th>Rol</th><th>Telegram</th><th class="u-tc">Activo</th><th></th></tr></thead><tbody>' + C.usu.map(function (u) {
         return '<tr' + (u.activo ? '' : ' class="u-op6"') + '><td>' + esc(u.nombre || '') + '</td><td class="u-c-mt">' + esc(u.mail || '') + '</td><td>' + esc(u.rol || '—') + '</td>' +
-          '<td class="u-tc">' + si(u.factura) + '</td><td>' + (u.monotributo_cat ? esc(u.monotributo_cat) + (u.monotributo_giwa ? ' <span class="u-s10-mt">· costo de GIWA</span>' : '') : '<span class="u-c-mt">—</span>') + '</td>' +
-          '<td class="u-nw">' + esc(u.titular || '—') + '</td><td class="m u-nw">' + esc(u.cuit || '—') + '</td><td class="u-nw">' + esc(u.banco || '—') + '</td><td class="m u-nw">' + esc(u.cbu || '—') + '</td><td class="u-nw">' + esc(u.alias || '—') + '</td>' +
-          '<td class="m">' + esc(u.dni || '—') + '</td><td>' + esc(u.cargo || '—') + '</td><td class="m">' + (u.telegram ? esc(u.telegram) : '<span class="u-c-wa">sin chat</span>') + '</td>' +
-          '<td class="u-tc">' + si(u.es_giwa) + '</td><td class="u-tc">' + si(u.activo) + '</td>' +
+          '<td class="m">' + (u.telegram ? esc(u.telegram) : '<span class="u-c-wa">sin chat</span>') + '</td><td class="u-tc">' + si(u.activo) + '</td>' +
           '<td class="u-tr">' + (C.admin ? '<button class="ui-ib ui-azul" data-cfg="usu" data-id="' + esc(u.id) + '" data-tip="Editar" aria-label="Editar">' + ico('editar') + '</button>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -334,16 +278,16 @@
           return '<tr><td class="' + (x.problema === 'Falta la alerta' ? 'u-c-wa' : 'u-c-rd') + '">' + esc(x.problema) + '</td><td>' + (x.id ? '<span class="m">' + esc(x.id) + '</span> · ' : '') + esc(x.titulo || '') + '</td>' +
             '<td class="m">' + esc(x.item || '—') + '</td><td class="u-s11-mt">' + esc(x.detalle || '') + '</td>' +
             '<td class="u-tr">' + (x.id ? '<button class="ui-ib ui-azul" data-cfg="dg-ver" data-id="' + esc(x.id) + '" data-tip="Abrir la alerta" aria-label="Abrir la alerta">' + ico('abrir') + '</button>' : '') + '</td></tr>';
-        }).join('') + '</tbody></table></div>' : '<div class="u-c-ok u-mt10">' + ico('check') + ' No hay alertas con problemas.</div>') + '</div>' +
-      '<div class="ui-tarjeta"><div class="ui-lat-h">Telegram</div><div class="ui-nota-t">Las pruebas te llegan sólo a vos, al chat cargado en Usuarios.</div>' +
-        '<div class="u-row8 u-mt10"><button class="ui-btn ui-s" data-cfg="tg-probar">' + ico('chat') + ' Mandarme un mensaje de prueba</button>' +
-        '<button class="ui-btn ui-s" data-cfg="tg-resumen">' + ico('campana') + ' Mandarme el resumen diario ahora</button></div></div>';
+        }).join('') + '</tbody></table></div>' : '<div class="u-c-ok u-mt10">' + ico('check') + ' No hay alertas con problemas.</div>') + '</div>';
   }
 
-  function htmlOtros() {
-    return '<div class="ui-tarjeta"><p>Estas herramientas siguen en el CRM actual: ' +
-      '<b>Plantilla Doc</b> (la usa el documento de propuesta del Cotizador), <b>Mantenimiento de datos</b> y <b>Diagnósticos</b> (reparan la planilla).</p>' +
-      '<a class="ui-btn ui-s" href="' + CRM_CONFIG.crmViejo + '" target="_blank" rel="noopener">' + ico('abrir') + ' Abrir el CRM actual</a></div>';
+  // ── Web (14/12/2026): sección Web de cot_config; la lee la API de la web (portal de demos y cotizador) ──
+  var WEB = [['Web_MailAviso', 'Mail de aviso', 'email'], ['Web_DiasLimite', 'Días de acceso a las demos', 'number'], ['Web_IngresosLimite', 'Ingresos a las demos', 'number']];
+  function htmlWeb() {
+    return '<div class="ui-tarjeta">' + WEB.map(function (w) {
+      return '<div class="fg"><label class="fl" for="cw-' + w[0] + '">' + w[1] + '</label><input class="fc' + (w[2] === 'number' ? ' ui-num' : '') + '" type="' + w[2] + '" id="cw-' + w[0] + '" value="' + esc(C.cfg[w[0]] || '') + '">' +
+        (C.desc[w[0]] ? '<div class="ft-info">' + esc(C.desc[w[0]]) + '</div>' : '') + '</div>';
+    }).join('') + '<div class="u-row8 u-mt10"><button class="ui-btn ui-p" data-cfg="web">' + ico('guardar') + ' Guardar</button></div></div>';
   }
 
   // ── Telegram (telegram_estado · guardar_token_telegram · probar_telegram) ──
@@ -390,7 +334,71 @@
       ((e.errores || []).length ? '<div class="fg"><span class="fl">Errores recientes</span>' + e.errores.map(function (x) {
         return '<div class="u-s11 u-c-rd u-mt4">' + esc(x.tipo) + (x.destino ? ' · ' + esc(x.destino) : '') + ': ' + esc(x.msg) + '</div>'; }).join('') + '</div>' : '') +
       '<div class="u-row6 u-mt10"><button class="ui-btn ui-s" data-cfg="tg-probar">' + ico('chat') + ' Mandarme una prueba</button>' +
+        '<button class="ui-btn ui-s" data-cfg="tg-resumen">' + ico('campana') + ' Mandarme el resumen diario ahora</button>' +
         '<button class="ui-btn ui-s" data-cfg="tg-ref">' + ico('recargar') + ' Actualizar</button></div>';
+  }
+
+  // ── Estados (14/12/2026): proyecto_estados y desarrollo_estados, las tablas que usa la base ──
+  // Se editan las reglas y la prioridad; los estados no se crean, borran ni renombran: la cascada
+  // del estado del proyecto los reconoce por su nombre. Guarda estados_guardar (sólo Sebas y Victoria),
+  // que deja el antes y el después en admin_auditoria.
+  var EST = { p: null, d: null, cam: {} };
+  // Sólo las reglas que la base usa. Sin efecto hoy, y por eso fuera: probabilidad y editable (proyecto);
+  // detenido, recotizar y renovar (desarrollo).
+  var EST_P = [['prioridad', 'Prioridad', 'Orden en que se evalúa la cascada: gana el primero que se cumple.'],
+    ['ganado', 'Ganado', 'Cuenta como venta en los totales.'], ['facturable', 'Facturable', 'Entra en los totales a facturar.']];
+  var EST_D = [['ganado', 'Ganado', 'Cuenta como venta en los totales.'], ['facturable', 'Facturable', 'Entra en los totales a facturar y en sus alertas.'],
+    ['ejecutandose', 'En ejecución', 'Hace que el proyecto quede Activo.'], ['rechazar', 'Se puede rechazar', 'Admite pasar a No aceptado.'],
+    ['ajuste_ipc', 'Ajuste por IPC', 'Crea la alerta de ajuste por IPC de los mantenimientos.']];
+  function puedeEstados() { return ['v.gagey@giwa-ia.com', 's.echavarria@giwa-ia.com'].indexOf(String((CRM_USUARIO && CRM_USUARIO.mail) || '').toLowerCase()) >= 0; }
+  function htmlEstados() { return '<div id="est-c"><div class="loading"><div class="spin"></div></div></div>'; }
+  async function estCargar() {
+    var r = await Promise.all([db().from('proyecto_estados').select('*').order('prioridad'), db().from('desarrollo_estados').select('*').order('orden')]);
+    var e = r.find(function (x) { return x.error; }); if (e) throw new Error(e.error.message);
+    EST.p = r[0].data || []; EST.d = r[1].data || []; EST.cam = {};
+  }
+  function estVal(t, x, k) { var c = EST.cam[t + '|' + x.id]; return c && k in c ? c[k] : x[k]; }
+  function estTabla(t, L, cols) {
+    var ok = puedeEstados();
+    return '<div class="u-ovx"><table class="ui-tbl"><thead><tr><th>Estado</th>' + cols.map(function (c) {
+        return '<th class="u-tc"' + (c[2] ? ' data-tip="' + esc(c[2]) + '"' : '') + '>' + esc(c[1]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      L.map(function (x) {
+        return '<tr><td>' + esc(x.id) + (x.regla ? '<div class="u-s11-mt">' + esc(x.regla) + '</div>' : '') + '</td>' + cols.map(function (c) {
+          var v = estVal(t, x, c[0]), a = ' data-est="' + t + '" data-id="' + esc(x.id) + '" data-k="' + c[0] + '"' + (ok ? '' : ' disabled') + ' aria-label="' + esc(c[1] + ' · ' + x.id) + '"';
+          return '<td class="u-tc">' + (c[0] === 'prioridad'
+            ? '<input class="fc ui-num u-tc" style="width:64px" type="number" min="1" value="' + esc(v == null ? '' : v) + '"' + a + '>'
+            : '<input type="checkbox"' + (v ? ' checked' : '') + a + '>') + '</td>';
+        }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  async function estPintar() {
+    var c = document.getElementById('est-c'); if (!c) return;
+    if (!EST.p) { try { await estCargar(); } catch (e) { c.innerHTML = '<div class="empty u-c-rd">' + esc(e.message || e) + '</div>'; return; } }
+    var n = Object.keys(EST.cam).length, ok = puedeEstados();
+    c.innerHTML = '<div class="u-row8 u-mb10"><div class="ui-nota-t u-f1">' + (ok
+        ? 'Los estados no se crean ni se renombran: el cálculo del estado del proyecto los reconoce por su nombre. Un cambio recalcula los totales y las alertas de todos los proyectos; pide un motivo y queda registrado.'
+        : 'Sólo Sebas y Victoria pueden cambiar las reglas.') + '</div>' +
+        (ok ? '<span class="ui-nota-t" id="est-n">' + (n ? n + ' estado' + (n === 1 ? '' : 's') + ' con cambios' : '') + '</span>' + uiBtn('Guardar cambios', 'guardar', 'p', 'data-cfg="est-guardar"') : '') + '</div>' +
+      uiDesp({ t: 'Proyecto', n: EST.p.length, open: true }, estTabla('p', EST.p, EST_P)) +
+      uiDesp({ t: 'Desarrollo', n: EST.d.length, open: true }, estTabla('d', EST.d, EST_D));
+  }
+  function estCambio(t) {
+    var tb = t.getAttribute('data-est'), id = t.getAttribute('data-id'), k = t.getAttribute('data-k'), key = tb + '|' + id;
+    var x = (tb === 'p' ? EST.p : EST.d).find(function (r) { return r.id === id; }), v = k === 'prioridad' ? Number(t.value) : t.checked;
+    if (k === 'prioridad' && !(v >= 1)) { toast('La prioridad es un número desde 1', 'err'); t.value = estVal(tb, x, k); return; }
+    EST.cam[key] = EST.cam[key] || {};
+    if (v === x[k] || (k !== 'prioridad' && !!x[k] === v)) delete EST.cam[key][k]; else EST.cam[key][k] = v;
+    if (!Object.keys(EST.cam[key]).length) delete EST.cam[key];
+    var n = Object.keys(EST.cam).length, e = document.getElementById('est-n'); if (e) e.textContent = n ? n + ' estado' + (n === 1 ? '' : 's') + ' con cambios' : '';
+  }
+  async function estGuardar() {
+    var keys = Object.keys(EST.cam); if (!keys.length) return toast('No hay cambios para guardar', 'inf');
+    var motivo = await pedir('¿Por qué cambian estas reglas? Queda registrado.', '', 'Guardar estados'); if (motivo === null) return;
+    if (!String(motivo).trim()) return toast('Escribí el motivo', 'err');
+    var cambios = keys.map(function (k) { var p = k.split('|'); return { tabla: p[0] === 'p' ? 'proyecto_estados' : 'desarrollo_estados', id: p.slice(1).join('|'), campos: EST.cam[k] }; });
+    var r = await db().rpc('estados_guardar', { cambios: cambios, motivo: String(motivo).trim() });
+    if (r.error) return toast(r.error.message, 'err');
+    toast('Estados guardados', 'ok'); EST.p = null; return estPintar();
   }
 
   // ── pintar ───────────────────────────────────────────────────
@@ -400,16 +408,17 @@
     marcarSub(C.sub);
     var cab = uiHd(SUBS.find(function (s) { return s[0] === C.sub; })[1], {
       listas: 'Las opciones de cada lista desplegable.',
-      vh: 'El valor hora que usa el Cotizador y las metas de Estado financiero.',
-      gastos: 'Los tipos para clasificar los gastos.',
+      estados: 'Los estados de proyectos y desarrollos y lo que permite cada uno.',
+      gastos: 'Lo que GIWA contrata y sus tarifas: las usan el Cotizador y el Simulador Costos Meta.',
       usu: 'Quién entra al CRM y con qué permisos.',
-      telegram: 'Los avisos que llegan por Telegram.',
+      telegram: 'Telegram para los avisos y Gemini para leer facturas.',
       diag: 'Revisión de datos y procesos automáticos.',
-      otros: 'Otros ajustes del CRM.'
+      web: 'El portal de demos y el cotizador de giwa-ia.com.'
     }[C.sub]);
-    el.innerHTML = cab + ({ listas: htmlListas, vh: htmlVh, gastos: htmlGastos, usu: htmlUsu, telegram: htmlTelegram, diag: htmlDiag, otros: htmlOtros }[C.sub])();
+    el.innerHTML = cab + ({ listas: htmlListas, estados: htmlEstados, gastos: htmlGastos, usu: htmlUsu, telegram: htmlTelegram, diag: htmlDiag, web: htmlWeb }[C.sub])();
     if (C.sub === 'telegram') { tgPintar(); gmPintar(); }
     if (C.sub === 'diag') { diagPintar(); recCargar(); }
+    if (C.sub === 'estados') estPintar();
     if (C.sub === 'listas') LISTAS.forEach(function (li) { renderTags(C.clave[li[0]]); });
   }
 
@@ -425,21 +434,14 @@
     };
     el.oninput = function (ev) {
       var t = ev.target;
-      if (t.id && t.id.indexOf('cf-') === 0 && t.id.slice(3) in C.num) C.num[t.id.slice(3)] = t.value;
-      if (t.id === 'cf-hs-ars' && document.getElementById('cf-hs-hint')) document.getElementById('cf-hs-hint').innerHTML = hsHint();
-      if (t.id === 'vh-mv' || t.id === 'vh-mh') { document.getElementById('vh-ej').innerHTML = vhEjemplo(); document.getElementById('vh-l-mercado').innerHTML = vhLista('mercado'); }
       if (t.id === 'rec-q') { var p0 = t.selectionStart; REC.q = t.value; recPintar(); var nq = document.getElementById('rec-q'); nq.focus(); nq.setSelectionRange(p0, p0); return; }
       if (t.id === 'cf-q') { C.q = t.value; var pos = t.selectionStart; pintar(el); var q = document.getElementById('cf-q'); q.focus(); q.setSelectionRange(pos, pos); }
     };
     el.onchange = function (ev) {
+      if (ev.target.hasAttribute && ev.target.hasAttribute('data-est')) return estCambio(ev.target);
       if (ev.target.id === 'rec-cerr') { REC.cerr = ev.target.checked; return recPintar(); }
       if (ev.target.id === 'rec-all') { document.querySelectorAll('[data-recsel]').forEach(function (x) { REC.sel[x.getAttribute('data-recsel')] = ev.target.checked; }); return recPintar(); }
       if (ev.target.hasAttribute && ev.target.hasAttribute('data-recsel')) { REC.sel[ev.target.getAttribute('data-recsel')] = ev.target.checked; return recPintar(); }
-      var t = ev.target, k = t.getAttribute && t.getAttribute('data-vhset'); if (!k) return;
-      var n = Number(t.value), i = Number(t.getAttribute('data-i'));
-      if (!(n > 0)) { toast('Tiene que ser un número mayor a cero', 'err'); t.value = C.vhl[k][i].v; return; }
-      C.vhl[k][i].v = n;
-      if (k === 'mercado') { document.getElementById('vh-l-mercado').innerHTML = vhLista('mercado'); document.getElementById('vh-ej').innerHTML = vhEjemplo(); }
     };
     el.onkeydown = function (ev) {
       if (ev.key !== 'Enter') return;
@@ -455,41 +457,17 @@
         var cambios = {};
         // sólo lo que cambió: no crear en CotConfig claves vacías que no existían
         LISTAS.forEach(function (li) { var k = C.clave[li[0]], v = (_cfgLists[k] || []).join(','); if (v !== String(C.cfg[k] || '')) cambios[k] = v; });
-        NUMS.forEach(function (n) { var v = String(C.num[n[0]]).trim(); if (v !== String(C.cfg[n[0]] || '')) cambios[n[0]] = v; });
         if (!Object.keys(cambios).length) return toast('No hay cambios para guardar', 'inf');
         return guardar('guardar_config', { cambios: cambios }, 'Configuración guardada');
       }
-      if (a === 'targets') {
-        var ct = { target_fee_mensual: document.getElementById('cf-tg-fee').value.trim() }, pa = document.getElementById('cf-tg-proy').value.trim();
-        if (nCfg(pa) && nCfg(pa) !== nCfg(C.cfg.target_proyectos_anio)) ct.target_proyectos_anio = nCfg(pa);
-        return guardar('guardar_config', { cambios: ct }, 'Targets guardados');
+      if (a === 'web') {
+        var cw = {};
+        WEB.forEach(function (w) { var v = document.getElementById('cw-' + w[0]).value.trim(); if (v !== String(C.cfg[w[0]] || '')) cw[w[0]] = v; });
+        if ('Web_MailAviso' in cw && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(cw.Web_MailAviso)) return toast('Revisá el mail de aviso', 'err');
+        if (!Object.keys(cw).length) return toast('No hay cambios para guardar', 'inf');
+        return guardar('guardar_config', { cambios: cw }, 'Configuración guardada');
       }
-      if (a === 'vh-add') {
-        var kk = document.getElementById('vh-k-' + t).value.trim(), vv = _nFront(document.getElementById('vh-v-' + t).value);
-        if (!kk) return toast('Poné un nombre', 'err');
-        if (!(vv > 0)) return toast('El valor tiene que ser mayor a cero', 'err');
-        if (C.vhl[t].some(function (x) { return x.k.toLowerCase() === kk.toLowerCase(); })) return toast('Ya existe «' + kk + '»', 'err');
-        C.vhl[t].push({ k: kk, v: vv });
-        document.getElementById('vh-l-' + t).innerHTML = vhLista(t);
-        document.getElementById('vh-k-' + t).value = ''; document.getElementById('vh-v-' + t).value = '';
-        return;
-      }
-      if (a === 'vh-del') {
-        if (C.vhl[t].length <= 1) return toast('Tiene que quedar al menos uno', 'err');
-        C.vhl[t].splice(Number(b.getAttribute('data-i')), 1);
-        document.getElementById('vh-l-' + t).innerHTML = vhLista(t);
-        if (t === 'mercado') document.getElementById('vh-ej').innerHTML = vhEjemplo();
-        return;
-      }
-      if (a === 'vh') {
-        var gv = function (i) { var x = document.getElementById(i).value.trim(); return x; };
-        var ars = Number(gv('cf-hs-ars')) || 0, usd = Number(gv('cf-hs-usd')) || 0;
-        if (!usd && ars && C.tc > 0) usd = Math.round(ars / C.tc * 100) / 100;
-        if (gv('vh-hm')) { var rh = await db().rpc('guardar_params_cotizacion', { p: { horas_mes: Number(gv('vh-hm')) } }); if (rh.error) return toast(rh.error.message, 'err'); }
-        var cv = { valor_hora_soporte_ars: ars ? String(ars) : '', valor_hora_soporte_usd: usd ? String(usd) : '' };
-        // El valor hora de desarrollo pasó a Herramientas › Política económica (30/11/2026)
-        return guardar('guardar_config', { cambios: cv }, 'Valor hora guardado');
-      }
+      if (a === 'est-guardar') return estGuardar();
       if (a === 'tg-ref') return tgPintar();
       if (a === 'tg-token') {
         var tk = document.getElementById('tg-tk').value.trim(); if (!tk) return toast('Pegá el token del bot', 'err');

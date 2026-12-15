@@ -21,7 +21,7 @@ Idioma: español rioplatense, informal. Respuestas cortas.
 - **Vistas:** `js/vistas/<modulo>.js` define `VISTAS['<modulo>']`; en `js/app.js` se marca
   el módulo `listo:true`. Lo que no está listo abre el CRM actual.
 - **Apps Script** (Drive, carpeta «GIWA - CRM/CODE CRM»): queda para Drive y Gmail (`Puente.js`).
-- **Gemini, sólo en la base:** una clave, la de Configuración › Telegram (`crm_giwa.secretos`), que no sale de la base.
+- **Gemini, sólo en la base:** una clave, la de Configuración › Integraciones (`crm_giwa.secretos`), que no sale de la base.
   `_gemini_pedir` llama con pg_net al modelo de `cot_config.gemini_modelo` (`gemini-3.5-flash-lite`); la pantalla pide
   (`factura_leer_pedir`, `cot_interpretar_pedir`, `mercado_gemini_pedir`, `enl_buscar`) y espera con `geminiBase` (`js/puente.js`),
   que consulta `gemini_resultado`. La búsqueda web (enlatados, valores de mercado) necesita la facturación de la API de Gemini.
@@ -62,6 +62,9 @@ Idioma: español rioplatense, informal. Respuestas cortas.
 - **Archivos .md:** al crear o modificar archivos del proyecto, actualizar los .md relevantes con el estado
   actual (sin historial, sin alternativas descartadas, sin repetir). Si hay dudas de si algo es obsoleto, preguntar.
 - **Comunicación con Vicky:** respuestas cortas y claras. Ante una contradicción, frenar y preguntar por sí o no.
+- **Estimar:** por la lógica que hay que programar, con los módulos del catálogo y el alcance real (propuesta,
+  documentación, exportación de AppSheet). No multiplicar por pantallas ni registros; lo ya construido no se cobra
+  de nuevo. Montos y estados no se tocan al analizar.
 
 ## Paleta de estilos
 
@@ -112,6 +115,7 @@ Documento: «Política de precios GIWA» (claude.ai). Los valores se cambian en 
 - Mercado: Upwork, Córdoba Implementador y Programador IA, Buenos Aires (`mercado_comparar`); pesos por IPC, dólares por TC.
 - Enlatados (`enlatados`, por actividad de la empresa): GIWA (implementación + 12 abonos) contra cada uno, **sólo a 12 meses**
   (`cot_enlatados`). «Buscar enlatados» usa Gemini desde la base (`enl_buscar`); cualquiera del equipo guarda y corrige.
+  La `nota` de cada enlatado dice qué no cubre frente a lo que vende GIWA: es el argumento.
 - Las propuestas guardadas no se recalculan.
 
 ## Decisiones vigentes
@@ -124,7 +128,14 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Deshacer (`js/deshacer.js`): 5 minutos, sólo quien hizo la acción. Cubre Registrar pago, Arrancar, cambio de estado de un desarrollo, Aprobar y Autorizar soporte.
 - La clave de Gemini no llega al navegador.
 - Configuración › Datos, sólo Vicky: corregir y eliminar en las tablas, con motivo y registro de cambios.
+- Configuración: Listas · Estados · Contrataciones y tarifas · Usuarios · Integraciones (Telegram y Gemini) · Diagnóstico · Web · Datos.
+  Las pestañas de Listas van por nombre de lista. Los estados viven en `proyecto_estados` y `desarrollo_estados`: en Estados se editan
+  sus reglas y la prioridad (`estados_guardar`, sólo Sebas y Vicky, con registro en `admin_auditoria`); no se crean, borran ni renombran.
+- Hora de soporte (ARS y USD), horas por mes y targets: sólo en Herramientas › Política económica (pestañas Política económica y Targets),
+  con `pol_leer`/`pol_guardar`. Sin TC ni ganancia por defecto.
+- Días para pagar: por proveedor (`proveedores.dias_pago`, Administración › Proveedores); sin dato, 30.
 - Clientes: la ficha de la empresa tiene Actividad (lista «Actividades» de Configuración › Listas).
+- `#/clientes/nuevo-contacto-<empresa_id>` abre «Nuevo contacto» con esa empresa elegida (lo usa la app Agile).
 
 **Tareas y Hoy**
 - Una tarea puede tener varios participantes en un único registro; cualquiera de ellos la cierra para todos. Los recordatorios nacen con uno.
@@ -133,16 +144,22 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Novedades en Hoy: lo cargado en Mockups y propuestas (14 días). No manda Telegram.
 - Tareas rápidas: se editan en Configuración › Listas.
 - El título de una tarea común abre su ventana (`verTarea`), en Hoy y en el proyecto. Archivos: «Adjuntar» y «Reemplazar»; salen de los comentarios
-  «Documentos: …», el anterior queda como Reemplazado («Reemplaza: …») y la tarea se puede devolver a quien la delegó. Van a la carpeta de Drive del cliente.
+  «Documentos: …», el anterior queda como Reemplazado («Reemplaza: …»). Van a la carpeta de Drive del cliente.
+- Cada botón de la tarea hace una sola cosa, y mientras está abierto queda marcado, los demás apagados y sin comentarios ni archivos a la vista; «Finalizar» se llama igual en tareas y alertas, y mover la fecha es siempre «Postergar» («Pasar a mañana» es su atajo en Hoy), también en Administración: Delegar la pasa; Participantes sólo suma gente; Postergar cambia la
+  fecha, con «Recordar por Telegram» o «Sin fecha» (sale de Vencidas y va a Más adelante; no en alertas ni reuniones que se repiten); Reemplazar, sólo
+  el archivo. La ventana, Hoy y el proyecto postergan con `camposPostergar` y `postergarTarea`.
 - Hoy: el título de cada alerta abre el módulo y la ventana donde se resuelve (`irADonde`, `abrirEnAdmin`); la flecha despliega. Manda el tipo
-  de alerta, no el texto. Menciones: sólo las no leídas. Cada uno ve las alertas que tiene asignadas.
+  de alerta, no el texto. Menciones: sólo las no leídas; salen con el check, no al abrirlas. Cada uno ve las alertas que tiene asignadas.
 - Reunión mensual de mantenimiento: una por cliente, a cargo de Diego y visible para los tres. Si llega la fecha de la siguiente sin hacerse,
   queda un ticket interno cerrado en Soporte (`reuniones_no_hechas`), que el cliente no ve en su portal.
 - «Cargar gastos del mes»: uno solo abierto; el del mes nuevo le corre la fecha.
 
 **Proyectos**
-- Ficha del proyecto única, sin pestañas, con secciones plegables. El desarrollo abierto, sin recuadro ni pestañas:
-  Descripción, Módulos y Cronograma plegables.
+- Ficha del proyecto única, sin pestañas, con secciones plegables. Única excepción: el desarrollo abierto tiene 4 pestañas,
+  INFORMACIÓN · MÓDULOS · MMR · SOPORTE (MMR con su monto por mes; Soporte con la cantidad). MMR y soporte van en su pestaña,
+  no con sangría; las mejoras siguen con sangría. Si cubren varios desarrollos, se ven en el primero y los demás lo nombran.
+- La fila del desarrollo, aun plegada, muestra «MMR $ X/mes · estado». El bloque MMR del tablero aparece siempre que haya un MMR
+  vigente (no rechazado ni finalizado), con su estado debajo de «Por mes»; aprobado sin arrancar: Por facturar = cuota × meses.
 - Edición limitada. Proyecto: Sponsor, Probabilidad y Fecha probable de cierre. Desarrollo: sólo el monto. Lo demás, en Datos.
 - Pausar se hace con el botón general del proyecto, que pregunta qué se pausa; en el desarrollo sólo queda Reanudar.
 - Aprobar: cada desarrollo queda Aprobado, No aceptado o Nuevo (sin cambios). No existe «En espera». Un mantenimiento se carga con cuota mensual y meses.
@@ -151,24 +168,36 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Alertas de facturación: se crean al arrancar el desarrollo, nunca al aprobar. Aparecen recién en su ventana de aviso.
 - Fecha probable de cierre de negociación: obligatoria al crear, en Nuevo proyecto y en el Cotizador. El Forecast la usa; sin ella, propuesta + 60 días.
 - El Cotizador guarda sólo lo que se cambió en él (`soloCambios`): no pisa lo cargado en Proyectos. Al tocar Guardar, probar «abrir y guardar» con reversión.
+- Cotizador › edición: cliente y proyecto en una cabecera a todo el ancho, siempre a la vista; debajo, tres columnas: Desarrollos · Lo que suma ·
+  Análisis económico. Un solo modal para el desarrollo (`devPop`). El MMR se tilda dentro de su desarrollo; Costos abre su modal (`terPop`).
+- Nuevo proyecto (modal único, aprobado 10/12/2026): Desarrollos y MMR en una sección; cada desarrollo lleva Funcionalidades (cuestionario,
+  IA desde la minuta o copia de otro proyecto) o precio a mano, su MMR (un segundo desarrollo se suma al MMR existente), Costos y Mockup y propuesta.
+  Cuestionario, IA y Costos son los del Cotizador (`VISTAS.cot.puente`); al crear, se guardan con `cot_guardar` (los demás desarrollos van «igual»).
 - Cotizador › Funcionalidades (la ve todo el equipo): se carga con un cuestionario por bloques y se corrige desde la vista de
   2 columnas, con un clic en la línea. Nunca campos de edición abiertos sin un clic previo. «A definir» no suma hasta definirse;
   Fase II se cotiza aparte. En el cuestionario las marcas son Fase II, A definir y Nota; «Se reutiliza» se elige al corregir la línea. «Otro pedido» (fuera del catálogo) suma sus horas al desarrollo; sin horas queda por definir.
-  Omitir un bloque borra lo cargado en él, con aviso. La minuta sale desde la ficha.
+  Omitir un bloque borra lo cargado en él, con aviso. El cuestionario tiene 2 columnas (preguntas con sus opciones debajo · Respuestas) y cliente,
+  proyecto y desarrollo siempre a la vista. «Exportar minuta» está sólo en el cuestionario.
 - Mockups y propuestas: tabla `entregables`, en Documentos y Drive. Las facturas están en Administración.
 - Análisis: sólo desarrollos aprobados, sin IDs y con fecha de venta.
 
 **Administración**
 - Facturación tiene dos cargas: «Carga manual» abre Nueva factura para completar (el adjunto no se lee) y «Carga con IA» pide el archivo,
-  lo lee y la abre completa para corregir (`abrirFacturaIA`). Propone el desarrollo sólo si hay uno posible. «Facturar» por línea sigue igual.
-- Nueva factura: Cliente y, por línea, Proyecto, Desarrollo, Concepto, Cuota y Monto. Aprobado sin arrancar no aparece: se factura al iniciar.
+  lo lee y la abre completa para corregir (`abrirFacturaIA`). Cada renglón busca su desarrollo por importe y nombre; si hay duda queda sin elegir.
+  Si los datos del cliente no coinciden con la factura, se tildan y se actualizan ahí mismo: nunca se cambian solos.
+- Nueva factura: Cliente y una lista de desarrollos con «+ Agregar desarrollo»; el lápiz corrige concepto, cuota y monto. Los datos para ARCA
+  van al final, línea por línea, y no se muestran con IA. Aprobado sin arrancar no aparece: se factura al iniciar.
   Sólo lista clientes y proyectos con saldo a facturar, abono vigente o factura sin cobrar; la nota de crédito, también lo ya facturado.
 - Un abono sin cargar sigue pendiente aunque cambie el mes. La cuota que se muestra es la cargada en el cobro.
 - Horas de soporte sin MMR que las cubra: al cerrar el ticket nace la línea en Nuevo, debajo de su desarrollo. «Autorizar y facturar»
   (Dashboard › Facturación o el proyecto) la pasa a Finalizado y abre Nueva factura (`autorizar_soporte`), sin reabrir el proyecto.
+  También se eligen en Nueva factura sin autorizar antes: al guardar la factura quedan autorizadas.
 - Registrar pago es por línea. Recibo cuenta 0 y Nota de crédito resta (`signo_comprobante`).
-- El PDF va a la carpeta de Drive de quien factura. El mail se abre en la ventana de Administración para corregirlo y sale desde
-  administracion@ recién con «Enviar»: nunca se envía solo.
+- El PDF va a la carpeta de Drive de quien factura. El mail de la factura queda como borrador en Mails por enviar.
+- **Mails por enviar** (módulo del menú, `js/vistas/mails.js`): todo mail nace como borrador, agrupado por empresa y desarrollo, y sale
+  recién con «Enviar» en la ventana de revisión (`mailAdmin`, `js/cobro.js`). Factura, reclamo y aviso de pago (`via` 'admin') salen
+  desde administracion@ por el Puente, con CC, CCO, adjuntos y el PDF; los de Soporte (`via` 'cola') los manda el cartero.
+  Salen en el momento: «Creá tu contraseña», el blanqueo con PIN y los avisos internos al equipo.
 - Editar un cobro sin pagar: el mismo modal de Nueva factura, con una sola línea (`editar_cobro`). Uno pagado sólo se comenta.
 - Popups: el menú lateral y los botones Atrás y Adelante los cierran y navegan (`cerrarModales`); con cambios sin guardar, preguntan antes.
   Todo popup nuevo se arma con `armarModal` y `openM`; si aplica en vivo, define `alDescartar` para deshacer.
@@ -184,6 +213,15 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Política económica y Funcionalidades: sólo Sebas y Vicky (`es_revisor_fun`). Valores de mercado es una sección de Política
   económica; «Actualizar» propone con Gemini y no guarda hasta revisar (sólo Vicky).
 - Funcionalidades: lo que tiene cada proyecto, con los estados de la Política; referencia a USD 40 × TC de la venta (o de hoy si no se vendió).
+  El análisis (`minuta.analisis`) sale de `fun_horas`: referencia = horas × hora + costos de terceros únicos (`analisis.terceros`);
+  «calza» = ±10 % contra lo vendido. Agente IA: base de 32 h desde cero, 18 h adaptación y 7 h evolución.
+- Catálogo de funcionalidades: sin repetidas. Las reemplazadas quedan inactivas con `reemplazado_por` y lo tildado pasa a la que queda.
+  Lo general es igual en Web App, Automatización, BI y Bot: capacitación (usuario final, operadores, administradores, grabación),
+  «Manual y documentación» (3 h) y dashboards bajo «Dashboard · Incluye dashboard»; BI entra por una sola pregunta. Las pruebas van
+  en la base del desarrollo. Infraestructura IT y Discovery tienen lo suyo y Consultoría no lo repite; Mantenimiento es el abono mensual
+  y Soporte, las horas sueltas. Lo que no está en el catálogo se agrega a mano en Funcionalidades.
+  Una funcionalidad nueva toma las horas de la misma en otro tipo, si existe. La base (`nivel = 'base'`, sugerida) arranca en Sí:
+  en BI es conexión, visualizaciones, validación y publicación. Red neuronal (`RN`) es un tipo más, con base de 48 h y lo común.
 - Simulador Costos Meta (`js/mensajeria.js`): calculadora y comparativa de canales, sólo en Herramientas. Pendientes: conectarlo al
   Cotizador y pasar el enlace público `simulador.html`, que sigue con `js/simulador.js`.
 - Tarifas por mensaje (`contrataciones`, Canales): se actualizan solas una vez por día con el ciclo del BCRA (`tarifas_fuentes`):
@@ -194,4 +232,3 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 **Pendientes**
 - Rechazar tarea (pospuesta).
 - Valores cotizados de D-0058 y D-0059: los pasa Vicky.
-- Catálogos de funcionalidades de Automatización y BI.
