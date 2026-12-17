@@ -640,7 +640,7 @@
       // Pausar se decide en el botón general del proyecto; acá sólo se reanuda lo que ya está pausado (06/11/2026)
       var iconos = (it.detenido && !p.detenido && can !== 'rechazada' && can !== 'finalizada' ? uiIb('e_play', 'Reanudar este desarrollo', '', 'data-pm="det-des" data-id="' + esc(it.id) + '"') : '') +
         (puedeRenovar(it) ? uiBtn('Renovar', 'repetir', 's', 'data-pm="ren-mant" data-id="' + esc(it.id) + '"') : '') +
-        (porAutorizar(p, it) ? uiBtn('Autorizar y facturar', 'factura', 'p', 'data-pm="aut-sop" data-id="' + esc(it.id) + '"') : '') +
+        (porAutorizar(p, it) ? uiBtn('Facturar', 'factura', 'p', 'data-pm="aut-sop" data-id="' + esc(it.id) + '"') : '') +
         (det ? '' : botonesDes(it, false, true));   // en la ficha sólo «No aceptar»: el resto se registra en el cronograma (01/12/2026)
       // Cuánto se pagó, a la vista en la fila (01/12/2026): Cobrado = lo depositado, sobre lo contratado
       var cs0 = (P.f.cobros || []).filter(function (c) { return c.desarrollo_id === it.id && c.deposito_fecha; }), cobrado0 = cs0.reduce(function (a, c) { return a + (Number(c.monto_ars) || 0); }, 0);

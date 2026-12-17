@@ -218,7 +218,7 @@
            (rs.indexOf(yo()) >= 0 ? '<button class="btn bg sm" data-fta="caja" data-caja="ftv-del">' + ico('flecha') + ' Delegar</button>' : '') +
            '<button class="btn bg sm" data-fta="caja" data-caja="ftv-pos">' + ico('reloj') + ' Postergar</button>';
       if (!fact && /ipc/i.test(t.title + ' ' + t.alert_type) && item0)   // 03/12/2026: el ajuste ya no abre el CRM viejo
-        a += '<button class="btn bg sm" data-fta="aj-ipc" data-id="' + esc(item0) + '">' + ico('editar') + ' Ajustar por IPC</button>';
+        a += '<button class="btn bg sm" data-fta="aj-ipc" data-id="' + esc(item0) + '">' + ico('editar') + ' Actualizar IPC</button>';
     } else if (!t.closed && rs.indexOf(yo()) >= 0) {
       a += '<button class="btn bp sm" data-fta="caja" data-caja="ftv-fin">' + ico('check') + ' Finalizar</button>' +
            '<button class="btn bg sm" data-fta="caja" data-caja="ftv-del">' + ico('flecha') + ' Delegar</button>' +

@@ -3,7 +3,7 @@
    ──────────────────────────────────────────────────────────────────────
    Una sola bandeja para todos los mails: Soporte, Facturación, reclamos y avisos de pago.
    Ninguno sale solo: «Revisar» abre la ventana de mail (mailAdmin, js/cobro.js) con
-   Descartar y Enviar. Agrupados por empresa y, dentro, por desarrollo (mails_revisar).
+   Descartar y Enviar; «Descartar» también está en cada fila. Agrupados por empresa y, dentro, por desarrollo (mails_revisar).
    Salen en el momento, sin pasar por acá: «Creá tu contraseña», el blanqueo con PIN
    y los avisos internos al equipo.
    El número del menú es MAILS_N (lo pinta pintarBarra en js/app.js).
@@ -30,7 +30,7 @@ var MAILS_N = 0;
             return '<tr><td>' + esc(m.desarrollo || '—') + '</td><td>' + esc(ORIGEN[m.tipo] || m.tipo || 'Mail') + '</td><td>' + esc(m.para || '—') + '</td>' +
               '<td>' + esc(m.asunto) + (m.error ? '<div class="u-c-rd u-s11">No salió: ' + esc(m.error) + '</div>' : '') + '</td><td>' + esc(m.de || '—') + '</td>' +
               '<td class="u-tr"><span class="ui-num">' + esc(ff(m.creado)) + '</span></td>' +
-              '<td class="u-tr">' + uiBtn('Revisar', 'mail', 's', 'data-mrev="' + m.id + '"') + '</td></tr>';
+              '<td class="u-tr u-nw">' + uiBtn('Descartar', 'cerrar', 's', 'data-mdes="' + m.id + '"') + ' ' + uiBtn('Revisar', 'mail', 's', 'data-mrev="' + m.id + '"') + '</td></tr>';
           }).join('') + '</tbody></table>');
       }).join(''));
   }
@@ -38,9 +38,11 @@ var MAILS_N = 0;
     await abrirModulo(el, { id: 'mails', cargado: function () { return !!M.d; }, cargar: cargar, pintar: function () { pintar(el); },
       firma: function () { return JSON.stringify(M.d); }, forzar: op && op.forzar });
     el.onclick = function (ev) {
-      var b = ev.target.closest('[data-mrev]'); if (!b) return;
-      var m = M.d.find(function (x) { return String(x.id) === b.getAttribute('data-mrev'); }); if (!m) return;
-      window.mailAdmin(Object.assign({}, m, { onFin: async function () { await cargar(); if (_montado === 'mails') pintar(el); } }));
+      var b = ev.target.closest('[data-mrev],[data-mdes]'); if (!b) return;
+      var id = b.getAttribute('data-mrev') || b.getAttribute('data-mdes'), m = M.d.find(function (x) { return String(x.id) === id; }); if (!m) return;
+      var fin = async function () { await cargar(); if (_montado === 'mails') pintar(el); };
+      if (b.hasAttribute('data-mdes')) return window.mailDescartar(m, fin);
+      window.mailAdmin(Object.assign({}, m, { onFin: fin }));
     };
   };
   VISTAS.mails.precargar = cargar;

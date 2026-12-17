@@ -123,7 +123,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 
 **General**
 - Las palabras son **proyecto** y **desarrollo**; «solución» ya no se usa. En pantalla, «Rechazado» se lee «No aceptado».
-- Importes sin decimales en la app. Un solo tipo de cambio: BCRA.
+- Pesos sin decimales en la app; USD siempre con dos (`fmt`, `uiMonto`). Un solo tipo de cambio: BCRA.
 - Tablas: un clic en el título ordena A-Z y otro Z-A (`js/orden.js`). Fechas alineadas a la derecha.
 - Deshacer (`js/deshacer.js`): 5 minutos, sólo quien hizo la acción. Cubre Registrar pago, Arrancar, cambio de estado de un desarrollo, Aprobar y Autorizar soporte.
 - La clave de Gemini no llega al navegador.
@@ -190,7 +190,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
   van al final, línea por línea, y no se muestran con IA. Aprobado sin arrancar no aparece: se factura al iniciar.
   Sólo lista clientes y proyectos con saldo a facturar, abono vigente o factura sin cobrar; la nota de crédito, también lo ya facturado.
 - Un abono sin cargar sigue pendiente aunque cambie el mes. La cuota que se muestra es la cargada en el cobro.
-- Horas de soporte sin MMR que las cubra: al cerrar el ticket nace la línea en Nuevo, debajo de su desarrollo. «Autorizar y facturar»
+- Horas de soporte sin MMR que las cubra: al cerrar el ticket nace la línea en Nuevo, debajo de su desarrollo. «Facturar»
   (Dashboard › Facturación o el proyecto) la pasa a Finalizado y abre Nueva factura (`autorizar_soporte`), sin reabrir el proyecto.
   También se eligen en Nueva factura sin autorizar antes: al guardar la factura quedan autorizadas.
 - Registrar pago es por línea. Recibo cuenta 0 y Nota de crédito resta (`signo_comprobante`).
@@ -201,6 +201,8 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
   Salen en el momento: «Creá tu contraseña», el blanqueo con PIN y los avisos internos al equipo.
 - Facturación: en Toca facturar, Sin alerta y Próximas se tildan líneas de una misma empresa y «Facturar juntas» abre Nueva factura con
   todas (un solo comprobante, una fila por desarrollo). Soporte por autorizar sigue de a una.
+- Un nombre por acción: Facturar · Actualizar IPC · Registrar pago · Transferir a socio · Pagar proveedor. El botón, la ventana y su confirmación dicen lo mismo.
+- Facturación: «Total cobrado» suma sólo lo depositado o transferido; lo demás va en «Sin depósito».
 - Editar un cobro sin pagar: el mismo modal de Nueva factura, con una sola línea (`editar_cobro`). Uno pagado sólo se comenta.
 - Popups: el menú lateral y los botones Atrás y Adelante los cierran y navegan (`cerrarModales`); con cambios sin guardar, preguntan antes.
   Todo popup nuevo se arma con `armarModal` y `openM`; si aplica en vivo, define `alDescartar` para deshacer.

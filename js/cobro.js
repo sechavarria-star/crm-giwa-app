@@ -35,9 +35,15 @@ async function leerFactura(archivo, conEmisor) {
   var mime = archivo.type || (/\.pdf$/i.test(archivo.name) ? 'application/pdf' : /\.png$/i.test(archivo.name) ? 'image/png' : 'image/jpeg');
   // Gemini desde la base (factura_leer_pedir, 02/12/2026): lee; acá se ordena y se valida
   var b64 = await _base64(archivo), j;
-  for (var vez = 1; ; vez++) {   // Gemini saturado (503) es pasajero: se prueba hasta tres veces (10/12/2026)
-    try { j = (await geminiBase('factura_leer_pedir', { b64: b64, mime: mime })).json; break; }
-    catch (e) { if (vez > 2 || !/respondi[oó] 50\d/i.test(e.message)) throw /respondi[oó] 50\d/i.test(e.message) ? new Error('La lectura con IA está saturada: probá de nuevo en unos minutos') : e; await new Promise(function (ok) { setTimeout(ok, vez * 2000); }); }
+  // Gemini saturado (503) o sin respuesta (la base corta a los 30 s): se reintenta con el modelo de respaldo, hasta tres veces (15/12/2026)
+  var sat = /respondi[oó] (50\d|timeout)|tard[oó] demasiado|no respondi[oó]/i, t0 = Date.now();
+  for (var vez = 1; ; vez++) {
+    try { j = (await geminiBase('factura_leer_pedir', { b64: b64, mime: mime, respaldo: vez > 1 }, 40)).json; break; }
+    catch (e) {
+      if (!sat.test(e.message)) throw e;
+      if (vez > 2 || Date.now() - t0 > 45000) throw new Error('La lectura con IA está saturada: probá de nuevo en unos minutos o cargala a mano');
+      await new Promise(function (ok) { setTimeout(ok, vez * 2000); });
+    }
   }
   if (!j) throw new Error('No se pudo leer la factura: probá de nuevo o cargala a mano');
   var L = fcValidar(j), d = L.datos, cargada = false;
@@ -514,7 +520,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
   // Horas de soporte ya hechas (10/12/2026): se autorizan y se abre Nueva factura con su línea. x: { id, titulo, monto }
   window.autorizarSoporte = async function (x, alGuardar) {
     var m = '$ ' + Number(x.monto || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    if (!(await ask('«' + x.titulo + '» por ' + m + ' queda autorizado y se abre Nueva factura. El proyecto no se reabre.', 'Autorizar y facturar', { ok: 'Autorizar' }))) return;
+    if (!(await ask('«' + x.titulo + '» por ' + m + ' queda autorizado y se abre Nueva factura. El proyecto no se reabre.', 'Facturar soporte', { ok: 'Facturar' }))) return;
     var r; await conDeshacer('Autorizar soporte', 'desarrollos', [x.id], async function () { r = await db().rpc('autorizar_soporte', { did: x.id }); return !r.error; });
     if (r.error) return toast(r.error.message, 'err');
     toast('Soporte autorizado', 'ok'); await alGuardar();
@@ -525,19 +531,22 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     var m = armarModal('m-cobro-ia', 'Carga con IA', '<div class="cb-adj cb-adj-g" id="ci-z"></div>', '<button class="btn bg" data-cerrar="m-cobro-ia">Cancelar</button>');
     var z = $('ci-z'), vez = C.vezIA = (C.vezIA || 0) + 1, leyendo = false;
     var vivo = function () { return vez === C.vezIA && m.classList.contains('open'); };   // se cerró mientras leía: no abre nada
+    var aMano = '<div class="cb-adj-ac"><button type="button" class="btn bg sm" id="ci-m">Cargar a mano con este archivo</button></div>';   // también mientras lee (15/12/2026)
+    async function manual(f) { closeM('m-cobro-ia'); if (await abrir('factura', {}, Object.assign({}, opts, { manual: true }))) elegirPdf(f); }
     function pedir(error, f) {
       leyendo = false;
       z.innerHTML = (error ? '<div class="ui-p-pendiente">' + esc(error) + '</div>' : '') + '<div>Arrastrá la factura acá</div><div class="u-s11">PDF, JPG o PNG</div>' +
         '<input type="file" id="ci-file" class="ui-arch-inp" accept="' + FC_ACEPTA + '" hidden><div class="cb-adj-ac"><button type="button" class="btn bp sm" id="ci-b">' + (error ? 'Elegir otro archivo' : 'Elegir archivo') + '</button>' +
-        (f ? '<button type="button" class="btn bg sm" id="ci-m">Cargar a mano con este archivo</button>' : '') + '</div>';
+        '</div>' + (f ? aMano : '');
       $('ci-b').onclick = function () { $('ci-file').click(); };
       $('ci-file').onchange = function () { leer(this.files[0]); };
-      if (f) $('ci-m').onclick = async function () { closeM('m-cobro-ia'); if (await abrir('factura', {}, Object.assign({}, opts, { manual: true }))) elegirPdf(f); };
+      if (f) $('ci-m').onclick = function () { manual(f); };
     }
     async function leer(f) {
       if (!f || leyendo) return;
       if (!fcArchivoOk(f)) return toast('Tiene que ser un PDF o una imagen (JPG, PNG)', 'err');
-      leyendo = true; delete m.dataset.sucio; z.innerHTML = '<div class="spin"></div><div>Leyendo ' + esc(f.name) + '…</div>';
+      leyendo = true; delete m.dataset.sucio; z.innerHTML = '<div class="spin"></div><div>Leyendo ' + esc(f.name) + '…</div><div class="u-s11">Suele tardar unos segundos. Si la IA está saturada, puede llegar a un minuto.</div>' + aMano;
+      $('ci-m').onclick = function () { manual(f); };
       var L;
       try { L = await leerFactura(f, false); } catch (e) { if (vivo()) pedir(e.message, f); return; }
       if (!vivo()) return;
@@ -674,6 +683,13 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     l.innerHTML = (MA.pdf ? '<div class="ui-linea"><span class="ui-f1">' + ico('documento') + ' ' + esc(MA.pdf) + '</span><span class="ui-nota-t">factura</span></div>' : '') +
       MA.adj.map(function (a, k) { return '<div class="ui-linea"><span class="ui-f1">' + ico('clip') + ' ' + esc(a.nombre) + '</span><button type="button" class="ui-ib" data-ma-quitar="' + k + '" data-tip="Quitar" aria-label="Quitar ' + esc(a.nombre) + '">' + ico('cerrar') + '</button></div>'; }).join('');
   }
+  // Descartar: desde la ventana o desde la fila de Mails por enviar (15/12/2026)
+  window.mailDescartar = async function (o, fin) {
+    if (!(await ask('«' + (o.asunto || 'Sin asunto') + '» para ' + (o.para || '—') + ' no se manda.', '¿Descartar el mail?', { ok: 'Descartar' }))) return;
+    var r = await db().rpc('soporte_mail_descartar', { mid: o.id });
+    if (r.error) return toast(r.error.message, 'err');
+    toast('Descartado', 'ok'); fin();
+  };
   window.mailAdmin = function (o) {
     MA = { adj: [], pdf: o.pdf_id ? (o.pdf_nombre || 'Factura.pdf') : '', pdf_id: o.pdf_id || '' };
     var admin = o.via === 'admin', fin = function () { closeM('m-madmin'); if (o.onFin) o.onFin(); };
@@ -737,12 +753,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       } catch (er) { toast(er.message, 'err'); }
       b.disabled = false;
     };
-    document.getElementById('ma-no').onclick = async function () {
-      if (!(await ask('Este mail no se manda.', '¿Descartar el mail?', { ok: 'Descartar' }))) return;
-      var r = await db().rpc('soporte_mail_descartar', { mid: o.id });
-      if (r.error) return toast(r.error.message, 'err');
-      fin(); toast('Descartado', 'ok');
-    };
+    document.getElementById('ma-no').onclick = function () { mailDescartar(o, fin); };
     openM('m-madmin');
   };
 })();
@@ -766,11 +777,11 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
   }
   window.abrirAjusteIPC = function (o) {
     A = { o: o || {}, r: null, sel: {}, ed: {} };
-    armarModal('m-aj', 'Ajuste por IPC',
+    armarModal('m-aj', 'Actualizar IPC',
       '<div class="g2"><div class="fg"><label class="fl ft-lbl" for="aj-desde">Desde</label><input class="fc ui-num" type="month" id="aj-desde"></div>' +
         '<div class="fg"><label class="fl ft-lbl" for="aj-hasta">Hasta</label><input class="fc ui-num" type="month" id="aj-hasta"></div></div>' +
       '<div class="ft-info u-mb10" id="aj-info"></div><div class="u-ovx" id="aj-tabla"><div class="loading"><div class="spin"></div></div></div>',
-      '<span class="ft-info u-f1" id="aj-pie"></span><button class="btn bg" data-cerrar="m-aj">Cancelar</button><button class="btn bp" id="aj-ok">Aplicar</button>', 'md-xl');
+      '<span class="ft-info u-f1" id="aj-pie"></span><button class="btn bg" data-cerrar="m-aj">Cancelar</button><button class="btn bp" id="aj-ok">Actualizar IPC</button>', 'md-xl');
     $('aj-desde').onchange = $('aj-hasta').onchange = function () { calcular(false); };
     $('aj-tabla').onchange = cambio;
     $('aj-ok').onclick = aplicar;
@@ -836,7 +847,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       var f = fila(x); return { id: x.id, monto: dos(f.monto), vh: dos(f.vh), pct: Math.round(f.pct * 100) / 100, desde: $('aj-desde').value || x.desde || '' };
     });
     if (!filas.length) return toast('Tildá al menos un desarrollo', 'err');
-    if (!(await ask('Se ' + (filas.length === 1 ? 'ajusta 1 desarrollo' : 'ajustan ' + filas.length + ' desarrollos') + ' hasta ' + mes(hasta) + '.', 'Ajuste por IPC', { ok: 'Aplicar' }))) return;
+    if (!(await ask('Se ' + (filas.length === 1 ? 'ajusta 1 desarrollo' : 'ajustan ' + filas.length + ' desarrollos') + ' hasta ' + mes(hasta) + '.', 'Actualizar IPC', { ok: 'Actualizar IPC' }))) return;
     var b = $('aj-ok'); b.disabled = true;
     var r = await db().rpc('ipc_aplicar', { p: { filas: filas, hasta: hasta, alerta_id: A.o.alerta_id || '' } });
     if (r.error) { b.disabled = false; return toast(r.error.message, 'err'); }
