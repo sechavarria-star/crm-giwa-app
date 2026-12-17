@@ -22,7 +22,7 @@ var MODULOS = [
   { id: 'clientes', nombre: 'Clientes',       ico: 'personas', listo: true },   // Empresas y Contactos son pestañas adentro (29/10/2026)
   { id: 'pm',       nombre: 'Proyectos',      ico: 'tablero',  listo: true },   // Proyectos | Seguimiento son pestañas adentro (02/11/2026)
   { id: 'soporte',  nombre: 'Soporte',        ico: 'chat',     listo: true,     // el equipo; el cliente entra por su portal (06/11/2026)
-    subs: [['tickets', 'Tickets'], ['tablero', 'Tablero'], ['reportes', 'Reportes'], ['accesos', 'Accesos al portal']] },
+    subs: [['tickets', 'Tickets'], ['mensual', 'Mensual']] },
   { id: 'mails',    nombre: 'Mails por enviar', ico: 'mail',   listo: true },   // una sola bandeja para todos los mails (11/12/2026)
   { id: 'cot',      nombre: 'Cotizador',      ico: 'lista',    listo: true },   // Nuevo proyecto y Borradores (03/11/2026)
   { id: 'pweb',     nombre: 'Presupuestos web', ico: 'documento', listo: true },   // pedidos del cotizador de la web (14/12/2026)

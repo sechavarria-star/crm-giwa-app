@@ -153,6 +153,9 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
   de alerta, no el texto. Menciones: sólo las no leídas; salen con el check, no al abrirlas. Cada uno ve las alertas que tiene asignadas.
 - Reunión mensual de mantenimiento: una por cliente, a cargo de Diego y visible para los tres. Si llega la fecha de la siguiente sin hacerse,
   queda un ticket interno cerrado en Soporte (`reuniones_no_hechas`), que el cliente no ve en su portal.
+- Soporte son dos pantallas: **Tickets** («Para aprobar» arriba; tickets por empresa) y **Mensual** (por MMR: horas, reunión tildada por
+  empresa en `soporte_reuniones`, y reporte). «Subir reporte» cierra los tickets elegidos y deja su mail en Mails por enviar; el cliente
+  ve el reporte recién al aprobar ese mail (trigger `reporte_aprobado`). Ayuda: la del cliente en `js/ayuda-soporte.js`, la del equipo en `soporte.js`.
 - «Cargar gastos del mes»: uno solo abierto; el del mes nuevo le corre la fecha.
 
 **Proyectos**

@@ -12,11 +12,12 @@
    Los archivos van al bucket privado «soporte»: <empresa>/<ticket>/<archivo>.
 
    Etapa 3a (06/11/2026): lista, ficha, responder, resolver y nuevo ticket.
-   Etapa 3b: Tablero por período (v_soporte_cuentas_mes): horas del mantenimiento,
-   facturables y sin cargo por desarrollo. Desde 03/12/2026 la línea a facturar se crea sola al cerrar
-   un ticket Facturable (trigger linea_al_cerrar); acá sólo se desmarca lo marcado antes.
-   Etapa 3c: Reportes al cliente (soporte_guardar_reporte, soporte_publicar_reporte,
-   soporte_borrar_reporte, soporte_horas_reporte). Un borrador nunca llega al cliente.
+   Dos pantallas (17/12/2026): Tickets (lo que hay para aprobar y los tickets agrupados por empresa) y
+   Mensual (por cada MMR: horas, reunión y reporte del mes; absorbe el Tablero y los Reportes).
+   La línea a facturar se crea sola al cerrar un ticket Facturable (trigger linea_al_cerrar).
+   «Subir reporte» (soporte_guardar_reporte + soporte_publicar_reporte): cierra los tickets elegidos y deja su mail
+   en Mails por enviar; el cliente lo ve recién cuando ese mail se aprueba.
+   Accesos y Ayuda son botones de la cabecera.
    Etapa 3d: Accesos al portal: empresas habilitadas (soporte_guardar_empresa) y qué mails
    entran (soporte_acceso). Entra sólo quien se habilita a mano.
    Etapa 5: «Crear usuario» llama a la Edge Function soporte-invitar (crea el usuario de
@@ -27,10 +28,11 @@
    Los borradores se revisan en el módulo Mails por enviar (js/vistas/mails.js).
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
-  var S = { d: null, sub: 'tickets', filtro: 'abiertos', emp: '', resp: '', busca: '', t: null, per: new Date().toISOString().slice(0, 7) };
-  var SUBS = ['tickets', 'tablero', 'reportes', 'accesos'];
+  var S = { d: null, sub: 'tickets', filtro: 'activos', emp: '', resp: '', busca: '', t: null, per: _hoyLocal().slice(0, 7), abre: {} };
+  var SUBS = ['tickets', 'mensual', 'accesos'], VIEJAS = { tablero: 'mensual', reportes: 'mensual' };   // los links viejos siguen andando
   var PORTAL_URL = 'https://crm.giwa-ia.com/soporte/';
-  var FILTROS = [['abiertos', 'Abiertos'], ['Nuevo', 'Nuevos'], ['En proceso', 'En proceso'], ['Cerrado', 'Cerrados'], ['todos', 'Todos']];
+  var FILTROS = [['activos', 'Activos'], ['Cerrado', 'Cerrados'], ['todos', 'Todos']];
+  var MENSUAL = 'Mantenimiento mensual', GESTION = 'Gestión de tickets';
   // Estado del ticket (automático desde 03/12/2026): Nuevo → En proceso → Cerrado; colores en UI_EST_TK (ui.js)
   // El estado del ticket con el mismo color en todas las pantallas (Hoy, ficha del proyecto, Soporte) · 02/12/2026
   window.sopEstado = function (e) { return uiEstTicket(e); };
@@ -67,73 +69,129 @@
       db().from('soporte_reportes').select('id,empresa_id,desarrollo_id,periodo,tipo,titulo,estado,publicado,enviado_a,actualizado').order('periodo', { ascending: false, nullsFirst: false }).order('creado', { ascending: false }),
       db().from('soporte_empresas').select('*'),
       db().from('soporte_accesos').select('*').order('mail'),
-      db().from('v_soporte_desarrollos').select('empresa_id,estado_id,cupo_horas,es_mantenimiento,vigente').eq('ganado', true)
+      db().from('v_soporte_desarrollos').select('id,titulo,mant_de,empresa_id,estado_id,cupo_horas,es_mantenimiento,vigente').eq('ganado', true),
+      db().from('v_soporte_por_autorizar').select('*').order('orden'),
+      db().from('soporte_reuniones').select('empresa_id,mes,fecha,usuario'),
+      db().from('soporte_adjuntos').select('id,reporte_id,nombre,ruta,drive_id').not('reporte_id', 'is', null).order('id'),
+      db().rpc('soporte_por_aprobar')
     ]);
     var err = r.find(function (x) { return x.error; }); if (err) throw new Error(err.error.message);
     S.d = { tk: r[0].data, emps: r[1].data, usu: r[2].data.filter(function (u) { return u.activo !== false; }), cons: r[3].data,
-            cfg: r[4].data.reduce(function (o, c) { o[c.clave] = c.valor; return o; }, {}), cm: r[5].data, rep: r[6].data, se: r[7].data, acc: r[8].data, gan: r[9].data, mm: r[9].data.filter(function (x) { return x.es_mantenimiento && x.vigente; }) };
+            cfg: r[4].data.reduce(function (o, c) { o[c.clave] = c.valor; return o; }, {}), cm: r[5].data, rep: r[6].data, se: r[7].data, acc: r[8].data, gan: r[9].data, mm: r[9].data.filter(function (x) { return x.es_mantenimiento && x.vigente; }),
+            aut: r[10].data, reu: r[11].data, radj: r[12].data, apr: r[13].data || { mails: 0, reportes: [] } };
   }
 
   // ── la lista ─────────────────────────────────────────────────
   function filtrados() {
     var q = S.busca;
     return S.d.tk.filter(function (t) {
-      if (S.filtro === 'abiertos' ? t.cerrado : (S.filtro !== 'todos' && t.estado !== S.filtro)) return false;
-      if (S.emp && t.empresa_id !== S.emp) return false;
+      if (S.filtro === 'activos' ? t.cerrado : (S.filtro !== 'todos' && t.estado !== S.filtro)) return false;
       if (S.resp && String(t.responsable || '').toLowerCase() !== S.resp) return false;
       return !q || [t.id, t.titulo, t.empresa_nombre, t.desarrollo_titulo, t.solicitante].join(' ').toLowerCase().indexOf(q) >= 0;
     });
   }
+  // Un ticket cerrado no se cotiza: la clasificación «A cotizar» sólo se muestra mientras está abierto
+  function chipCla(t) { return t.cerrado && t.clasificacion === 'A cotizar' ? '<span class="u-c-mt">—</span>' : chip(t.clasificacion, COL_CLA); }
+  // Lo que espera una decisión: horas de soporte por autorizar y mails de Soporte sin aprobar. Siempre a la vista.
+  function htmlAprobar() {
+    var A = S.d.aut, m = N(S.d.apr.mails);
+    return '<div class="sec">Para aprobar</div>' + (!A.length && !m ? '<div class="ui-nota-t u-mb12">Nada por ahora: ni horas de soporte ni mails.</div>' :
+      '<div class="u-mb12">' + A.map(function (x) {
+        return '<div class="ui-linea"><span class="ui-f1">' + esc(x.titulo) + ' <span class="ui-nota-t">· ' + esc([x.empresa, x.proyecto].filter(Boolean).join(' · ')) + '</span></span>' +
+          '<span class="m">' + hs(x.horas) + '</span><span class="m ui-p-pendiente">' + fmt(x.monto) + '</span>' + uiBtn('Autorizar y facturar', 'factura', 's', 'data-saut="' + esc(x.item_id) + '"') + '</div>';
+      }).join('') + (m ? '<div class="ui-linea"><span class="ui-f1"><span class="m">' + m + '</span> ' + (m === 1 ? 'mail de Soporte espera' : 'mails de Soporte esperan') + ' tu aprobación</span><a class="btn bg sm" href="#/mails">' + ico('mail') + ' Revisar</a></div>' : '') + '</div>');
+  }
   function htmlLista() {
     var A = S.d.tk.filter(function (t) { return !t.cerrado; });
-    var mes = new Date().toISOString().slice(0, 7);
     var kpis = '<div class="ui-kpis">' +
-      uiKpi('Abiertos', String(A.length), 'principal', '', '', 'Tickets sin resolver') +
+      uiKpi('Activos', String(A.length), 'principal', '', '', 'Tickets sin resolver') +
       uiKpi('Sin responder', String(A.filter(function (t) { return t.estado === 'Nuevo'; }).length), 'p-pendiente', '', '', 'Tickets nuevos: nadie de GIWA respondió todavía') +
-      uiKpi('A cotizar', String(A.filter(function (t) { return t.clasificacion === 'A cotizar'; }).length), 'p-neutro', '', '', 'Pedidos de algo nuevo: tienen su tarea de cotización') +
+      uiKpi('A cotizar', String(A.filter(function (t) { return t.clasificacion === 'A cotizar'; }).length), 'p-neutro', '', '', 'Pedidos de algo nuevo, todavía abiertos: tienen su tarea de cotización') +
       '</div>';
     var fil = '<div class="ui-tabs" role="group" aria-label="Estado">' + FILTROS.map(function (f) {
       return '<button class="ui-tab' + (S.filtro === f[0] ? ' on' : '') + '" data-sfil="' + esc(f[0]) + '">' + esc(f[1]) + '</button>'; }).join('') + '</div>' +
-      '<div class="u-row8 u-mb8"><select class="fc u-wauto" id="sop-emp" aria-label="Empresa">' + opts(S.d.emps.filter(function (e) { return e.id === S.emp || S.d.tk.some(function (t) { return t.empresa_id === e.id; }); }).map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Todas las empresas') + '</select>' +
-      '<select class="fc u-wauto" id="sop-resp" aria-label="Responsable">' + opts(S.d.usu.map(function (u) { return [String(u.mail).toLowerCase(), u.nombre]; }), S.resp, 'Cualquier responsable') + '</select></div>';
-    var L = filtrados();
-    if (!L.length) return kpis + fil + '<div class="empty">Ningún ticket con este filtro.</div>';
-    var hoy = _hoyLocal();
-    return kpis + fil + '<div class="card card-tabla u-p0 u-ovx"><table class="tbl sop-tbl"><thead><tr><th>Ticket</th><th>Empresa</th><th>Pedido</th><th>Clasificación</th>' +
-      '<th>Prioridad</th><th>Estado</th><th class="u-tr">Horas</th><th class="u-tr">Actualizado</th><th></th></tr></thead><tbody>' + L.map(function (t) {
-        var vencido = t.vence && !t.cerrado && t.vence < hoy;
-        return '<tr><td class="m">' + esc(t.id) + '</td><td>' + esc(t.empresa_nombre || t.empresa_id) + '</td>' +
-          '<td><div class="u-fw6">' + esc(t.titulo) + '</div><div class="u-s11-mt">' + esc([t.desarrollo_titulo || 'Sin desarrollo', t.tipo, nombre(t.responsable)].filter(Boolean).join(' · ')) +
-            (vencido ? ' · <span class="u-c-rd">venció ' + esc(ff(t.vence)) + '</span>' : '') + '</div></td>' +
-          '<td>' + chip(t.clasificacion, COL_CLA) + '</td><td class="' + (t.prioridad === 'Alta' ? 'u-fw6' : 'u-c-mt') + '">' + esc(t.prioridad) + '</td>' +
-          '<td>' + uiEstTicket(t.estado) + '</td><td class="m u-tr">' + hs(t.horas) + '</td><td class="m u-tr">' + esc(ff(t.actualizado)) + '</td>' +
-          '<td class="u-tr">' + uiIb('abrir', 'Abrir el ticket', '', 'data-sver="' + esc(t.id) + '"') + '</td></tr>';
-      }).join('') + '</tbody></table></div><div class="u-s11-mt u-mt6">' + L.length + ' ticket' + (L.length === 1 ? '' : 's') + '.</div>';
+      '<div class="u-row8 u-mb8"><select class="fc u-wauto" id="sop-resp" aria-label="Responsable">' + opts(S.d.usu.map(function (u) { return [String(u.mail).toLowerCase(), u.nombre]; }), S.resp, 'Cualquier responsable') + '</select></div>';
+    var L = filtrados(), G = [], hoy = _hoyLocal();
+    if (!L.length) return htmlAprobar() + kpis + fil + '<div class="empty">' + (S.filtro === 'activos' && !S.busca && !S.resp ? 'No hay tickets activos.' : 'Ningún ticket con este filtro.') + '</div>';
+    L.forEach(function (t) { var g = G.find(function (x) { return x.id === t.empresa_id; }); if (!g) G.push(g = { id: t.empresa_id, n: t.empresa_nombre || t.empresa_id, L: [] }); g.L.push(t); });
+    G.sort(function (a, b) { return a.n.localeCompare(b.n); });
+    return htmlAprobar() + kpis + fil + G.map(function (g) {
+      var em = S.d.emps.find(function (e) { return e.id === g.id; }) || {}, k = 'tk|' + S.filtro + '|' + g.id;
+      var cta = ['Nuevo', 'En proceso'].map(function (e) { var n = g.L.filter(function (t) { return t.estado === e; }).length; return n ? '<span class="ui-e-' + UI_EST_TK[e][0] + ' sop-cta"><span class="ui-num">' + n + '</span> ' + (e === 'Nuevo' ? (n === 1 ? 'nuevo' : 'nuevos') : 'en proceso') + '</span>' : ''; }).join('');
+      var open = S.abre[k] != null ? S.abre[k] : (S.filtro === 'activos' || !!S.busca || G.length === 1);
+      return uiDesp({ logo: uiLogo(g.n, em.logo), th: esc(g.n) + cta, n: g.L.length, open: open, attrs: 'data-sgr="' + esc(k) + '"' },
+        '<div class="u-ovx"><table class="tbl sop-tbl"><thead><tr><th>Ticket</th><th>Pedido y desarrollo</th><th>Estado</th><th>Clasificación</th><th>Responsable</th><th class="u-tr">Horas</th><th class="u-tr">Actualizado</th><th></th></tr></thead><tbody>' +
+        g.L.map(function (t) {
+          var vencido = t.vence && !t.cerrado && t.vence < hoy;
+          return '<tr><td class="m u-nowrap">' + uiPrioridad(t.prioridad) + esc(t.id) + '</td>' +
+            '<td><div>' + esc(t.titulo) + '</div><div class="sop-des">' + esc(t.desarrollo_titulo || 'Sin desarrollo') + (vencido ? ' · <span class="u-c-rd">venció <span class="m">' + esc(ff(t.vence)) + '</span></span>' : '') + '</div></td>' +
+            '<td>' + uiEstTicket(t.estado) + '</td><td>' + chipCla(t) + '</td><td>' + esc(t.responsable ? nombre(t.responsable) : '—') + '</td><td class="m u-tr">' + hs(t.horas) + '</td><td class="m u-tr">' + esc(ff(t.actualizado)) + '</td>' +
+            '<td class="u-tr">' + uiIb('abrir', 'Abrir el ticket', '', 'data-sver="' + esc(t.id) + '"') + '</td></tr>';
+        }).join('') + '</tbody></table></div>');
+    }).join('');
   }
   function pintar(el) {
     if (_montado !== 'soporte' || !el.querySelector('#sop-cuerpo')) return;
     marcarSub(S.sub);
     el.querySelector('#sop-q').hidden = S.sub !== 'tickets';
-    el.querySelector('#sop-cuerpo').innerHTML = S.sub === 'tablero' ? htmlTablero() : S.sub === 'reportes' ? htmlReportes() : S.sub === 'accesos' ? htmlAccesos() : htmlLista();
-    el.querySelector('#sop-nuevo').innerHTML = uiIco('mas') + (S.sub === 'reportes' ? 'Nuevo reporte' : 'Nuevo ticket');
+    el.querySelector('#sop-cuerpo').innerHTML = S.sub === 'mensual' ? htmlMensual() : S.sub === 'accesos' ? htmlAccesos() : htmlLista();
+    el.querySelector('#sop-nuevo').innerHTML = S.sub === 'mensual' ? uiIco('subir') + 'Subir reporte' : uiIco('mas') + 'Nuevo ticket';
     el.querySelector('#sop-nuevo').hidden = S.sub === 'accesos';
+    el.querySelector('#sop-acc').innerHTML = S.sub === 'accesos' ? uiIco('izquierda') + 'Volver a Tickets' : uiIco('candado') + 'Accesos al portal';
   }
 
 
-  // ── Tablero por período (_tableroApi_) ───────────────────────
+  // ── Mensual: lo que hay que hacer cada mes por cada MMR vigente (17/12/2026) ──
+  // Una fila por MMR; la reunión es una por empresa. El reporte está hecho cuando se aprueba su mail.
+  function reporteDe(m) {
+    var L = S.d.rep.filter(function (r) { return r.empresa_id === m.empresa_id && r.periodo === S.per && r.tipo === MENSUAL && (!r.desarrollo_id || r.desarrollo_id === m.id || (m.mant_de || []).indexOf(r.desarrollo_id) >= 0); });
+    return L.find(function (r) { return r.estado === 'Publicado'; }) || L[0] || null;
+  }
+  function estRep(r) {
+    return r.estado === 'Publicado' ? '<span class="ui-st ui-e-finalizado">' + uiIco('check') + 'Publicado</span>'
+      : S.d.apr.reportes.indexOf(r.id) >= 0 ? '<a class="ui-st ui-p-pendiente" href="#/mails">' + uiIco('mail') + 'Mail por aprobar</a>' : '<span class="ui-st ui-p-neutro">Borrador</span>';
+  }
+  function adjRep(id) { return S.d.radj.filter(function (a) { return a.reporte_id === id; }).map(adjHtml).join(''); }
+  function htmlMensual() {
+    var G = [], M = S.d.mm.filter(function (m) { return !S.emp || m.empresa_id === S.emp; });
+    M.forEach(function (m) { var g = G.find(function (x) { return x.id === m.empresa_id; }); if (!g) G.push(g = { id: m.empresa_id, n: empNom(m.empresa_id), L: [] }); g.L.push(m); });
+    G.sort(function (a, b) { return a.n.localeCompare(b.n); });
+    var reuDe = function (e) { return S.d.reu.find(function (x) { return x.empresa_id === e && x.mes === S.per; }); };
+    var conRep = M.filter(function (m) { var r = reporteDe(m); return r && r.estado === 'Publicado'; }).length, conReu = G.filter(function (g) { return reuDe(g.id); }).length;
+    var emps = S.d.emps.filter(function (e) { return e.id === S.emp || S.d.mm.some(function (m) { return m.empresa_id === e.id; }) || S.d.rep.some(function (r) { return r.empresa_id === e.id; }) || S.d.tk.some(function (t) { return t.empresa_id === e.id; }); });
+    var h = '<div class="u-row8 u-mb8"><label class="fl u-m0" for="sop-per">Mes</label><input class="fc u-wauto" type="month" id="sop-per" value="' + esc(S.per) + '">' +
+      '<select class="fc u-wauto" id="sop-emp" aria-label="Empresa">' + opts(emps.map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Todas las empresas') + '</select></div>' +
+      '<div class="ui-kpis">' + uiKpi('Reuniones hechas', conReu + ' de ' + G.length, conReu === G.length && G.length ? 'p-cobrado' : 'p-pendiente', '', '', 'Una por empresa con MMR vigente') +
+        uiKpi('Reportes enviados', conRep + ' de ' + M.length, conRep === M.length && M.length ? 'p-cobrado' : 'p-pendiente', '', '', 'Uno por MMR vigente: cuenta cuando se aprueba su mail') + '</div>';
+    h += !M.length ? '<div class="empty">No hay MMR vigentes con este filtro.</div>' :
+      '<div class="card card-tabla u-p0 u-ovx"><table class="tbl sop-tbl"><thead><tr><th>Empresa</th><th>Reunión</th><th>Mantenimiento</th><th class="u-tr">Horas</th><th>Reporte</th><th></th></tr></thead><tbody>' + G.map(function (g) {
+        var ru = reuDe(g.id), rs = ' rowspan="' + g.L.length + '"';
+        return g.L.map(function (m, i) {
+          var c = S.d.cm.find(function (x) { return x.cuenta_id === m.id && x.mes === S.per; }) || {}, r = reporteDe(m), cupo = N(m.cupo_horas), us = N(c.mant);
+          return '<tr>' + (i ? '' : '<td' + rs + '>' + esc(g.n) + '</td><td' + rs + '><label class="u-row6"><input type="checkbox" data-sreu="' + esc(g.id) + '"' + (ru ? ' checked' : '') + ' aria-label="Reunión de ' + esc(g.n) + '"> ' +
+              (ru ? '<span data-tip="' + esc('La tildó ' + nombre(ru.usuario)) + '">Hecha <span class="m">' + esc(ff(ru.fecha)) + '</span></span>' : '<span class="u-c-mt">Pendiente</span>') + '</label></td>') +
+            '<td>' + esc(m.titulo) + '</td><td class="m u-tr u-nowrap">' + (us ? hs(us) : '0 h') + (cupo ? ' de ' + hs(cupo) : '') + (N(c.excedente) ? '<div class="ui-p-pendiente">+' + hs(c.excedente) + '</div>' : '') + '</td>' +
+            '<td>' + (r ? estRep(r) + '<div class="sop-adjs">' + adjRep(r.id) + '</div>' : '<span class="u-c-mt">Pendiente</span>') + '</td>' +
+            '<td class="u-tr">' + (r ? uiIb('editar', 'Abrir el reporte', 'edi', 'data-srep="' + esc(r.id) + '"') : uiBtn('Subir reporte', 'subir', 's', 'data-ssub="' + esc(m.id) + '"')) + '</td></tr>';
+        }).join('');
+      }).join('') + '</tbody></table></div>';
+    var L = S.d.rep.filter(function (r) { return !S.emp || r.empresa_id === S.emp; });
+    return h + '<div class="u-mt10"></div>' + uiDesp({ ic: 'lineas', t: 'Horas y facturación de ' + nomMes(S.per), open: !!S.abre.horas, attrs: 'data-sgr="horas"' }, htmlHoras()) +
+      uiDesp({ ic: 'documento', t: 'Todos los reportes', n: L.length, open: !!S.abre.reps, attrs: 'data-sgr="reps"' }, htmlReportes(L));
+  }
+  // Horas por período: el detalle que antes era el Tablero
   // Las horas y el monto de cada desarrollo vienen hechos de v_soporte_cuentas_mes; acá sólo se suman las filas
   // que se ven (la empresa elegida) para los recuadros de arriba.
   function mesMas(m, n) { var p = m.split('-'), d = new Date(+p[0], +p[1] - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
   function nomMes(m) { var p = m.split('-'); return ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'][+p[1] - 1] + ' ' + p[0].slice(2); }
-  function htmlTablero() {
+  function htmlHoras() {
     var F = S.d.cm.filter(function (x) { return !S.emp || x.empresa_id === S.emp; });
     var delMes = function (m) { return F.filter(function (x) { return x.mes === m; }); };
     var suma = function (L, k) { return L.reduce(function (a, x) { return a + N(x[k]); }, 0); };
     var M = delMes(S.per), ant = delMes(mesMas(S.per, -1));
     var hMes = suma(M, 'mant') + suma(M, 'fact') + suma(M, 'gar'), hAnt = suma(ant, 'mant') + suma(ant, 'fact') + suma(ant, 'gar');
     var mants = M.filter(function (x) { return x.es_mantenimiento; }), cupo = suma(mants, 'cupo');
-    var empSel = '<select class="fc u-wauto" id="sop-emp" aria-label="Empresa">' + opts(S.d.emps.filter(function (e) { return e.id === S.emp || S.d.tk.some(function (t) { return t.empresa_id === e.id; }); }).map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Todas las empresas') + '</select>';
-    var h = '<div class="u-row8 u-mb8"><label class="fl u-m0" for="sop-per">Período</label><input class="fc u-wauto" type="month" id="sop-per" value="' + esc(S.per) + '">' + empSel + '</div>' +
+    var h =
       '<div class="ui-kpis">' +
         uiKpi('Horas del mes', hs(hMes), 'principal', 'mes anterior ' + hs(hAnt), '', 'Todas las horas cargadas con fecha de trabajo en el período') +
         uiKpi('Mantenimiento usado', cupo ? Math.round(suma(mants, 'mant') * 100 / cupo) + '%' : '—', 'p-abono', cupo ? hs(suma(mants, 'mant')) + ' de ' + hs(cupo) : 'sin mantenimientos con horas', '', 'Horas del mes contra las contratadas de cada mantenimiento') +
@@ -174,24 +232,32 @@
   }
   // ── Reportes al cliente (Reportes.gs) ─────────────────────────
   function empNom(id) { var e = S.d.emps.find(function (x) { return x.id === id; }); return e ? e.nombre : id; }
-  function htmlReportes() {
-    var L = S.d.rep.filter(function (r) { return !S.emp || r.empresa_id === S.emp; });
-    var fil = '<div class="u-row8 u-mb8"><select class="fc u-wauto" id="sop-emp" aria-label="Empresa">' + opts(S.d.emps.filter(function (e) { return e.id === S.emp || S.d.rep.some(function (r) { return r.empresa_id === e.id; }) || S.d.tk.some(function (t) { return t.empresa_id === e.id; }); }).map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Todas las empresas') + '</select>' +
-      '<span class="u-s11-mt">Lo que le mostramos al cliente de su mantenimiento. Un borrador no lo ve nadie de afuera.</span></div>';
-    if (!L.length) return fil + '<div class="empty">Todavía no hay reportes.</div>';
-    return fil + '<div class="card card-tabla u-p0 u-ovx"><table class="tbl"><thead><tr><th>Período</th><th>Empresa</th><th>Reporte</th><th>Estado</th><th class="u-tr">Publicado</th><th></th></tr></thead><tbody>' +
+  function htmlReportes(L) {
+    if (!L.length) return '<div class="empty">Todavía no hay reportes.</div>';
+    return '<div class="u-ovx"><table class="tbl"><thead><tr><th>Período</th><th>Empresa</th><th>Reporte</th><th>Tipo</th><th>Estado</th><th class="u-tr">Publicado</th><th></th></tr></thead><tbody>' +
       L.map(function (r) {
-        return '<tr><td class="m">' + esc(r.periodo ? uiPeriodo(r.periodo) : '—') + '</td><td>' + esc(empNom(r.empresa_id)) + '</td><td>' + esc(r.titulo || '') + '</td><td>' + (r.estado === 'Publicado' ? '<span class="ui-st ui-e-finalizado">Publicado</span>' : '<span class="ui-st ui-p-neutro">Borrador</span>') + '</td>' +
+        return '<tr><td class="m">' + esc(r.periodo ? uiPeriodo(r.periodo) : '—') + '</td><td>' + esc(empNom(r.empresa_id)) + '</td><td>' + esc(r.titulo || '') + '<div class="sop-adjs">' + adjRep(r.id) + '</div></td><td>' + esc(r.tipo || '—') + '</td><td>' + estRep(r) + '</td>' +
           '<td class="m u-tr">' + esc(r.publicado ? ff(r.publicado) : '') + '</td><td class="u-tr">' + uiIb('editar', 'Abrir el reporte', 'edi', 'data-srep="' + esc(r.id) + '"') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
-  async function abrirReporte(id) {
+  // El título se arma solo con el tipo y el mes; si lo escribieron a mano, no se toca
+  function tituloRep() { var p = v('sopr-per'); return v('sopr-tipo') === MENSUAL ? 'Mantenimiento' + (p ? ' · ' + uiPeriodo(p) : '') : v('sopr-tipo') === GESTION ? 'Tickets resueltos' + (p ? ' · ' + uiPeriodo(p) : '') : ''; }
+  function autoTitulo() { var i = $('sopr-titulo'), t = tituloRep(); if (i && t && (!i.value.trim() || i.value === S.r.auto)) { i.value = t; S.r.auto = t; } }
+  // A quién va: los que entran al portal; si no hay ninguno, los contactos con mail
+  function paraRep(emp) {
+    var A = S.d.acc.filter(function (a) { return a.empresa_id === emp && a.habilitado; }).map(function (a) { return a.mail; });
+    return (A.length ? A : S.d.cons.filter(function (c) { return c.empresa_id === emp && c.email; }).map(function (c) { return String(c.email).trim().toLowerCase(); })).join(', ');
+  }
+  async function abrirReporte(id, de) {
     var m = $('m-sopr');
-    if (!m) { m = document.createElement('div'); m.className = 'mo'; m.id = 'm-sopr'; document.body.appendChild(m); m.addEventListener('click', accionReporte); m.addEventListener('change', function (ev) { if (ev.target.id === 'sopr-emp') pintarReporteDeps(); }); }
-    m.innerHTML = '<div class="md md-xl"><div class="mh"><span class="mt2" id="sopr-tit">' + (id ? esc(id) : 'Nuevo reporte') + '</span><button class="btn bg sm btn-ico" data-tip="Cerrar" aria-label="Cerrar" data-cerrar="m-sopr">' + ico('cerrar') + '</button></div>' +
+    if (!m) { m = document.createElement('div'); m.className = 'mo'; m.id = 'm-sopr'; document.body.appendChild(m); m.addEventListener('click', accionReporte); m.addEventListener('change', function (ev) {
+      if (ev.target.id === 'sopr-emp') { $('sopr-para').value = paraRep(ev.target.value); pintarReporteDeps(); }
+      if (ev.target.id === 'sopr-tipo' || ev.target.id === 'sopr-per') autoTitulo();
+    }); }
+    m.innerHTML = '<div class="md md-xl"><div class="mh"><span class="mt2" id="sopr-tit">' + (id ? esc(id) : 'Subir reporte') + '</span><button class="btn bg sm btn-ico" data-tip="Cerrar" aria-label="Cerrar" data-cerrar="m-sopr">' + ico('cerrar') + '</button></div>' +
       '<div class="mb2" id="sopr-cuerpo"><div class="loading"><div class="spin"></div></div></div><div class="mf" id="sopr-pie"></div></div>';
     openM('m-sopr');
-    var r = { empresa_id: S.emp, periodo: S.per, tipo: 'Mantenimiento mensual', estado: 'Borrador' }, adj = [], tks = [], horas = null;
+    var r = Object.assign({ empresa_id: S.emp, periodo: S.per, tipo: MENSUAL, estado: 'Borrador' }, de || {}), adj = [], tks = [], horas = null;
     if (id) {
       var q = await Promise.all([db().from('soporte_reportes').select('*').eq('id', id).single(), db().from('soporte_adjuntos').select('*').eq('reporte_id', id).order('id'),
                                  db().from('soporte_reporte_tickets').select('ticket_id').eq('reporte_id', id), rpc('soporte_horas_reporte', { rid: id, con_montos: true })]);
@@ -199,17 +265,22 @@
       r = q[0].data; adj = q[1].data || []; tks = (q[2].data || []).map(function (x) { return x.ticket_id; }); horas = q[3];
     }
     S.r = { r: r, adj: adj, tks: tks, horas: horas };
-    var L = function (k) { return lista(k); }, ta = function (k, l, ph) { return '<div class="fg"><label class="fl" for="sopr-' + k + '">' + l + '</label><textarea class="fc" id="sopr-' + k + '" rows="4" placeholder="' + esc(ph || '') + '">' + esc(r[k] || '') + '</textarea></div>'; };
+    var ta = function (k, l, ph) { return '<div class="fg"><label class="fl" for="sopr-' + k + '">' + l + '</label><textarea class="fc" id="sopr-' + k + '" rows="3" placeholder="' + esc(ph || '') + '">' + esc(r[k] || '') + '</textarea></div>'; };
+    var tipos = [[MENSUAL, 'Mensual'], [GESTION, 'De gestión: cierra tickets']]; if (tipos.every(function (x) { return x[0] !== r.tipo; })) tipos.push(r.tipo);
+    var escrito = !!(r.resumen || r.hicimos || r.pendiente || r.revisamos);
     var izq = '<div class="g2"><div class="fg"><label class="fl" for="sopr-emp">Empresa <span class="req">*</span></label><select class="fc" id="sopr-emp"' + (id ? ' disabled' : '') + '>' + opts(S.d.emps.map(function (e) { return [e.id, e.nombre]; }), r.empresa_id, 'Elegí la empresa') + '</select></div>' +
         '<div class="fg"><label class="fl" for="sopr-des">Desarrollo</label><select class="fc" id="sopr-des"></select></div></div>' +
-      '<div class="g2"><div class="fg"><label class="fl" for="sopr-per">Período</label><input class="fc" type="month" id="sopr-per" value="' + esc(r.periodo || '') + '"></div>' +
-        '<div class="fg"><label class="fl">&nbsp;</label><label class="u-row6"><input type="checkbox" id="sopr-hs"' + (r.incluir_horas ? ' checked' : '') + '> Mostrar el consumo de horas del mes</label></div></div>' +
-      '<div class="fg"><label class="fl" for="sopr-titulo">Título <span class="req">*</span></label><input class="fc" id="sopr-titulo" maxlength="200" value="' + esc(r.titulo || '') + '"></div>' +
-      ta('resumen', 'Resumen', 'En dos líneas, cómo estuvo el mes') + ta('hicimos', 'Qué hicimos') + ta('pendiente', 'Qué no hicimos / qué queda pendiente') + ta('revisamos', 'Qué revisamos') +
-      '<div class="sec">Documentación</div>' + (adj.length ? '<div class="sop-adjs u-mb6">' + adj.map(function (a) {
+      '<div class="g2"><div class="fg"><label class="fl" for="sopr-tipo">Tipo</label><select class="fc" id="sopr-tipo">' + opts(tipos, r.tipo) + '</select></div>' +
+        '<div class="fg"><label class="fl" for="sopr-per">Mes</label><input class="fc" type="month" id="sopr-per" value="' + esc(r.periodo || '') + '"></div></div>' +
+      '<div class="fg"><label class="fl" for="sopr-arch">PDF del reporte</label>' + (adj.length ? '<div class="sop-adjs u-mb6">' + adj.map(function (a) {
         return '<span class="u-row6">' + adjHtml(a) + '<label class="u-s11-mt"><input type="checkbox" data-squitar="' + a.id + '"> quitar</label></span>'; }).join('') + '</div>' : '') +
-      '<input class="fc" id="sopr-arch" type="file" multiple>';
-    var der = '<div class="sec">Tickets resueltos en este reporte</div>' +
+        '<input class="fc" id="sopr-arch" type="file" multiple></div>' +
+      '<div class="fg"><label class="fl" for="sopr-titulo">Título <span class="req">*</span></label><input class="fc" id="sopr-titulo" maxlength="200" value="' + esc(r.titulo || '') + '"></div>' +
+      (r.estado === 'Publicado' ? '' : '<div class="fg"><label class="fl" for="sopr-para">Se lo mandamos a</label><input class="fc" id="sopr-para" value="' + esc(r.enviado_a || paraRep(r.empresa_id)) + '" placeholder="mails separados por coma"></div>') +
+      '<details class="sop-faq"' + (escrito ? ' open' : '') + '><summary>Texto del reporte (opcional: va en el mail y en el portal)</summary><div>' +
+      ta('resumen', 'Resumen', 'En dos líneas, cómo estuvo el mes') + ta('hicimos', 'Qué hicimos') + ta('pendiente', 'Qué no hicimos / qué queda pendiente') + ta('revisamos', 'Qué revisamos') +
+      '<label class="u-row6"><input type="checkbox" id="sopr-hs"' + (r.incluir_horas ? ' checked' : '') + '> Mostrarle el consumo de horas del mes</label></div></details>';
+    var der = '<div class="sec">Tickets que cierra</div>' +
       (tks.length ? '<div class="u-s11-mt u-mb6">Ya vinculados: ' + tks.map(esc).join(', ') + '</div>' : '') +
       '<div id="sopr-tks" class="sop-tks"></div>' +
       '<div class="sec u-mt10">Consumo de horas · ' + esc(r.periodo ? nomMes(r.periodo) : 'sin período') + '</div><div id="sopr-horas">' + htmlHorasRep(horas) + '</div>';
@@ -218,7 +289,8 @@
       (id ? '<button class="btn bg" data-srac="pdf">' + ico('documento') + ' Descargar PDF</button>' : '') +
       '<span class="u-f1"></span><button class="btn bg" data-cerrar="m-sopr">Cancelar</button>' +
       '<button class="btn bg" data-srac="guardar">' + ico('guardar') + ' Guardar' + (r.estado === 'Publicado' ? '' : ' borrador') + '</button>' +
-      (r.estado === 'Publicado' ? '' : '<button class="btn bp" data-srac="publicar">' + ico('subir') + ' Publicar</button>');
+      (r.estado === 'Publicado' ? '' : '<button class="btn bp" data-srac="publicar">' + ico('mail') + ' Guardar y dejar el mail para aprobar</button>');
+    if (!id) autoTitulo();
     pintarReporteDeps();
   }
   function htmlHorasRep(h) {
@@ -248,7 +320,7 @@
   async function accionReporte(ev) {
     var b = ev.target.closest('[data-srac],[data-sadj]'); if (!b) return;
     if (b.hasAttribute('data-sadj')) { var u = await sb().storage.from('soporte').createSignedUrl(b.getAttribute('data-sadj'), 300); return u.error ? toast(u.error.message, 'err') : window.open(u.data.signedUrl, '_blank', 'noopener'); }
-    var a = b.getAttribute('data-srac'), r = S.r.r, m = $('m-sopr');
+    var a = b.getAttribute('data-srac'), r = S.r.r, m = $('m-sopr'), g = null;
     var sel = function (attr) { return Array.prototype.slice.call(m.querySelectorAll('[' + attr + ']')); };
     try {
       if (a === 'pdf') {
@@ -266,31 +338,40 @@
         var id = c.getAttribute('data-stk'), q = function (k) { return m.querySelector('[' + k + '="' + id + '"]'); };
         return q('data-stkh') ? { id: id, horas: q('data-stkh').value, fecha: q('data-stkf').value, cerrar: q('data-stkc').checked } : { id: id, horas: '', fecha: '', cerrar: false };
       });
+      var fs = Array.prototype.slice.call($('sopr-arch').files || []), emp = v('sopr-emp') || r.empresa_id, para = v('sopr-para');
+      var gordo = fs.find(function (f) { return f.size > 10 * 1024 * 1024; }); if (gordo) return toast(gordo.name + ': pasa los 10 MB', 'err');
+      if (a === 'publicar') {
+        var quedan = S.r.adj.length - sel('data-squitar').filter(function (c) { return c.checked; }).length + fs.length;
+        if (!quedan && !v('sopr-resumen') && !v('sopr-hicimos') && !v('sopr-revisamos') && !v('sopr-pendiente')) return toast('Adjuntá el PDF del reporte', 'err');
+        if (!para) return toast('Poné a quién se lo mandamos', 'err');
+        var cierra = tickets.filter(function (t) { return t.cerrar; }).length;
+        if (!(await ask((cierra ? (cierra === 1 ? 'Se cierra 1 ticket' : 'Se cierran ' + cierra + ' tickets') + '. ' : '') + 'El mail queda en Mails por enviar: el cliente ve el reporte recién cuando lo apruebes.', '¿Guardar el reporte?', { ok: 'Guardar' }))) return;
+      }
       b.disabled = true;
-      var g = await rpc('soporte_guardar_reporte', { p: { id: r.id || '', empresa_id: v('sopr-emp') || r.empresa_id, desarrollo_id: v('sopr-des'), periodo: v('sopr-per'), tipo: r.tipo || 'Mantenimiento mensual',
+      g = await rpc('soporte_guardar_reporte', { p: { id: r.id || '', empresa_id: v('sopr-emp') || r.empresa_id, desarrollo_id: v('sopr-des'), periodo: v('sopr-per'), tipo: v('sopr-tipo'),
         titulo: v('sopr-titulo'), resumen: v('sopr-resumen'), hicimos: v('sopr-hicimos'), pendiente: v('sopr-pendiente'), revisamos: v('sopr-revisamos'),
         incluir_horas: $('sopr-hs').checked, tickets: tickets, quitar_adjuntos: sel('data-squitar').filter(function (c) { return c.checked; }).map(function (c) { return c.getAttribute('data-squitar'); }) } });
       if ((g.borrar_rutas || []).length) await sb().storage.from('soporte').remove(g.borrar_rutas);
-      var fs = Array.prototype.slice.call($('sopr-arch').files || []), emp = v('sopr-emp') || r.empresa_id;
       for (var i = 0; i < fs.length; i++) {
-        var f = fs[i]; if (f.size > 10 * 1024 * 1024) { toast(f.name + ': pasa los 10 MB', 'err'); continue; }
-        var ruta = emp + '/' + g.id + '/' + Date.now() + '-' + f.name.replace(/[^\w.\-]+/g, '_');
+        var f = fs[i], ruta = emp + '/' + g.id + '/' + Date.now() + '-' + f.name.replace(/[^\w.\-]+/g, '_');
         var up = await sb().storage.from('soporte').upload(ruta, f, { contentType: f.type || undefined });
-        if (up.error) { toast(f.name + ': ' + up.error.message, 'err'); continue; }
+        if (up.error) throw new Error(f.name + ' no se pudo subir (' + up.error.message + '). El reporte quedó en borrador, sin mandar');
         await rpc('soporte_adjunto_reporte', { p: { reporte_id: g.id, ruta: ruta, nombre: f.name, tipo: f.type, bytes: String(f.size) } });
       }
       if (a === 'publicar') {
-        var cons = S.d.cons.filter(function (c) { return c.empresa_id === emp && c.email; }).map(function (c) { return c.email; });
-        var para = await pedirTexto('A quién se lo mandamos (mails separados por coma). El cliente lo ve en su portal igual.', 'Publicar ' + g.id, cons.join(', '));
-        if (para === null) { await cargar(); pintar($('vista')); return abrirReporte(g.id); }
         await rpc('soporte_publicar_reporte', { p: { id: g.id, para: para } });
-        toast('Reporte publicado', 'ok');
-      } else toast('Guardado', 'ok');
+        toast('Reporte guardado: el mail quedó en Mails por enviar', 'ok'); closeM('m-sopr');
+        await cargar(); pintar($('vista')); if (VISTAS.mails && VISTAS.mails.precargar) VISTAS.mails.precargar().catch(function () {}); return;
+      }
+      toast('Guardado', 'ok');
       await cargar(); pintar($('vista')); return abrirReporte(g.id);
-    } catch (e) { toast(e.message || String(e), 'err'); }
+    } catch (e) {
+      toast(e.message || String(e), 'err');
+      if (g) { await cargar().catch(function () {}); pintar($('vista')); abrirReporte(g.id); }   // ya se guardó: se sigue sobre ese, sin duplicarlo
+    }
     finally { b.disabled = false; }
   }
-  // Un cuadro con un campo de texto (para los mails al publicar)
+  // Un cuadro con un campo de texto (la clave del cartero)
   function pedirTexto(msg, tit, def, boton) {
     return new Promise(function (ok) {
       var m = $('m-soptx');
@@ -494,8 +575,8 @@
     var banda = '<div class="g3 u-mb8">' +
       celda('Responsable', cerr ? esc(t.responsable ? nombre(t.responsable) : 'Sin asignar')
         : '<select class="fc" id="sop-rsp" aria-label="Responsable">' + opts(S.d.usu.map(function (u) { return [String(u.mail).toLowerCase(), u.nombre]; }), String(t.responsable || '').toLowerCase(), 'Sin asignar') + '</select>') +
-      celda('Clasificación', chip(t.clasificacion, COL_CLA) +
-        (t.tarea_id ? '<div><button type="button" class="sop-link" data-starea="' + esc(t.tarea_id) + '">Tarea de cotización ' + esc(t.tarea_id) + '</button></div>' : '')) +
+      celda('Clasificación', chipCla(t) +
+        (t.tarea_id && !cerr ? '<div><button type="button" class="sop-link" data-starea="' + esc(t.tarea_id) + '">Tarea de cotización ' + esc(t.tarea_id) + '</button></div>' : '')) +
       celda('Horas trabajadas', '<span class="m">' + hs(t.horas) + '</span>') + '</div>';
     var meta = '<div class="ft-meta"><span>Tipo: ' + esc(t.tipo) + '</span>' +
       (t.relacionado_con ? '<span>Relacionado con <button type="button" class="sop-link m" data-sver="' + esc(t.relacionado_con) + '">' + esc(t.relacionado_con) + '</button></span>' : '') + '</div>' +
@@ -613,19 +694,68 @@
     finally { b.disabled = false; }
   }
 
+  // ── Ayuda del equipo (17/12/2026). La del cliente está en js/ayuda-soporte.js, que también usa el portal ──
+  var AYUDA_EQUIPO = {
+    guias: [
+      { t: 'Dar acceso a un cliente', p: [
+        'Entrá a «Accesos al portal» y habilitá la empresa, si no está en la lista.',
+        'Tildá «Puede entrar» en el contacto. Si no es contacto del CRM, escribí su mail abajo y tocá «Agregar».',
+        'Abrí Mails por enviar, revisá la invitación y enviala. Sin este paso no le llega.',
+        'Cuando entra, ves la fecha en «Último ingreso».'] },
+      { t: 'Atender un ticket', p: [
+        'Abrilo y elegí un responsable.',
+        'Respondé «Al cliente» o dejá una nota «Interna», que el cliente no ve. Cargá ahí las horas trabajadas.',
+        'Tocá «Cerrar ticket». Lo último que escribiste queda como la solución.',
+        'La respuesta y el cierre le llegan al cliente cuando aprobás el mail.'] },
+      { t: 'Cerrar el mes de un cliente con MMR', p: [
+        'En Mensual, tildá la reunión cuando la hicieron: es una por empresa.',
+        'Tocá «Subir reporte», adjuntá el PDF y elegí los tickets que cierra.',
+        'Aprobá el mail en Mails por enviar. Ahí el cliente lo ve y el reporte queda como Publicado.'] }
+    ],
+    faq: [
+      ['¿Dónde está lo que tengo que aprobar?', 'Arriba de Tickets, en «Para aprobar»: las horas de soporte por autorizar y los mails de Soporte sin enviar.'],
+      ['El cliente dice que no le llegó la invitación', 'Fijate si sigue en Mails por enviar. Si ya salió, pedile que mire en correo no deseado o reenviásela desde Accesos al portal.'],
+      ['El botón «Activar portal» venció', 'Dura 7 días desde que se arma el mail. Que toque «Olvidé mi contraseña» en el portal, o reenviale la invitación.'],
+      ['¿Cómo veo lo que ve el cliente?', 'En Accesos al portal, tocá el ojo de la empresa. Es sólo para mirar.'],
+      ['¿El cliente ve los montos?', 'No. Ve si un pedido se factura aparte, pero no cuánto. Las horas del mantenimiento las ve sólo si tildás «Ve horas y consumo».'],
+      ['¿Qué pasa al cerrar un ticket facturable?', 'Si tiene horas, se crea sola la línea a facturar y aparece en «Para aprobar».'],
+      ['Un reporte sin ser el del mes, ¿cómo lo subo?', '«Subir reporte», tipo «De gestión: cierra tickets». También podés elegir tickets ya cerrados.'],
+      ['¿Puedo reabrir un ticket cerrado?', 'No. Tocá «Abrir uno vinculado»: queda la relación con el anterior.'],
+      ['¿Cómo le saco el acceso a alguien?', 'Destildá «Puede entrar». Para toda la empresa, destildá «Activa en el portal».']
+    ]
+  };
+  function abrirAyuda() {
+    armarModal('m-sopay', 'Ayuda de Soporte', ayudaHtml(AYUDA_EQUIPO),
+      '<button class="btn bg" id="sopay-cop">' + ico('link') + ' Copiar instructivo para el cliente</button><span class="u-f1"></span><button class="btn bg" data-cerrar="m-sopay">Cerrar</button>', '');
+    $('sopay-cop').onclick = async function () {
+      try { await navigator.clipboard.writeText('Portal de soporte de GIWA\n\n' + ayudaTexto(AYUDA_CLIENTE)); toast('Copiado: pegalo en un mail o en WhatsApp', 'ok'); }
+      catch (e) { toast('No se pudo copiar: está en la pestaña Ayuda del portal', 'err'); }
+    };
+    openM('m-sopay');
+  }
+
   VISTAS.soporte = async function (el, op) {
     el.innerHTML = uiHd('Soporte', 'Los pedidos de los clientes: responder, clasificar y resolver.',
-        '<input class="fc" id="sop-q" placeholder="Buscar ticket, empresa o pedido…" aria-label="Buscar">' + uiBtn('Nuevo ticket', 'mas', 'p', 'id="sop-nuevo"')) +
+        '<input class="fc" id="sop-q" placeholder="Buscar ticket, empresa o pedido…" aria-label="Buscar">' + uiBtn('Ayuda', 'info', 's', 'id="sop-ayuda"') +
+        uiBtn('Accesos al portal', 'candado', 's', 'id="sop-acc"') + uiBtn('Nuevo ticket', 'mas', 'p', 'id="sop-nuevo"')) +
       '<div id="sop-cuerpo"><div class="loading"><div class="spin"></div> Cargando los tickets…</div></div>';
     el.querySelector('#sop-q').value = S.busca;
-    var sp = subPedida(); if (SUBS.indexOf(sp) >= 0) S.sub = sp;
+    var sp = subPedida(); sp = VIEJAS[sp] || sp; if (SUBS.indexOf(sp) >= 0) S.sub = sp;
     if (S.d && !(op && op.forzar)) { pintar(el); var antes = JSON.stringify(S.d); cargar().then(function () { if (JSON.stringify(S.d) !== antes) pintar(el); }).catch(function () {}); }
     else { await cargar(); pintar(el); }
     if (S.abrir) { var abrir = S.abrir; S.abrir = null; verTicket(abrir); }
     el.onclick = function (ev) {
-      var b = ev.target.closest('[data-sfil],[data-sver],[data-sdesfac],[data-srep],[data-sahab],[data-saav],[data-saotro],[data-sainv],[data-sareenv],[data-sacopia],[data-saclave],[data-sareint],#sop-nuevo'); if (!b) return;
+      var b = ev.target.closest('[data-sfil],[data-sver],[data-sdesfac],[data-srep],[data-sahab],[data-saav],[data-saotro],[data-sainv],[data-sareenv],[data-sacopia],[data-saclave],[data-sareint],[data-saut],[data-ssub],[data-sadj],#sop-nuevo,#sop-acc,#sop-ayuda'); if (!b) return;
+      if (b.id === 'sop-ayuda') return abrirAyuda();
+      if (b.id === 'sop-acc') return VISTAS.soporte.irA(S.sub === 'accesos' ? 'tickets' : 'accesos');
+      if (b.hasAttribute('data-saut')) {
+        var x = S.d.aut.find(function (y) { return y.item_id === b.getAttribute('data-saut'); });
+        return x && autorizarSoporte({ id: x.item_id, titulo: x.titulo, monto: x.monto }, async function () { await cargar(); pintar(el); });
+      }
+      if (b.hasAttribute('data-ssub')) { var mm = S.d.mm.find(function (y) { return y.id === b.getAttribute('data-ssub'); }); return mm && abrirReporte('', { empresa_id: mm.empresa_id, desarrollo_id: mm.id }); }
+      if (b.hasAttribute('data-sadj')) return sb().storage.from('soporte').createSignedUrl(b.getAttribute('data-sadj'), 300).then(function (u) { if (u.error) toast(u.error.message, 'err'); else window.open(u.data.signedUrl, '_blank', 'noopener'); });
       if (b.matches('[data-sahab],[data-saav],[data-saotro],[data-sainv],[data-sareenv],[data-sacopia],[data-saclave],[data-sareint]')) return accionAccesos(b, el);
-      if (b.id === 'sop-nuevo') return S.sub === 'reportes' ? abrirReporte('') : abrirNuevo();
+      if (b.id === 'sop-nuevo') return S.sub === 'mensual' ? abrirReporte('') : abrirNuevo();
       if (b.hasAttribute('data-srep')) return abrirReporte(b.getAttribute('data-srep'));
       if (b.hasAttribute('data-sdesfac')) {
         var k = JSON.parse(b.getAttribute('data-sdesfac'));
@@ -638,7 +768,13 @@
       if (b.hasAttribute('data-sver')) return verTicket(b.getAttribute('data-sver'));
       S.filtro = b.getAttribute('data-sfil'); pintar(el);
     };
+    if (!el._sopTg) el._sopTg = el.addEventListener('ui-toggle', function (ev) { var k = ev.target.getAttribute && ev.target.getAttribute('data-sgr'); if (k) S.abre[k] = ev.detail.open; }) || true;   // al repintar, cada grupo queda como estaba
     el.onchange = function (ev) {
+      if (ev.target.matches('[data-sreu]')) {
+        var c = ev.target; c.disabled = true;
+        return rpc('soporte_reunion', { emp: c.getAttribute('data-sreu'), periodo: S.per, hecha: c.checked }).then(async function () { toast(c.checked ? 'Reunión registrada' : 'Reunión pendiente', 'ok'); await cargar(); pintar(el); })
+          .catch(function (e) { toast(e.message || String(e), 'err'); c.checked = !c.checked; c.disabled = false; });
+      }
       if (ev.target.matches('[data-saemp],[data-saacc]')) return cambioAccesos(ev.target, el);
       if (ev.target.id === 'sop-emp') { S.emp = ev.target.value; pintar(el); }
       if (ev.target.id === 'sop-resp') { S.resp = ev.target.value; pintar(el); }
@@ -646,6 +782,6 @@
     };
     el.querySelector('#sop-q').oninput = function () { S.busca = this.value.toLowerCase().trim(); pintar(el); };
   };
-  VISTAS.soporte.irA = function (s) { if (SUBS.indexOf(s || 'tickets') < 0) return; S.sub = s || 'tickets'; pintar($('vista')); window.scrollTo(0, 0); };
+  VISTAS.soporte.irA = function (s) { s = VIEJAS[s] || s; if (SUBS.indexOf(s || 'tickets') < 0) return; S.sub = s || 'tickets'; pintar($('vista')); window.scrollTo(0, 0); };
   VISTAS.soporte.precargar = cargar;
 })();

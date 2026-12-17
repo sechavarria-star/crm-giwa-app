@@ -49,7 +49,7 @@ function uiEstado(texto, op) {
 
 // Detenido (proyecto) o Pausado (desarrollo): una marca chica al lado del estado, no lo reemplaza (02/11/2026)
 // Estados de un ticket de soporte (03/12/2026): una sola tabla para el CRM y el portal, con los colores e íconos de C6
-var UI_EST_TK = { 'Nuevo': ['aprobado', 'e_rombo'], 'En proceso': ['curso', 'e_play'], 'Esperando cliente': ['detenido', 'e_pausa'], 'Cerrado': ['finalizado', 'e_cuadrado'] };
+var UI_EST_TK = { 'Nuevo': ['aprobado', 'e_rombo'], 'En proceso': ['negociacion', 'e_play'], 'Esperando cliente': ['rechazado', 'e_pausa'], 'Cerrado': ['finalizado', 'e_cuadrado'] };
 function uiEstTicket(e, nombre) {
   if (!e) return '';
   var d = UI_EST_TK[e];

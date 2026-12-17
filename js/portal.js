@@ -10,7 +10,7 @@
    «Ver como» (06/11/2026): alguien del equipo abre ?como=EMP-007 y ve el portal
    de esa empresa, sólo para mirar (la base no le deja escribir).
 
-   Pestañas: Mis tickets (con «Nuevo ticket») y Reportes.
+   Pestañas: Mis tickets (con «Nuevo ticket»), Reportes y Ayuda (js/ayuda-soporte.js).
    ══════════════════════════════════════════════════════════════════════ */
 var P = { ini: null, tk: [], rep: [], tab: 'pedidos', filtro: 'abiertos', des: '', t: null,
           como: new URLSearchParams(location.search).get('como') || '' };
@@ -111,15 +111,15 @@ async function cargar() {
 
 // ── pintar ─────────────────────────────────────────────────────
 function pintar() {
-  var tabs = '<div class="filtros u-mb12" role="group" aria-label="Secciones">' + [['pedidos', 'Mis tickets'], ['reportes', 'Reportes']].map(function (t) {
+  var tabs = '<div class="filtros u-mb12" role="group" aria-label="Secciones">' + [['pedidos', 'Mis tickets'], ['reportes', 'Reportes'], ['ayuda', 'Ayuda']].map(function (t) {
     return '<button class="ptab' + (P.tab === t[0] ? ' on' : '') + '" data-ptab="' + t[0] + '">' + t[1] + (t[0] === 'reportes' && P.rep.length ? ' <span class="m u-c-mt">' + P.rep.length + '</span>' : '') + '</button>'; }).join('') + '</div>';
-  $('vista').innerHTML = uiHd(P.tab === 'reportes' ? 'Reportes' : 'Mis tickets',
-      P.tab === 'reportes' ? 'Lo que hicimos en tu mantenimiento, mes a mes.' : 'Sus tickets de soporte y el estado de cada uno.',
+  $('vista').innerHTML = uiHd(P.tab === 'reportes' ? 'Reportes' : P.tab === 'ayuda' ? 'Ayuda' : 'Mis tickets',
+      P.tab === 'reportes' ? 'Lo que hicimos en tu mantenimiento, mes a mes.' : P.tab === 'ayuda' ? 'Cómo usar el portal, paso a paso.' : 'Sus tickets de soporte y el estado de cada uno.',
       P.tab === 'pedidos' && !P.como ? uiBtn('Nuevo ticket', 'mas', 'p', 'data-pnuevo="1"') : '') +
-    tabs + (P.tab === 'reportes' ? htmlReportes() : htmlPedidos());
+    tabs + (P.tab === 'reportes' ? htmlReportes() : P.tab === 'ayuda' ? ayudaHtml(AYUDA_CLIENTE) : htmlPedidos());
 }
 // Mis tickets (pantalla 1 aprobada el 06/11/2026): filtros por estado y desarrollo, clasificación y tiempo de respuesta
-var P_FIL = [['abiertos', 'Abiertos'], ['Nuevo', 'Nuevo'], ['En proceso', 'En proceso'], ['Cerrado', 'Cerrado'], ['todos', 'Todos']];
+var P_FIL = [['abiertos', 'Activos'], ['Nuevo', 'Nuevo'], ['En proceso', 'En proceso'], ['Cerrado', 'Cerrado'], ['todos', 'Todos']];
 function pResp(t) {   // tiempo hasta la primera respuesta de GIWA
   if (!t.primera_resp) return '<span class="u-c-mt">Sin respuesta</span>';
   var m = Math.max(0, Math.round((new Date(t.primera_resp) - new Date(t.creado)) / 60000));
@@ -128,7 +128,7 @@ function pResp(t) {   // tiempo hasta la primera respuesta de GIWA
 function htmlPedidos() {
   var ab = P.tk.filter(function (t) { return !t.cerrado; }), mes = _hoyLocal().slice(0, 7);
   var kpis = '<div class="ui-kpis">' +
-    uiKpi('Abiertos', String(ab.length), 'principal') +
+    uiKpi('Activos', String(ab.length), 'principal') +
     uiKpi('Cerrados este mes', String(P.tk.filter(function (t) { return t.cerrado && String(t.resuelto || '').slice(0, 7) === mes; }).length), 'p-cobrado') +
     (P.hm ? uiKpi('Horas del mes', (pN(P.hm.usadas) ? phs(P.hm.usadas) : '0 h') + ' de ' + phs(P.hm.cupo), 'p-abono', '', '', 'Horas usadas de su mantenimiento en el mes, contra las contratadas') : '') + '</div>';
   var des = [];
@@ -143,7 +143,7 @@ function htmlPedidos() {
   return kpis + fil + '<div class="card card-tabla u-p0 u-ovx"><table class="tbl"><thead><tr><th>Ticket</th><th>Desarrollo</th><th>Estado</th><th>Clasificación</th>' +
     '<th class="u-tr">Tiempo de respuesta</th><th class="u-tr">Comentarios</th><th></th></tr></thead><tbody>' + L.map(function (t) {
       return '<tr><td>' + esc(t.titulo) + '<div class="m u-s11-mt">' + esc(t.id) + '</div></td><td>' + esc(t.desarrollo || '—') + '</td><td>' + pEst(t.estado) + '</td>' +
-        '<td>' + esc(t.clasificacion || '—') + '</td><td class="u-tr">' + pResp(t) + '</td><td class="m u-tr">' + pN(t.comentarios) + '</td>' +
+        '<td>' + esc(t.cerrado && t.clasificacion === 'A cotizar' ? '—' : t.clasificacion || '—') + '</td><td class="u-tr">' + pResp(t) + '</td><td class="m u-tr">' + pN(t.comentarios) + '</td>' +
         '<td class="u-tr">' + uiIb('abrir', 'Abrir el ticket', '', 'data-pver="' + esc(t.id) + '"') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
 }
