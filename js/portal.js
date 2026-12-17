@@ -12,6 +12,8 @@
 
    Pestañas: Mis tickets (con «Nuevo ticket»), Reportes y Ayuda (js/ayuda-soporte.js).
    ══════════════════════════════════════════════════════════════════════ */
+// La ayuda se carga desde acá y no desde el HTML: soporte.giwa-ia.com usa su propia copia del HTML (repo soporte-pages)
+(function (src) { var s = document.createElement('script'); s.src = src.replace('portal.js', 'ayuda-soporte.js'); document.head.appendChild(s); })(document.currentScript.src);
 var P = { ini: null, tk: [], rep: [], tab: 'pedidos', filtro: 'abiertos', des: '', t: null,
           como: new URLSearchParams(location.search).get('como') || '' };
 function $(id) { return document.getElementById(id); }
