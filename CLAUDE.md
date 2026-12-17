@@ -183,6 +183,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Análisis: sólo desarrollos aprobados, sin IDs y con fecha de venta.
 
 **Administración**
+- Leer una factura: si Gemini está saturado o no contesta en 30 s, se reintenta con `gemini_modelo_respaldo` (cot_config). Mientras lee se puede pasar a carga manual.
 - Facturación tiene dos cargas: «Carga manual» abre Nueva factura para completar (el adjunto no se lee) y «Carga con IA» pide el archivo,
   lo lee y la abre completa para corregir (`abrirFacturaIA`). Cada renglón busca su desarrollo por importe y nombre; si hay duda queda sin elegir.
   Si los datos del cliente no coinciden con la factura, se tildan y se actualizan ahí mismo: nunca se cambian solos.

@@ -5,7 +5,6 @@ set role crm_giwa_dev;
 begin;
 insert into crm_giwa.cot_config (clave, valor, aclaracion) values ('gemini_modelo_respaldo', 'gemini-3.1-flash-lite', 'Modelo de Gemini que lee las facturas cuando el principal está saturado')
 on conflict (clave) do nothing;
-drop function crm_giwa.factura_leer_pedir(text, text);
 drop function crm_giwa._gemini_pedir(jsonb, boolean, boolean);
 create or replace function crm_giwa._gemini_pedir(partes jsonb, buscar boolean default false, es_json boolean default false, respaldo boolean default false) returns bigint
 language plpgsql volatile security definer set search_path = crm_giwa, public as $$
@@ -24,4 +23,17 @@ begin
   return rid;
 end $$;
 revoke all on function crm_giwa._gemini_pedir(jsonb, boolean, boolean, boolean) from public, anon, authenticated;
-@@LEER@@
+-- factura_leer_pedir: el mismo texto de siempre, con el parámetro «respaldo»
+do $m$
+declare d text := pg_get_functiondef('crm_giwa.factura_leer_pedir(text,text)'::regprocedure);
+begin
+  d := replace(d, '(b64 text, mime text)', '(b64 text, mime text, respaldo boolean DEFAULT false)');
+  d := replace(d, $q$jsonb_build_object('text', p)), false, true);$q$, $q$jsonb_build_object('text', p)), false, true, respaldo);$q$);
+  if position('true, respaldo)' in d) = 0 then raise exception 'factura_leer_pedir cambió: revisar el reemplazo'; end if;
+  drop function crm_giwa.factura_leer_pedir(text, text);
+  execute d;
+end $m$;
+revoke all on function crm_giwa.factura_leer_pedir(text, text, boolean) from public, anon;
+grant execute on function crm_giwa.factura_leer_pedir(text, text, boolean) to authenticated, service_role;
+grant execute on function crm_giwa._gemini_pedir(jsonb, boolean, boolean, boolean) to service_role;
+commit;
