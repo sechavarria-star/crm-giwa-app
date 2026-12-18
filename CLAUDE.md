@@ -195,8 +195,8 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
   Sólo lista clientes y proyectos con saldo a facturar, abono vigente o factura sin cobrar; la nota de crédito, también lo ya facturado.
 - Un abono sin cargar sigue pendiente aunque cambie el mes. La cuota que se muestra es la cargada en el cobro.
 - Horas de soporte sin MMR que las cubra: al cerrar el ticket nace la línea en Nuevo, debajo de su desarrollo. «Facturar»
-  (Dashboard › Facturación o el proyecto) la pasa a Finalizado y abre Nueva factura (`autorizar_soporte`), sin reabrir el proyecto.
-  También se eligen en Nueva factura sin autorizar antes: al guardar la factura quedan autorizadas.
+  sólo desde Administración › Facturación abre Nueva factura con la línea; al guardar la factura queda en Finalizado
+  (`autorizar_soporte`), sin reabrir el proyecto. Si se cancela, sigue pendiente. En el proyecto la línea dice «Por autorizar en Administración».
 - Registrar pago es por línea. Recibo cuenta 0 y Nota de crédito resta (`signo_comprobante`).
 - El PDF va a la carpeta de Drive de quien factura. El mail de la factura queda como borrador en Mails por enviar.
 - **Mails por enviar** (módulo del menú, `js/vistas/mails.js`): todo mail nace como borrador, agrupado por empresa y desarrollo, y sale
