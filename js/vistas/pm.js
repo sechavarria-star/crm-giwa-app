@@ -872,7 +872,9 @@
     var cs = (P.f.cobros || []).filter(function (c) { return c.desarrollo_id === it.id; });
     // Dos desplegables (16/11/2026): Económico (montos y recuadros) y Pagos (las cuotas y su estado)
     // «Editar» sólo antes de aprobarse: arriba, en el encabezado de Económico (16/11/2026)
-    return { btn: (!ganado || (esMant(it) && can !== 'finalizada')) && can !== 'rechazada' ? uiBtn('Editar', 'editar', 's', 'data-pm="ed-monto" data-id="' + esc(it.id) + '"') : '',
+    // Aprobado: el monto no se edita; el MMR vigente sólo se actualiza por IPC (17/12/2026)
+    return { btn: can === 'rechazada' ? '' : !ganado ? uiBtn('Editar', 'editar', 's', 'data-pm="ed-monto" data-id="' + esc(it.id) + '"')
+        : esMant(it) && can !== 'finalizada' ? uiBtn('Actualizar IPC', 'editar', 's', 'data-pm="aj-ipc" data-id="' + esc(it.id) + '"') : '',
       eco: lateralDes(it, usd), pagos:
       (cs.length ? '<table class="ui-tbl"><thead><tr><th class="ui-r">Cuota</th><th>Comprobante</th><th class="ui-r">Fecha</th><th class="ui-r">Monto</th><th>Estado</th></tr></thead><tbody>' + cs.map(function (c) {
         return '<tr><td class="ui-r">' + esc(c.cuota_nro || '—') + '</td><td>' + esc([c.tipo_comprobante, c.comprobante_nro].filter(Boolean).join(' ') || '—') + '</td><td class="ui-num ui-r">' + (ff(c.comprobante_fecha) || '—') + '</td><td class="ui-r">' + fmt(c.monto_ars) + '</td>' +
@@ -915,7 +917,8 @@
     var sec = function (k, t, cuerpo, n, v) { return uiDesp({ t: t, open: !!P.fsec[k], n: n, v: v, attrs: 'data-fsec="' + k + '"' }, cuerpo); };
     var dato = function (l, v) { return '<div class="fg"><span class="fl">' + l + '</span><div>' + v + '</div></div>'; };
     var av = avisoAbono(p), pq = porQue(p, can) || deDondeSale(p);
-    var editar = ['finalizado', 'rechazado'].indexOf(can) < 0 ? uiBtn('Editar proyecto', 'editar', 'p', 'data-pm="editar-proy"') : '';
+    // Aprobado, activo o cerrado no se edita (17/12/2026): sólo acciones puntuales; lo que quedó mal se pide por Configuración › Mejoras
+    var editar = ['prospecto', 'negociacion'].indexOf(can) >= 0 ? uiBtn('Editar proyecto', 'editar', 'p', 'data-pm="editar-proy"') : '';
     var cab = '<div class="ui-ficha-hd">' + (enLista ? '' : uiLogo(p.empresa, (P.emps[p.empresa] || {}).logo) + '<div><div class="ui-pro">' + esc(p.nombre) + '</div><div class="ui-emp">' + esc(p.empresa) + '</div></div>' +
         '<span>' + uiEstado(e, { detenido: p.detenido }) + '</span>') + '<span class="u-f1">' + (av || '') + '</span>' + editar + '</div>' +
       (enLista ? '' : '<div class="ui-motivo ui-fuerte"><span class="ui-e-' + uiClaveEst(e, p.detenido) + '">' + esc(pq) + '</span></div>');
@@ -946,7 +949,8 @@
     var cuerpoSecs =
       sec('proy', 'Resumen del proyecto',
         // 01/12/2026: títulos con la misma etiqueta que el resto de los campos (y su aire); Probabilidad y sponsors en una línea, antes del cronograma
-        dato('Resumen ejecutivo', esc(p.descripcion || '—')) +
+        '<div class="fg"><div class="u-row8"><span class="fl u-f1">Resumen ejecutivo</span>' + (can === 'rechazado' || editar ? '' : '<button type="button" class="ui-lnk ui-azul" data-pm="sumar-info">+ Agregar información</button>') + '</div>' +
+          '<div style="white-space:pre-line">' + esc(p.descripcion || '—') + '</div></div>' +
         '<div class="ui-g3">' + leads + '</div>' +
         (can === 'rechazado' ? '<div class="fg"><label class="u-row6" style="align-items:center"><input type="checkbox" data-frecon="' + esc(p.id) + '"' + (d.recontactar ? ' checked' : '') + '> Se puede recontactar</label>' +
           '<div class="ui-nota-t">Suma a la proyección de Finanzas («¿Dónde podríamos estar?»).</div></div>' : '') +
@@ -2007,6 +2011,14 @@
         var pe = proy(P.f.id), l = crmLista(pe.contactos), k2 = l.indexOf(id);
         if (k2 >= 0) l.splice(k2, 1); else l.push(id);
         return hacer('contactos_proyecto', { pid: pe.id, lista: l.join(',') }, k2 >= 0 ? 'Sacado del proyecto' : 'Agregado al proyecto');
+      }
+      if (a === 'aj-ipc') return abrirAjusteIPC({ item_ids: [id], onSave: refrescar });
+      if (a === 'sumar-info') {
+        ev.preventDefault();
+        return modal('Agregar información', '<div class="fg"><label class="fl" for="si-t">Qué se suma</label><textarea class="fc" rows="4" id="si-t"></textarea>' +
+          '<div class="ui-nota-t">Se agrega al resumen ejecutivo con la fecha y tu nombre. Para corregir un dato que quedó mal, pedilo en Configuración › Mejoras.</div></div>', 'Agregar',
+          function () { return document.getElementById('si-t').value.trim() ? '' : 'Escribí la información a sumar.'; })
+          .then(function (ok) { if (ok) hacer('proyecto_sumar_info', { pid: P.f.id, texto: document.getElementById('si-t').value }, 'Información agregada'); });
       }
       if (a === 'contacto') { var pp = P.proys.find(function (x) { return x.id === P.f.id; }); return abrirContacto(null, { empresa: pp.empresa_id, onSave: refrescar }); }   // el mismo modal que el resto del CRM (01/12/2026)
       if (a === 'segfil') { P.seg.fil = togFil(P.seg.fil, b.getAttribute('data-f')); return pintar(el); }
