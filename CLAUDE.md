@@ -173,7 +173,8 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Fecha probable de cierre de negociación: obligatoria al crear, en Nuevo proyecto y en el Cotizador. El Forecast la usa; sin ella, propuesta + 60 días.
 - El Cotizador guarda sólo lo que se cambió en él (`soloCambios`): no pisa lo cargado en Proyectos. Al tocar Guardar, probar «abrir y guardar» con reversión.
 - Cotizador › edición: cliente y proyecto en una cabecera a todo el ancho, siempre a la vista; debajo, tres columnas: Desarrollos · Lo que suma ·
-  Análisis económico. Un solo modal para el desarrollo (`devPop`). El MMR se tilda dentro de su desarrollo; Costos abre su modal (`terPop`).
+  Análisis económico. El desarrollo y su MMR se cargan en la misma pantalla (`formDev`, 18/12/2026), sin ventana; Costos abre la suya (`terPop`).
+  Guarda con `cot_guardar_pantalla` (cot_guardar + probabilidad, contactos, cuotas, IPC y meses del MMR). Sólo borrador, prospecto y negociación.
 - Nuevo proyecto (modal único, aprobado 10/12/2026): Desarrollos y MMR en una sección; cada desarrollo lleva Funcionalidades (cuestionario,
   IA desde la minuta o copia de otro proyecto) o precio a mano, su MMR (un segundo desarrollo se suma al MMR existente), Costos y Mockup y propuesta.
   Cuestionario, IA y Costos son los del Cotizador (`VISTAS.cot.puente`); al crear, se guardan con `cot_guardar` (los demás desarrollos van «igual»).

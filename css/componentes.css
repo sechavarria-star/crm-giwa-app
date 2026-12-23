@@ -762,3 +762,19 @@ th[data-orden="desc"]::after { content: " ▼"; font-size: 8px; }
 .ficha-secs .ui-devc { color: var(--texto); }
 .ficha-secs .ui-devc > .ui-d { padding: 8px 0; }
 .ficha-secs .ui-devc > .ui-d > .ui-d-t { font-size: var(--t-xs); }
+
+/* Cotizador › pantalla de proyecto (18/12/2026): encabezado fijo, información del proyecto y el desarrollo en la misma pantalla */
+.cot-pg .cot-ed-hd { position: sticky; top: 36px; z-index: 5; background: var(--fondo); padding: 12px 0; margin: -12px 0 var(--e3); } .cot-pg .cot-ed-hd .ui-hd { margin: 0; } .cot-pg .cot-ed-hd > .ui-st { margin-top: 8px; }
+.cot-pg .cot-cab { margin-bottom: var(--e4); } .cot-pg .cot-cab-g { grid-template-columns: 1.1fr 1.8fr 1fr .9fr; }
+.cot-pg .cot-ed { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cot-pg .cot-c1 { grid-column: auto; order: 0; }
+.cot-pg-per { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr); gap: var(--e3) var(--e5); } .cot-pg-per .fg { margin: 0; }
+.cot-pg-l { display: flex; justify-content: space-between; align-items: center; gap: var(--e3); min-height: 28px; } .cot-pg-l .fl { margin: 0; } .cot-pg-l label.ui-ib { cursor: pointer; }
+.cot-pg-form { grid-column: span 2; min-width: 0; border: 1px solid var(--brillo); border-radius: var(--r); padding: var(--e4); }
+.cot-pg-2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 32px; } .cot-pg-2 > div > .ui-lat-h { margin-bottom: 10px; }
+.cot-pg-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; } .cot-pg-tt { display: grid; grid-template-columns: 1fr 2fr; gap: 4px 16px; }
+.cot-pg-caja { border-top: 1px solid var(--marco); padding-top: var(--e4); margin-top: var(--e3); } .cot-pg-pr, .cot-pg-t { display: flex; gap: 8px 24px; margin-bottom: var(--e3); flex-wrap: wrap; } .cot-pg-t { font-size: var(--t-m); }
+.cot-pg .ui-kv .ui-num > .ui-usd { display: block; text-align: right; }
+.cot-pg-f { max-height: 220px; overflow-y: auto; }
+.cot-pg-op { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 0; background: none; border: 0; border-bottom: 1px solid var(--marco); color: var(--texto); font: inherit; font-size: var(--t-m); text-align: left; cursor: pointer; } .cot-pg-op:hover { color: var(--brillo); }
+@media (max-width: 1139px) { .cot-pg-per, .cot-pg .cot-cab-g, .cot-pg .cot-ed { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cot-pg .cot-c1, .cot-pg-form { grid-column: 1 / -1; } }
+@media (max-width: 720px) { .cot-pg-per, .cot-pg .cot-cab-g, .cot-pg .cot-ed, .cot-pg-2, .cot-pg-g, .cot-pg-tt { grid-template-columns: minmax(0, 1fr); } .cot-pg-form { grid-column: auto; } .cot-pg .cot-ed-hd { position: static; } }

@@ -16,7 +16,7 @@
    El alta se guarda sola en este navegador hasta que se graba.
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
-  var C = { ini: null, cat: {}, sub: 'lista', ver: null };   // ini = cot_inicio · cat = catálogo por tipo
+  var C = { ini: null, tipos: [], cx: {}, cat: {}, sub: 'lista', ver: null };   // ini = cot_inicio · cat = catálogo por tipo
   var CN = null, _t = {}, POP = '';
   var LS = 'cot-alta-v2';
   var ETAPAS = ['Diseño', 'Configuración', 'Pruebas', 'Producción'];
@@ -27,7 +27,11 @@
 
   // ── datos ────────────────────────────────────────────────────
   async function rpc(fn, args) { var r = await db().rpc(fn, args || {}); if (r.error) throw new Error(r.error.message); return r.data; }
-  async function cargar() { C.ini = await rpc('cot_inicio'); }
+  async function cargar() {
+    var r = await Promise.all([rpc('cot_inicio'), db().from('tipos_desarrollo').select('id,nombre').order('orden'), db().from('contactos').select('id,puesto,area_trabajo,email')]);
+    C.ini = r[0]; C.tipos = (r[1].data || []).filter(function (t) { return !/mantenimiento/i.test(t.nombre || ''); });   // todos: los que no tienen cuestionario van con precio a mano
+    C.cx = {}; (r[2].data || []).forEach(function (c) { C.cx[c.id] = c; });
+  }
   async function catalogo(tipo) {
     if (!tipo || C.cat[tipo]) return;
     var r = await db().from('catalogo_modulos').select('id,padre,bloque_comercial,pregunta,nombre,horas_base,factor,es_por_instancia,es_replicable,efecto,nivel,sugerido,etapa,orden')
@@ -42,8 +46,8 @@
   var ESCALA = { completo: 'Completo', sencillo: 'Sencillo', evolucion: 'Evolución de uno existente' };
   // ── la cotización en memoria (mismos campos que el Apps Script) ──
   function vacio() { return { id: '', tipo: '', titulo: '', objetivo: '', mejora: false, escala: '', r: {}, cant: {}, etapa: {}, hs: {}, reu: {}, notas: {}, ext: {}, base: {}, na: {}, otros: [], precio: 0,
-    moneda: 'ARS', forma_pago: '', mant: { on: false, id: '', hs: 6, exc: 0, ipc: true, abono: 0, manual: false, comparte: null }, est: null, ref: null }; }
-  function nuevo() { C.plegado = false; return { pid: '', estado: 'Borrador', empresa: '', nombre: '', sponsors: [], owners: [], minuta: {}, devs: [], i: 0, borrados: [] }; }
+    moneda: 'ARS', forma_pago: '', cuotas: 1, ipc: true, usd: 0, mant: { on: false, id: '', meses: 12, hs: 6, exc: 0, ipc: true, abono: 0, manual: false, comparte: null }, est: null, ref: null }; }
+  function nuevo() { C.plegado = false; return { pid: '', estado: 'Borrador', empresa: '', nombre: '', probabilidad: 50, sponsors: [], contactos: [], owners: [String((CRM_USUARIO && CRM_USUARIO.mail) || '').toLowerCase()].filter(Boolean), minuta: {}, devs: [], i: 0, borrados: [] }; }
   function dev() { return CN.devs[CN.i]; }
   function mods(v) { return (v && C.cat[v.tipo]) || []; }
   function mod(v, id) { return mods(v).filter(function (m) { return m.id === id; })[0] || null; }
@@ -57,7 +61,7 @@
   // Una opción sólo cuenta si su madre está en Sí: lo que llega sin madres (README, Reutilizar, alta) se completa acá
   function conMadres(v) { Object.keys(v.r).forEach(function (id) { if (v.r[id] !== 'Sí') return; var m = mod(v, id);
     while (m && m.padre) { var q = mod(v, m.padre); if (!q) break; if (!v.r[q.id]) v.r[q.id] = 'Sí'; m = q; } }); }
-  function vh(v) { return (v && v.est && v.est.valor_hora) || 0; }
+  function vh(v) { return (v && v.est && v.est.valor_hora) || ((C.ini || {}).valores || {}).giwa || 0; }
   function sugerido(v) { return v && v.est ? (v.est.sugerido_ars != null ? Number(v.est.sugerido_ars) : Math.round(v.est.horas * vh(v))) : 0; }
   function referencia(v) { return v && v.est ? (v.est.referencia_ars != null ? Number(v.est.referencia_ars) : Math.round(v.est.horas * vh(v))) : 0; }
   // Estado de cada funcionalidad tildada (Política de precios, 30/11/2026). «No se incluye» es contestar No.
@@ -101,17 +105,21 @@
     return Math.round(t);
   }
   function empresa() { return (C.ini.empresas || []).filter(function (e) { return e.id === CN.empresa; })[0] || null; }
-  function tipoNom(id) { var t = (C.ini.tipos || []).filter(function (x) { return x.id === id; })[0]; return t ? t.nombre : id; }
+  function tipoNom(id) { var t = (C.ini.tipos || []).concat(C.tipos).filter(function (x) { return x.id === id; })[0]; return t ? t.nombre : id; }
 
   // El motor (estimar_desarrollo), con un respiro para no llamar en cada tilde
   function estimar(i) {
     clearTimeout(_t[i]);
     _t[i] = setTimeout(async function () {
       var v = CN.devs[i]; if (!v || !v.tipo) return;
+      if (esMano(v) || !tieneFun(v)) {   // sin funcionalidades no hay qué estimar: vale el precio a mano
+        v.est = v.ref = v.an = v.enl = null; v.err = ''; if (!v.mant.manual) { if (!v.mant.hsm) v.mant.hs = mantHs(v); v.mant.abono = Math.round(v.mant.hs * horaAbono(v)); }
+        v.mant.exc = Math.round(horaAbono(v)); repintar(); return auto();
+      }
       try {
         v.est = await rpc('estimar_desarrollo', { tipo: v.tipo, empresa_id: CN.empresa || '', opts: { sel: sel(v), cant: v.cant, mejora: !!v.mejora, escala: v.escala || '', estado: v.etapa, hs: v.hs || {}, otros: v.otros || [] } });
         if (!v.est.ok) { v.err = v.est.msg; v.est = null; } else v.err = '';
-        if (v.est && !v.mant.manual) { v.mant.hs = mantHs(v); v.mant.abono = Math.round(v.mant.hs * horaAbono(v)); }
+        if (v.est && !v.mant.manual) { if (!v.mant.hsm) v.mant.hs = mantHs(v); v.mant.abono = Math.round(v.mant.hs * horaAbono(v)); }
         v.mant.exc = Math.round(horaAbono(v));
         var ids = ((v.est && v.est.detalle) || []).map(function (d) { return d.id; });
         v.ref = ids.length ? await rpc('cot_referencia', { tipo: v.tipo, ids: ids, pid: CN.pid || '' }) : null;
@@ -130,24 +138,31 @@
     if (_montado !== 'cot') return;
     var tabs = uiTabs([['lista', 'Borradores y prospectos', 'data-cot="sub" data-s="lista"'], ['reunion', 'En la reunión', 'data-cot="sub" data-s="reunion"'], ['nuevo', CN && CN.pid ? ['Editar', (empresa() || {}).nombre, CN.nombre].filter(Boolean).join(' · ') : 'Nuevo proyecto', 'data-cot="sub" data-s="nuevo"']],
                       C.sub === 'ver' ? 'lista' : C.sub);
-    var cuerpo = C.sub === 'nuevo' ? htmlEditor() : C.sub === 'ver' ? htmlVer() : C.sub === 'reunion' ? htmlReunion() : htmlLista();
+    if (C.sub === 'nuevo') { el.innerHTML = '<div id="cot-c">' + htmlEditor() + '</div>'; if (ED) edEquiv(); return; }   // la pantalla de proyecto ocupa todo
+    var cuerpo = C.sub === 'ver' ? htmlVer() : C.sub === 'reunion' ? htmlReunion() : htmlLista();
     el.innerHTML = uiHd('Cotizador', 'Cotizar un proyecto por funcionalidad, guardarlo como borrador y crearlo como prospecto.',
       uiBtn('Reutilizar proyecto', 'repetir', 's', 'data-cot="reutilizar"') + uiBtn('Nuevo proyecto sin cotizar', 'mas', 's', 'data-cot="rapida"')) + tabs + '<div id="cot-c">' + cuerpo + '</div>';
   }
   // Redibuja la edición sin perder nada: si el botón del mouse está apretado espera a que termine el clic (si no, el clic se pierde);
   // si se está escribiendo en la cabecera no la toca; y cada columna queda donde estaba (10/12/2026)
-  function repintar() {
-    var c = document.getElementById('cot-c'); if (!c || C.sub !== 'nuevo') return;
+  // Con el formulario del desarrollo abierto, lo escrito se conserva; si se está escribiendo en él, espera a que se deje el campo
+  function repintar(ya) {
+    var c = document.getElementById('cot-c'); if (!c || C.sub !== 'nuevo' || !c.firstChild) return;
+    if (ya) { C.repinta = false; var idf = (document.activeElement || {}).id; edLeer(); c.innerHTML = htmlEditor(); if (ED) edEquiv(); var fo = idf && c.querySelector('#' + CSS.escape(idf)); if (fo) fo.focus({ preventScroll: true }); if (abierto('m-enc')) encPie(); return; }
+    if (ED && document.activeElement && document.activeElement.closest('.cot-pg-form') && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { C.espera = true; return; }
+    edLeer();
     if (C.apretado) { C.repinta = true; return; }
     var y = Array.prototype.map.call(c.querySelectorAll('.cot-ed-s'), function (x) { return x.scrollTop; }), a = document.activeElement, t = document.createElement('div');
     t.innerHTML = htmlEditor();
     if (a && a.closest('.cot-cab') && /INPUT|TEXTAREA/.test(a.tagName)) ['.cot-ed-hd', '.cot-ed'].forEach(function (q) { c.querySelector(q).replaceWith(t.querySelector(q)); });
     else c.innerHTML = t.innerHTML;
     c.querySelectorAll('.cot-ed-s').forEach(function (x, i) { x.scrollTop = y[i] || 0; });
+    if (ED) edEquiv();
     if (abierto('m-enc')) encPie();
   }
   document.addEventListener('pointerdown', function () { C.apretado = true; }, true);
   ['pointerup', 'pointercancel'].forEach(function (k) { document.addEventListener(k, function () { setTimeout(function () { C.apretado = false; if (C.repinta) { C.repinta = false; repintar(); } }, 0); }, true); });
+  document.addEventListener('focusout', function () { if (C.espera) setTimeout(function () { C.espera = false; repintar(); }, 0); });
   C.plegado = false;   // el desarrollo elegido está cerrado (otro clic lo cierra); sigue siendo el de Lo que suma y Análisis
   function abierto(id) { var m = document.getElementById(id); return !!(m && m.classList.contains('open')); }
 
@@ -169,54 +184,251 @@
         '<div class="ui-nota-t ui-rapido">Aprobar, enviar la propuesta o no aceptar se hacen desde Proyectos.</div>');
   }
 
-  // ── Editor: Nuevo proyecto (Carga modular) ──
+  // ── La pantalla de proyecto (18/12/2026): nuevo y edición en una sola pantalla, sin ventanas para el desarrollo ni el MMR ──
+  // Arriba, lo del proyecto; abajo, tres columnas: Desarrollos · Lo que suma · Análisis económico. Al cargar o editar un
+  // desarrollo, su formulario ocupa las dos columnas de la derecha. Sólo borrador, prospecto y negociación: lo aprobado no se edita.
+  function vivo(d) { return _canonSol(d.estado || '') !== 'rechazada'; }
+  function fijo(d) { return !!d.estado && _canonSol(d.estado) !== 'nueva'; }
+  function persona(id) { var c = (C.ini.contactos || []).filter(function (x) { return x.id === id; })[0] || { nombre: id }, x = C.cx[id] || {}; return { n: c.nombre, tel: telWa(c.tel), sub: x.puesto || x.area_trabajo || '', mail: x.email || '' }; }
+  function gente(t, k, btn) {
+    var fila = function (id, i) {
+      var p = k === 'owners' ? { n: ((C.ini.usuarios || []).filter(function (u) { return u.mail === id; })[0] || { nombre: id }).nombre } : persona(id);
+      return '<div class="ui-li"><span class="ui-f1">' + esc(p.n) + (p.sub ? '<div class="ui-li-sub">' + esc(p.sub) + '</div>' : '') + '</span>' +
+        (p.tel ? '<a class="ui-ib ui-wa" href="https://wa.me/' + p.tel + '" target="_blank" rel="noopener" data-tip="WhatsApp" aria-label="WhatsApp">' + uiIco('whatsapp') + '</a>' : '') +
+        (p.mail ? '<a class="ui-ib" href="mailto:' + esc(p.mail) + '" data-tip="Correo" aria-label="Correo">' + uiIco('mail') + '</a>' : '') +
+        uiIb('cerrar', 'Quitar', '', 'data-cot="per-quitar" data-k="' + k + '" data-i="' + i + '"') + '</div>'; };
+    return '<div><div class="cot-pg-l"><span class="fl">' + t + '</span><button type="button" class="ui-lnk ui-azul" data-cot="per-mas" data-k="' + k + '" aria-label="' + btn + '">+ Agregar</button></div>' +
+      (CN[k].map(fila).join('') || '<div class="ui-nota-t">Sin cargar.</div>') + '</div>';
+  }
+  // Archivos ya guardados y los que se suben al guardar (minuta o propuesta del proyecto; mockup o propuesta de cada desarrollo)
+  function archivos(ya, pend, k) {
+    return ya.map(function (x) { var u = ((x.accesos || [])[0] || {}).url;
+        return '<div class="ui-li-sub u-row6">' + uiIco('documento') + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(x.titulo) + '</a>' : esc(x.titulo)) + '</div>'; }).join('') +
+      (pend || []).map(function (x, i) { return '<div class="ui-li-sub u-row6">' + uiIco('documento') + esc(x.titulo || x.name) + ' · se guarda con el proyecto' + uiIb('cerrar', 'Quitar', '', 'data-cot="arch-quitar" data-k="' + k + '" data-i="' + i + '"') + '</div>'; }).join('');
+  }
   function htmlEditor() {
     if (!CN) CN = recuperar() || nuevo();
-    var e = empresa(), alta = !CN.pid, ds = CN.devs.filter(function (d) { return d.tipo; });
-    var tot = ds.reduce(function (s, d) { return s + total(d); }, 0), ab = ds.reduce(function (s, d) { return s + (propio(d) ? d.mant.abono || 0 : 0); }, 0);
-    var npend = ds.reduce(function (s, d) { return s + pendTot(d); }, 0);
-    var acc = (alta ? uiBtn('Guardar borrador', 'guardar', 's', 'data-cot="guardar"') + uiBtn('Crear proyecto', 'check', 'p', 'data-cot="crear"') + uiIb('borrar', 'Descartar lo cargado', 'bor', 'data-cot="descartar"')
-            : uiBtn('Guardar cambios', 'guardar', 's', 'data-cot="guardar"') + (CN.estado === 'Borrador' ? uiBtn('Crear proyecto', 'check', 'p', 'data-cot="crear"') : '') +
-              uiIb('borrar', 'Borrar el proyecto', 'bor', 'data-cot="borrar" data-id="' + esc(CN.pid) + '"'));
-    var hd = '<div class="ui-ficha-hd"><span>' + uiEstado(alta ? 'Prospecto' : CN.estado, { nombre: alta ? 'Nuevo' : CN.estado }) + '</span>' +
-      (npend ? '<span class="ui-st ui-p-pendiente" data-tip="Preguntas por definir u opciones sin contestar">' + uiIco('arena') + npend + ' pendiente' + (npend === 1 ? '' : 's') + '</span>' : '') +
-      '<span class="ui-acc-est ui-fila-ic">' + acc + '</span></div>' +
-      (alta ? '<div class="ui-nota-t">Se guarda solo en este navegador hasta que toques Guardar borrador o Crear proyecto.</div>' : '');
-    // Cliente y proyecto: cabecera a todo el ancho, siempre a la vista, arriba de las tres columnas (10/12/2026)
-    var cs = (C.ini.contactos || []).filter(function (c) { return c.empresa === CN.empresa; });
-    var sp = CN.sponsors.map(function (id, i) { var c = cs.filter(function (x) { return x.id === id; })[0] || { nombre: id }, t = telWa(c.tel);
-      return '<div class="ui-linea"><span class="ui-f1">' + esc(c.nombre) + '</span>' + (t ? '<a class="ui-ib ui-wa" href="https://wa.me/' + t + '" target="_blank" rel="noopener" data-tip="WhatsApp" aria-label="WhatsApp">' + uiIco('whatsapp') + '</a>' : '') +
-        uiIb('cerrar', 'Quitar', '', 'data-cot="sp-quitar" data-i="' + i + '"') + '</div>'; }).join('');
-    var ow = CN.owners.map(function (m, i) { var u = (C.ini.usuarios || []).filter(function (x) { return x.mail === m; })[0];
-      return '<div class="ui-linea"><span class="ui-f1">' + esc(u ? u.nombre : m) + '</span>' + uiIb('cerrar', 'Quitar', '', 'data-cot="ow-quitar" data-i="' + i + '"') + '</div>'; }).join('');
-    var cab = '<div class="cot-cab"><div class="cot-cab-g"><div class="fg"><label class="fl" for="cot-emp">Empresa <span class="req">*</span>' + (e ? ' ' + uiTier(e.tier) : '') + '</label><select class="fc" id="cot-emp"><option value="">— Empresa —</option>' +
-        C.ini.empresas.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === CN.empresa ? ' selected' : '') + '>' + esc(x.nombre) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="fg"><label class="fl" for="cot-nom">Título del proyecto <span class="req">*</span></label><input class="fc" id="cot-nom" value="' + esc(CN.nombre) + '"></div>' +
-      '<div class="fg"><label class="fl" for="cot-cierre">Cierre probable</label><input class="fc" type="date" id="cot-cierre" value="' + esc(CN.fecha_cierre || '') + '"></div>' +
-      '<div class="fg"><label class="fl" for="cot-sp">Sponsors</label><select class="fc" id="cot-sp"><option value="">' + (CN.empresa ? '+ Agregar sponsor' : 'Elegí la empresa') + '</option>' +
-          cs.filter(function (c) { return CN.sponsors.indexOf(c.id) < 0; }).map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.nombre) + '</option>'; }).join('') + '</select>' + sp +
-          (CN.empresa ? '<button type="button" class="ui-lnk ui-azul" data-cot="contacto">+ Contacto nuevo</button>' : '') + '</div>' +
-        '<div class="fg"><label class="fl" for="cot-ow">Responsables</label><select class="fc" id="cot-ow"><option value="">+ Agregar responsable</option>' +
-          (C.ini.usuarios || []).filter(function (u) { return CN.owners.indexOf(u.mail) < 0; }).map(function (u) { return '<option value="' + esc(u.mail) + '">' + esc(u.nombre) + '</option>'; }).join('') + '</select>' + ow + '</div></div>' +
-      '<div class="fg"><div class="u-row8"><label class="fl u-f1" for="cot-min">Resumen ejecutivo</label>' +
-        uiIb('buscar', 'Buscar una minuta guardada', '', 'data-cot="min-buscar"') + '</div><textarea class="fc" id="cot-min" rows="2">' + esc(CN.minuta.texto || '') + '</textarea></div></div>';
-    // Tres columnas: Desarrollos · Lo que suma · Análisis económico
-    var n = 0, lista = ds.length ? CN.devs.map(function (d, i) { return d.tipo ? tarjetaDev(d, i, ++n, ds.length) : ''; }).join('')
-      : '<div class="ui-nota-t">Todavía no hay desarrollos. Tocá «Desarrollo» para cargar el primero.</div>';
-    if (ds.length > 1) lista += '<div class="ui-kv"><span>Total de los desarrollos</span><span class="ui-num">' + fmt(tot) + '</span></div>' +
-      (ab ? '<div class="ui-kv"><span>MMR por mes</span><span class="ui-num ui-p-abono">' + fmt(ab) + '</span></div>' : '');
-    return '<div class="cot-ed-hd">' + hd + '</div>' + cab + '<div class="cot-ed"><div class="cot-ed-c"><div class="cot-col-h"><span class="ui-lat-h">Desarrollos</span>' + uiBtn('Desarrollo', 'mas', 's', 'data-cot="dev-nuevo"') + '</div>' + lista + '</div>' +
-      '<div class="cot-c3 cot-lat cot-ed-s">' + lateral(dev()) + '</div><div class="cot-c1 cot-ed-s">' + analisisHtml(dev()) + '</div></div>';
+    var e = empresa(), alta = !CN.pid, borr = alta || CN.estado === 'Borrador', enAlta = ED && ED.nuevo ? dev() : null;
+    var ds = CN.devs.filter(function (d) { return d.tipo && d !== enAlta; }), dv = ds.filter(vivo);
+    var tot = dv.reduce(function (s, d) { return s + total(d); }, 0), ab = dv.reduce(function (s, d) { return s + (propio(d) ? d.mant.abono || 0 : 0); }, 0);
+    var npend = dv.reduce(function (s, d) { return s + pendTot(d); }, 0);
+    var acc = uiBtn('Cancelar', 'cerrar', '', 'data-cot="salir"') + (alta ? uiBtn('Guardar borrador', 'guardar', '', 'data-cot="guardar"') : uiBtn('Guardar cambios', 'guardar', borr ? '' : 'p', 'data-cot="guardar"')) +
+      (borr ? uiBtn('Crear proyecto', 'check', 'p', 'data-cot="crear"') : '');
+    var hd = uiHd(alta ? 'Nuevo proyecto' : 'Editar proyecto', alta ? 'Cotizador › Nuevo proyecto' : ['Cotizador › Borradores y prospectos', (e || {}).nombre, CN.nombre, CN.estado].filter(Boolean).join(' · '), acc) +
+      (npend ? '<span class="ui-st ui-p-pendiente" data-tip="Preguntas por definir u opciones sin contestar">' + uiIco('arena') + '<span class="ui-num">' + npend + '</span> pendiente' + (npend === 1 ? '' : 's') + ' de definir</span>' : '');
+    var fg = function (l, id, ctl, req) { return '<div class="fg"><label class="fl" for="' + id + '">' + l + (req ? ' <span class="req">*</span>' : '') + '</label>' + ctl + '</div>'; };
+    var cab = '<div class="cot-cab"><div class="cot-col-h"><span class="ui-lat-h">Información del proyecto</span>' +
+        (alta ? '<button type="button" class="ui-lnk ui-gris" data-cot="descartar">Vaciar la pantalla</button>' : '') + '</div><div class="cot-cab-g">' +
+      fg('Empresa', 'cot-emp', (borr ? '<select class="fc" id="cot-emp"><option value="">Elegí la empresa</option>' +
+          C.ini.empresas.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === CN.empresa ? ' selected' : '') + '>' + esc(x.nombre) + '</option>'; }).join('') + '</select>'
+          : '<input class="fc" id="cot-emp" value="' + esc((e || {}).nombre || '') + '" disabled>') +
+        '<div class="u-row8 u-mt4">' + (e ? uiTier(e.tier) : '') + (borr ? '<button type="button" class="ui-lnk ui-azul" data-cot="emp-nueva">+ Empresa</button>' : '') + '</div>', borr) +
+      fg('Título del proyecto', 'cot-nom', '<input class="fc" id="cot-nom" value="' + esc(CN.nombre) + '"' + (borr ? '' : ' disabled') + '>', borr) +
+      fg('Cierre probable', 'cot-cierre', '<input class="fc" type="date" id="cot-cierre" value="' + esc(CN.fecha_cierre || '') + '">', true) +
+      fg('Probabilidad (%)', 'cot-prob', '<input class="fc ui-num u-tr" type="number" min="1" max="100" id="cot-prob" value="' + esc(CN.probabilidad) + '">') + '</div>' +
+      '<div class="cot-pg-per">' + gente('Sponsors', 'sponsors', 'Agregar sponsor') + gente('Contactos del cliente', 'contactos', 'Agregar contacto del cliente') + gente('Responsables', 'owners', 'Agregar responsable') +
+        '<div class="fg"><div class="cot-pg-l"><label class="fl" for="cot-min">Resumen ejecutivo</label><span class="u-row6">' + uiIb('buscar', 'Buscar una minuta guardada', '', 'data-cot="min-buscar"') +
+          '<label class="ui-ib" data-tip="Adjuntar minuta o propuesta" aria-label="Adjuntar minuta o propuesta">' + uiIco('clip') + '<input type="file" class="ui-arch-inp" id="cot-doc" accept=".md,.txt,.pdf,.doc,.docx,.ppt,.pptx" hidden></label></span></div>' +
+          '<textarea class="fc" id="cot-min" rows="4">' + esc(CN.minuta.texto || '') + '</textarea>' + archivos((CN.ents || []).filter(function (x) { return !x.desarrollo_id; }), CN._docs, 'doc') + '</div></div></div>';
+    var lista = CN.devs.map(function (d, i) { return d.tipo && d !== enAlta ? tarjetaDev(d, i, ds.length) : ''; }).join('') || '<div class="ui-nota-t">' + (ED ? 'Al tocar Agregar aparece acá.' : 'Todavía no hay desarrollos. Tocá «Desarrollo» para cargar el primero.') + '</div>';
+    var kv = function (l, n, c) { return '<div class="ui-kv"><span>' + l + '</span><span class="ui-num' + (c ? ' ' + c : '') + '">' + fmt(n) + (tc() ? '<span class="ui-usd">' + fmt(n / tc(), 'USD') + '</span>' : '') + '</span></div>'; };
+    if (ds.length) lista += '<div class="u-mt10">' + kv('Total de los desarrollos', tot) + (ab ? kv('MMR por mes', ab, 'ui-p-abono') + kv('Total a <span class="cot-n">12</span> meses', tot + 12 * ab) : '') + '</div>';
+    var der = ED ? formDev(dev()) : '<div class="cot-c3 cot-lat">' + lateral(dev()) + '</div><div class="cot-c1 cot-lat">' + analisisHtml(dev()) + '</div>';
+    return '<div class="cot-pg"><div class="cot-ed-hd">' + hd + '</div>' + cab + '<div class="cot-ed"><div class="cot-ed-c"><div class="cot-col-h"><span class="ui-lat-h">Desarrollos y MMR</span>' +
+      (ED ? '' : uiBtn('Desarrollo', 'mas', 's', 'data-cot="dev-nuevo"')) + '</div>' + lista + '</div>' + der + '</div></div>';
   }
-  // Un desarrollo: tipo y título, precio y lápiz (el modal único del desarrollo); abierto, sus opciones: MMR, Costos y Stack
-  function tarjetaDev(d, i, n, de) {
-    var on = i === CN.i && !C.plegado;
-    return '<div class="cot-d' + (i === CN.i && de > 1 ? ' sel' : '') + (on ? ' open' : '') + '"><div class="cot-d-h" data-cot="dev-ir" data-i="' + i + '"><span class="ui-ch">' + uiIco('derecha') + '</span>' +
-      '<div class="ui-f1"><div class="cot-d-t">' + (de > 1 ? '<span class="ui-num">' + n + '</span>. ' : '') + esc(d.titulo || 'Sin título') + '</div>' +
-        '<div class="ui-nota-t">' + esc(tipoNom(d.tipo)) + (ESCALA[d.escala] && d.escala !== 'completo' ? ' · ' + ESCALA[d.escala].toLowerCase() : d.mejora ? ' · mejora' : '') + '</div></div>' +
-      '<div class="cot-d-p"><span class="ui-num">' + (d.est ? fmt(total(d)) : '…') + '</span>' + (!on && propio(d) ? '<span class="ui-num ui-p-abono">' + fmt(d.mant.abono || 0) + '/mes</span>' : '') + '</div>' +
-      uiIb('editar', 'Editar el desarrollo', 'edi', 'data-cot="dev-editar" data-i="' + i + '"') + '</div>' + (on ? '<div class="cot-d-b">' + incluye(d, i) + '</div>' : '') + '</div>';
+  // Un desarrollo: tipo y título, precio, lápiz y quitar; abierto, lo que incluye: MMR, Costos y Stack
+  function tarjetaDev(d, i, de) {
+    var on = i === CN.i && !C.plegado && !ED, f = fijo(d), p = total(d);
+    return '<div class="cot-d' + (i === CN.i && (de > 1 || ED) ? ' sel' : '') + (on ? ' open' : '') + '"><div class="cot-d-h" data-cot="dev-ir" data-i="' + i + '"><span class="ui-ch">' + uiIco('derecha') + '</span>' +
+      '<div class="ui-f1"><div class="cot-d-t">' + esc(d.titulo || 'Sin título') + '</div>' +
+        '<div class="ui-nota-t">' + esc(tipoNom(d.tipo)) + (f ? ' · ' + esc(uiNombreEst(d.estado)) : '') + (ESCALA[d.escala] && d.escala !== 'completo' ? ' · ' + ESCALA[d.escala].toLowerCase() : d.mejora ? ' · mejora' : '') + '</div></div>' +
+      '<div class="cot-d-p"><span class="ui-num">' + (esMano(d) && d.moneda === 'USD' && d.usd ? fmt(d.usd, 'USD') : d.est || p ? fmt(p) : tieneFun(d) ? '…' : 'Sin precio') + '</span>' + (propio(d) ? '<span class="ui-num ui-p-abono">' + fmt(d.mant.abono || 0) + '/mes</span>' : '') + '</div>' +
+      (f ? '' : uiIb('editar', 'Editar el desarrollo', 'edi', 'data-cot="dev-editar" data-i="' + i + '"') + uiIb('borrar', 'Quitar el desarrollo', 'bor', 'data-cot="dev-quitar" data-i="' + i + '"')) +
+      '</div>' + (on ? '<div class="cot-d-b">' + incluye(d, i) + '</div>' : '') + '</div>';
   }
+
+  // ── El formulario del desarrollo, en la misma pantalla ──
+  // Trabaja sobre el desarrollo elegido (dev()): así el cuestionario y Costos son los de siempre. Cancelar vuelve a como estaba todo.
+  var ED = null;
+  function tieneFun(v) { return Object.keys(v.r || {}).some(function (id) { return v.r[id] === 'Sí'; }) || (v.otros || []).length > 0; }
+  function esMano(v) { return v.mano != null ? v.mano : v.precio > 0 && !tieneFun(v); }
+  function edAbrir(i, de) {
+    var ents = CN.devs.map(function (d) { return (d._ent || []).slice(); });
+    ED = { nuevo: i < 0, i: CN.i, devs: JSON.stringify(CN.devs, function (k, x) { return k === '_ent' ? undefined : x; }), ents: ents, err: '' };
+    C.plegado = false;
+    if (i < 0) { var nv = Object.assign(vacio(), { mano: false });
+      if (de >= 0) {   // «Crear desarrollo con estas mejoras»: la Fase 2 de otro desarrollo pasa a éste
+        var src = CN.devs[de], fut = Object.keys(src.r).filter(function (id) { return si(src, id) && (src.etapa[id] === 'futura' || madreFut(src, id)); }), oF = otrosDe(src).filter(function (o) { return o.f2; });
+        nv.tipo = src.tipo; nv.titulo = 'Mejoras de ' + (src.titulo || tipoNom(src.tipo));
+        nv.objetivo = 'Incluye: ' + mods(src).filter(function (m) { return si(src, m.id) && src.etapa[m.id] === 'futura' && !madreFut(src, m.id); }).map(nom).concat(oF.map(function (o) { return o.t; })).join(', ') + '.';
+        fut.forEach(function (id) { nv.r[id] = 'Sí'; if (src.cant[id] != null) nv.cant[id] = src.cant[id]; delete src.r[id]; delete src.etapa[id]; });
+        oF.forEach(function (o) { nv.otros.push(Object.assign({}, o, { f2: false })); if (src.notas[o.id]) { nv.notas[o.id] = src.notas[o.id]; delete src.notas[o.id]; } });
+        src.otros = otrosDe(src).filter(function (o) { return !o.f2; }); conMadres(nv);
+      }
+      CN.devs.push(nv); CN.i = CN.devs.length - 1;
+      if (de >= 0) { estimar(CN.i); estimar(de); }
+    } else { CN.i = i; var v = CN.devs[i]; v.mano = esMano(v); if (!v.est) estimar(i); }
+    repintar(true); var t = document.getElementById('cotd-tipo'); if (t) (t.disabled ? document.getElementById('cotd-tit') : t).focus({ preventScroll: innerWidth > 1139 });
+  }
+  function edCancelar() {
+    if (!ED) return; CN.devs = JSON.parse(ED.devs); CN.devs.forEach(function (d, i) { if (ED.ents[i].length) d._ent = ED.ents[i]; });
+    CN.i = ED.i; ED = null; CN.devs.forEach(function (d, i) { clearTimeout(_t[i]); if (d.tipo && !d.est) estimar(i); });
+  }
+  async function edListo() {
+    edLeer(); var v = dev(), mano = esMano(v);
+    var f = [!v.tipo && 'el tipo', !v.titulo && 'el título', mano && !(v.precio > 0) && 'el monto', !mano && !tieneFun(v) && 'cargar las funcionalidades', !v.forma_pago && 'la forma de pago', !(Number(v.semanas) > 0) && 'las semanas',
+      propio(v) && !(v.mant.abono > 0) && 'la cuota del MMR', propio(v) && !(v.mant.meses > 0) && 'la duración del MMR'].filter(Boolean);
+    if (f.length) { ED.err = 'Falta completar: ' + f.join(', ').replace(/(^|, )(el|la|las) /g, '$1').replace('cargar las ', '') + '.'; return set('cotd-err', esc(ED.err)); }
+    if (mano && tieneFun(v)) {
+      if (!(await ask('Con el precio a mano se quitan las funcionalidades cargadas en este desarrollo.', 'Precio a mano', { ok: 'Seguir' }))) return;
+      v.r = {}; v.cant = {}; v.etapa = {}; v.hs = {}; v.reu = {}; v.na = {}; v.notas = {}; v.otros = [];
+    }
+    ED = null; repintar(true); estimar(CN.i); auto();
+  }
+  // Lo escrito pasa al desarrollo. Sólo se escribe lo que cambió: abrir y tocar Guardar no modifica nada
+  function edLeer() {
+    var v = ED && dev(), $f = function (id) { return document.getElementById('cotd-' + id); }; if (!v || !$f('tit')) return;
+    var pon = function (o, k, id) { var c = $f(id); if (!c) return; var x = c.value.trim(); if (String(o[k] == null ? '' : o[k]).trim() !== x) o[k] = x; };
+    pon(v, 'titulo', 'tit'); pon(v, 'objetivo', 'alc'); pon(v, 'forma_pago', 'fp'); pon(v, 'semanas', 'sem'); pon(v, 'garantia', 'gar'); pon(v, 'inicio', 'ini');
+    var c = $f('cuo'); if (c) v.cuotas = Number(c.value) || 1;
+    if ($f('ipc')) v.ipc = $f('ipc').checked;
+    var m = $f('monto'); if (m) { var n = Number(m.value) || 0;
+      if (v.moneda !== 'USD') v.precio = n; else if (n !== v.usd) { v.usd = n; v.precio = Math.round(n * tc()); } }
+    var M = v.mant; if (!$f('mcuo')) return;
+    M.meses = Number($f('mmes').value) || 0; M.ipc = $f('mipc').checked;
+    var h = Number($f('mhs').value) || 0; if (h !== Number(M.hs)) { M.hs = h; M.hsm = true; }
+    var q = Number($f('mcuo').value) || 0;
+    if (!q) { M.manual = false; M.usd = null; M.abono = Math.round(M.hs * horaAbono(v)); }
+    else if (M.mon === 'USD') { if (q !== M.usd) { M.usd = q; M.abono = Math.round(q * tc()); } M.manual = true; }
+    else { M.abono = q; M.manual = true; M.usd = null; }
+  }
+  function edEquiv() {   // el equivalente en la otra moneda, mientras se escribe
+    var v = dev(), eq = function (n, usd) { return n && tc() ? '= <span class="ui-num">' + (usd ? fmt(n * tc()) : fmt(n / tc(), 'USD')) + '</span>' : ''; };
+    set('cotd-eq', eq(v.moneda === 'USD' ? v.usd : v.precio, v.moneda === 'USD'));
+    if (document.getElementById('cotd-meq')) set('cotd-meq', v.mant.manual ? eq(v.mant.mon === 'USD' ? v.mant.usd : v.mant.abono, v.mant.mon === 'USD') : 'Sugerida: <span class="ui-num">' + fmt(Math.round(v.mant.hs * horaAbono(v))) + '</span>');
+  }
+  function formDev(v) {
+    var M = v.mant, mano = esMano(v), con = tieneFun(v), num = function (x) { return '<span class="ui-num">' + x + '</span>'; };
+    var fg = function (l, id, ctl, req) { return '<div class="fg"><label class="fl" for="cotd-' + id + '">' + l + (req ? ' <span class="req">*</span>' : '') + '</label>' + ctl + '</div>'; };
+    var n = function (id, x, at) { return '<input class="fc ui-num u-tr" type="number" min="0" id="cotd-' + id + '" value="' + (x || '') + '"' + (at || '') + '>'; };
+    var mon = function (k, x) { return '<div class="fg"><span class="fl">Moneda</span><span class="ui-mon" role="group" aria-label="Moneda">' + ['ARS', 'USD'].map(function (y) {
+      return '<button type="button" class="ui-mon-b ui-mon-' + y.toLowerCase() + (x === y ? ' on' : '') + '" data-cot="cotd-mon" data-k="' + k + '" data-x="' + y + '">' + y + '</button>'; }).join('') + '</span></div>'; };
+    var ipc = function (id, on) { return '<div class="fg"><span class="fl">Ajuste por IPC</span><label class="u-row6 ui-vio"><input type="checkbox" id="cotd-' + id + '"' + (on ? ' checked' : '') + '> Ajusta</label></div>'; };
+    var op = function (k, ic, t, s) { return '<button type="button" class="cot-pg-op" data-cot="cotd-cargar" data-k="' + k + '">' + uiIco(ic) + '<span class="ui-f1">' + t + '<div class="ui-li-sub">' + s + '</div></span>' + uiIco('derecha') + '</button>'; };
+    var H = v.est ? hEst(v) : {}, tiles = Object.keys(H).filter(function (id) { return H[id] > 0; });
+    // Tipo de agente o mejora: cambian lo repetible, así que van junto al precio por funcionalidades
+    var clase = v.tipo === 'IA' ? fg('Tipo de agente', 'esc', '<select class="fc" id="cotd-esc">' + Object.keys(ESCALA).map(function (k) { return '<option value="' + k + '"' + ((v.escala || (v.mejora ? 'evolucion' : 'completo')) === k ? ' selected' : '') + '>' + ESCALA[k] + '</option>'; }).join('') + '</select>')
+      : '<label class="u-row6 u-mb10"><input type="checkbox" id="cotd-mej"' + (v.mejora ? ' checked' : '') + '> Es una mejora de algo ya hecho: lo repetible se cobra al ' + num('50 %') + '</label>';
+    var fun = clase + (con ? (v.est ? '<div class="cot-pg-f">' + tiles.map(function (id) { var m = mod(v, id), o = m ? null : otroDe(v, id); return '<div class="ui-kv"><span>' + esc(m ? nom(m) : o ? o.t : id) + '</span><span class="ui-num">' + h1(H[id]) + ' h</span></div>'; }).join('') + '</div>' +
+          '<div class="ui-kv"><span>Precio · ' + num(h1(v.est.horas)) + ' h' + (v.precio > 0 ? ' · escrito a mano en «Lo que suma»' : ' × ' + num(fmt(Math.round(vh(v))))) + '</span><span class="ui-num ui-e-finalizado">' + fmt(total(v)) + (tc() ? '<span class="ui-usd">' + fmt(total(v) / tc(), 'USD') + '</span>' : '') + '</span></div>'
+          : '<div class="ui-nota-t">' + esc(v.err || 'Calculando…') + '</div>') + '<div class="ui-barra u-mt10">' + uiBtn('Corregir funcionalidades', 'editar', 's', 'data-cot="cotd-cargar" data-k="cue"') + '</div>'
+      : op('cue', 'lista', 'Responder el cuestionario', 'Pregunta por pregunta') + op('ia', 'documento', 'Leer el resumen con IA', 'Propone las funcionalidades y las revisás') + op('cop', 'carpeta', 'Copiar de otro proyecto', 'Trae las funcionalidades ya cargadas'));
+    var t0 = tareas(v), its = items(v.ext._terceros), otros = CN.devs.map(function (d, i) { return d.tipo && i !== CN.i && propio(d) && vivo(d) ? '<option value="' + i + '"' + (String(M.comparte) === String(i) ? ' selected' : '') + '>' + esc(d.titulo || tipoNom(d.tipo)) + '</option>' : ''; }).join('');
+    var mmr = !M.on ? '' : (otros ? '<div class="u-mt10">' + fg('Compartido con', 'mcomp', '<select class="fc" id="cotd-mcomp"><option value="">No, es propio de este desarrollo</option>' + otros + '</select>') + '</div>' : '') +
+      (!propio(v) ? '' : '<div class="cot-pg-g u-mt10">' + mon('m', M.mon || 'ARS') + fg('Cuota por mes', 'mcuo', n('mcuo', !M.manual ? '' : M.mon === 'USD' ? M.usd : M.abono, ' data-monto') + '<div class="u-s11-mt" id="cotd-meq"></div>') +
+        fg('Horas por mes', 'mhs', n('mhs', M.hs, ' step="0.5"')) + fg('Duración en meses', 'mmes', n('mmes', M.meses), 1) + ipc('mipc', M.ipc !== false) + '</div>' +
+        '<div class="fl">Tareas del mes</div><div class="cot-pg-t">' + TAREAS.map(function (x) { return '<label class="u-row6"><input type="checkbox" data-cotd-t="' + x[0] + '"' + (Number(t0[x[0]]) > 0 ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') + '</div>');
+    return '<div class="cot-pg-form"><div class="cot-col-h"><span class="ui-lat-h">' + (ED.nuevo ? 'Agregar desarrollo' : 'Editar desarrollo') + '</span><span class="u-row8">' + uiBtn('Cancelar', 'cerrar', 's', 'data-cot="cotd-no"') + uiBtn(ED.nuevo ? 'Agregar' : 'Listo', 'check', 's', 'data-cot="cotd-ok"') + '</span></div>' +
+      '<div class="u-c-rd u-s11" id="cotd-err" role="alert">' + esc(ED.err) + '</div><div class="cot-pg-2"><div><div class="cot-pg-tt">' +
+        fg('Tipo', 'tipo', '<select class="fc" id="cotd-tipo"' + (con ? ' disabled data-tip="No se cambia con funcionalidades cargadas"' : '') + '><option value="">Elegí</option>' + (C.tipos.length ? C.tipos : C.ini.tipos).map(function (t) { return '<option value="' + esc(t.id) + '"' + (v.tipo === t.id ? ' selected' : '') + '>' + esc(t.nombre) + '</option>'; }).join('') + '</select>', 1) +
+        fg('Título', 'tit', '<input class="fc" id="cotd-tit" value="' + esc(v.titulo) + '">', 1) + '</div>' +
+        fg('Alcance', 'alc', '<textarea class="fc" rows="3" id="cotd-alc">' + esc(v.objetivo || '') + '</textarea>' + (con && !mano ? '<button type="button" class="ui-lnk ui-azul" data-cot="cotd-completar">Completar con las funcionalidades</button>' : '')) +
+        '<div class="cot-pg-caja"><div class="ui-lat-h">Precio</div><div class="cot-pg-pr">' + [['fun', 'Por funcionalidades'], ['mano', 'A mano']].map(function (x) { return '<label class="u-row6"><input type="radio" name="cotd-modo" id="cotd-modo-' + x[0] + '" value="' + x[0] + '"' + ((x[0] === 'mano') === mano ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') + '</div>' +
+          (mano ? '<div class="cot-pg-tt">' + mon('d', v.moneda) + fg('Monto', 'monto', n('monto', v.moneda === 'USD' ? v.usd : v.precio, ' data-monto') + '<div class="u-s11-mt" id="cotd-eq"></div>', 1) + '</div>' : fun) + '</div></div>' +
+      '<div><div class="ui-lat-h">Pago y plazos</div><div class="cot-pg-g">' +
+        fg('Forma de pago', 'fp', '<select class="fc" id="cotd-fp"><option value="">Elegí</option>' + (C.ini.modelos || []).map(function (o) { return '<option value="' + esc(o.id) + '"' + (v.forma_pago === o.id ? ' selected' : '') + '>' + esc(o.nombre) + '</option>'; }).join('') + '</select>', 1) +
+        fg('Cuotas', 'cuo', n('cuo', v.cuotas)) + fg('Semanas', 'sem', n('sem', v.semanas), 1) + fg('Días de garantía', 'gar', n('gar', v.garantia)) +
+        fg('Fecha de inicio', 'ini', '<input class="fc" type="date" id="cotd-ini" value="' + esc(v.inicio || '') + '">') + ipc('ipc', v.ipc) + '</div>' +
+        '<div class="cot-pg-caja"><label class="u-row6 ui-vio"><input type="checkbox" id="cotd-mmr"' + (M.on ? ' checked' : '') + '> Incluye MMR</label>' + mmr + '</div>' +
+        '<div class="cot-pg-caja"><div class="cot-pg-l"><span>Costos' + (its.length ? ' · ' + num(its.length) : '') + '</span><button type="button" class="ui-lnk ui-azul" data-cot="ter">' + (its.length ? 'Editar' : 'Cargar') + '</button></div>' +
+        '<div class="cot-pg-l"><span>Mockup y propuesta</span><button type="button" class="ui-lnk ui-azul" data-cot="cotd-ent">Agregar</button></div>' + archivos((CN.ents || []).filter(function (x) { return v.id && x.desarrollo_id === v.id; }), v._ent, 'ent') + '</div></div></div></div>';
+  }
+  // Cambios que redibujan el formulario
+  function edCambio(t) {
+    edLeer(); var v = dev(), M = v.mant; ED.err = '';
+    if (t.id === 'cotd-tipo') { v.tipo = t.value; v.escala = v.tipo === 'IA' ? 'completo' : ''; v.mejora = false; return catalogo(v.tipo).then(function () { repintar(true); }).catch(function (e) { toast(e.message, 'err'); }); }
+    if (t.name === 'cotd-modo') { if (t.value === 'mano') { var p = total(v); v.mano = true; v.precio = p; if (v.moneda === 'USD') v.usd = tc() ? Math.round(p / tc() * 100) / 100 : 0; } else { v.mano = false; v.precio = 0; v.moneda = 'ARS'; }
+      repintar(true); return estimar(CN.i); }
+    if (t.id === 'cotd-esc') { v.escala = t.value; v.mejora = t.value === 'evolucion'; return estimar(CN.i); }
+    if (t.id === 'cotd-mej') { v.mejora = t.checked; return estimar(CN.i); }
+    if (t.id === 'cotd-mmr') { M.on = t.checked; if (!t.checked) M.comparte = null; else if (!M.manual && !M.hsm) { M.hs = mantHs(v); M.abono = Math.round(M.hs * horaAbono(v)); } return repintar(true); }
+    if (t.id === 'cotd-mcomp') { M.comparte = t.value === '' ? null : Number(t.value); return repintar(true); }
+    if (t.hasAttribute('data-cotd-t')) { var o = {}; document.querySelectorAll('[data-cotd-t]').forEach(function (c) { if (c.checked) { var x = TAREAS.filter(function (y) { return y[0] === c.getAttribute('data-cotd-t'); })[0]; o[x[0]] = tareaH(x); } });
+      M.tareas = o; M.hsm = false; M.hs = mantHs(v); if (!M.manual) M.abono = Math.round(M.hs * horaAbono(v)); return repintar(true); }
+    edEquiv();
+  }
+  // Funcionalidades: el cuestionario, la IA sobre el resumen o la copia de otro proyecto
+  async function edCargar(q) {
+    edLeer(); var v = dev(); if (!v.tipo) { ED.err = 'Primero elegí el tipo.'; return set('cotd-err', ED.err); }
+    try {
+      await catalogo(v.tipo); if (!mods(v).length) return say('Este tipo de desarrollo no tiene cuestionario. Poné el precio a mano.', 'Funcionalidades');
+      var txt = (CN.minuta.texto || '').trim();
+      if (q === 'ia' && txt.length < 40) return aviso('Primero escribí o pegá lo que contó el cliente en «Resumen ejecutivo».');
+      var base = function () { if (!tieneFun(v)) mods(v).forEach(function (x) { if (x.sugerido && esBase(x)) v.r[x.id] = 'Sí'; }); };   // sólo la base arranca puesta
+      if (q === 'cop') return edCopiar(v, base);
+      if (q === 'ia') { toast('Leyendo el resumen…', 'inf'); var gj = (await geminiBase('cot_interpretar_pedir', { texto: txt, tipo: v.tipo })).json || {};
+        if (!ED || dev() !== v) return; base(); (gj.modulos || []).forEach(function (m) { if (m && !m.opcional && mod(v, m.id)) v.r[m.id] = 'Sí'; }); conMadres(v); }
+      base(); cambio(); encAbrir();
+    } catch (e) { aviso(e.message); }
+  }
+  async function edCopiar(v, base) {
+    var r = await db().from('proyectos').select('id,nombre,empresa_id').neq('estado_id', 'Borrador').order('creado', { ascending: false }).limit(200); if (r.error) throw new Error(r.error.message);
+    var emp = {}, L = []; C.ini.empresas.forEach(function (e) { emp[e.id] = e.nombre; });
+    var m = modal('m-mqc', 'Copiar funcionalidades', '<div class="fg"><label class="fl" for="mqc-p">Proyecto anterior</label><select class="fc" id="mqc-p"><option value="">Elegí un proyecto…</option>' +
+      (r.data || []).map(function (p) { return '<option value="' + esc(p.id) + '">' + esc((emp[p.empresa_id] || '') + ' · ' + p.nombre) + '</option>'; }).join('') + '</select></div><div id="mqc-l"></div>', '<button class="btn bg" data-cerrar="m-mqc">Cancelar</button>');
+    m.onchange = async function (ev) { if (ev.target.id !== 'mqc-p') return; var p = ev.target.value; set('mqc-l', ''); if (!p) return;
+      try { L = await rpc('cot_base', { pid: p }) || []; } catch (e) { return set('mqc-l', esc(e.message)); }
+      set('mqc-l', L.length ? L.map(function (d, k) { return '<button type="button" class="cot-ini" data-mqc="' + k + '"><span><span class="cot-ini-t">' + esc(d.titulo || '') + '</span><span class="ui-nota-t"><span class="ui-num">' + d.ids.length + '</span> funcionalidades' + (d.tipo !== v.tipo ? ' · otro tipo de desarrollo: se copian las que coinciden' : '') + '</span></span></button>'; }).join('') : '<div class="ui-nota-t">Ese proyecto no tiene funcionalidades cargadas.</div>'); };
+    m.onclick = function (ev) { var b = ev.target.closest('[data-mqc]'); if (!b) return; var d = L[Number(b.getAttribute('data-mqc'))]; closeM('m-mqc');
+      base(); d.ids.forEach(function (x) { if (mod(v, x)) v.r[x] = 'Sí'; }); v.cant = Object.assign({}, v.cant, d.cant || {}); v.base = { de: d.id }; conMadres(v); cambio(); encAbrir(); };
+  }
+  function edEnt() {   // mockup o propuesta del desarrollo: URL o archivo; se guarda con el proyecto
+    var v = dev(), g = function (id) { return document.getElementById(id); };
+    var m = modal('m-ment', 'Mockup o propuesta', '<div class="fg"><label class="fl" for="en-tipo">Tipo</label><select class="fc" id="en-tipo"><option>Mockup</option><option>Propuesta comercial</option></select></div>' +
+      '<div class="fg"><label class="fl" for="en-tit">Título <span class="req">*</span></label><input class="fc" id="en-tit"></div><div class="fg"><label class="fl" for="en-url">URL</label><input class="fc" id="en-url" placeholder="https://…"></div>' +
+      '<label class="ui-lnk ui-azul">' + uiIco('clip') + ' O subí el archivo<input type="file" class="ui-arch-inp" id="en-arch" accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.fig" hidden></label><div class="ui-li-sub u-mt6" id="en-arch-n"></div><div class="u-c-rd u-s11" id="en-err"></div>',
+      '<button class="btn bg" data-cerrar="m-ment">Cancelar</button><button class="btn bp" data-en-ok="1">Agregar</button>');
+    m.onchange = function (ev) { var f = ev.target.id === 'en-arch' && ev.target.files[0]; if (!f) return; set('en-arch-n', esc(f.name)); if (!g('en-tit').value) g('en-tit').value = f.name.replace(/\.[^.]+$/, ''); };
+    m.onclick = function (ev) { if (!ev.target.closest('[data-en-ok]')) return; var t = g('en-tit').value.trim(), u = g('en-url').value.trim(), f = g('en-arch').files[0];
+      if (!t) return set('en-err', 'Poné un título.'); if (!f && !/^https?:\/\/\S+$/i.test(u)) return set('en-err', 'Poné la URL (empieza con https://) o subí el archivo.');
+      (v._ent = v._ent || []).push({ tipo: g('en-tipo').value, titulo: t, url: u, archivo: f || null }); closeM('m-ment'); repintar(true); };
+  }
+  async function quitarDev(i) {
+    var v = CN.devs[i]; if (!(await ask('¿Quitar «' + (v.titulo || tipoNom(v.tipo)) + '» del proyecto?' + (v.id ? ' Se borra al tocar Guardar cambios.' : ''), 'Quitar desarrollo', { ok: 'Quitar', peligro: true }))) return;
+    CN.devs.splice(i, 1); if (v.id) CN.borrados.push(v.id); if (v.mant.id) CN.borrados.push(v.mant.id);
+    CN.devs.forEach(function (d) { if (d.mant.comparte != null && d.mant.comparte !== '') { var k = Number(d.mant.comparte); if (k === i) { d.mant.comparte = null; d.mant.on = false; } else if (k > i) d.mant.comparte = k - 1; } });
+    CN.i = 0; repintar(true); auto();
+  }
+  async function elegirPersona(k) {
+    if (k === 'owners') { var u = await elegirVarios('Agregar responsable', (C.ini.usuarios || []).map(function (x) { return { v: x.mail, t: x.nombre }; }), { ya: CN.owners });
+      if (u && u.length) { CN.owners = CN.owners.concat(u); repintar(true); auto(); } return; }
+    if (!CN.empresa) return say('Primero elegí la empresa.', 'Contactos');
+    var v = await elegirVarios((k === 'sponsors' ? 'Agregar sponsor' : 'Agregar contacto del cliente') + ' · ' + (empresa() || {}).nombre,
+      (C.ini.contactos || []).filter(function (c) { return c.empresa === CN.empresa; }).map(function (c) { return { v: c.id, t: c.nombre, sub: persona(c.id).sub }; }),
+      { ya: CN[k], nuevo: { txt: 'Contacto', fn: function () { abrirContacto(null, { empresa: CN.empresa, onSave: async function () { await cargar(); repintar(true); elegirPersona(k); } }); } } });
+    if (v && v.length) { CN[k] = CN[k].concat(v); repintar(true); auto(); }
+  }
+  function empresaNueva() {
+    var antes = C.ini.empresas.map(function (x) { return x.id; });
+    abrirFichaEmpresa('', { onSave: async function () { await cargar(); var n = C.ini.empresas.filter(function (x) { return antes.indexOf(x.id) < 0; })[0]; if (n) ponerEmpresa(n.id); repintar(true); } });
+  }
+  function ponerEmpresa(id) {
+    CN.empresa = id; CN.contactos = []; var cs = C.ini.contactos.filter(function (c) { return c.empresa === id; }); CN.sponsors = cs.length === 1 ? [cs[0].id] : [];
+    CN.devs.forEach(function (v, i) { estimar(i); }); auto();
+  }
+  // ¿Hay cambios sin guardar en un proyecto que ya existe?
+  function sucio() {
+    if (!CN || !CN.pid || !CN.orig) return false; if (ED || (CN._docs || []).length || CN.devs.some(function (d) { return (d._ent || []).length; })) return true;
+    var p = payload(); return p.empresa !== CN.orig.empresa || p.nombre !== CN.orig.nombre || p.borrados.length > 0 || Object.keys(p.minuta).length > 0 || CAB.some(function (k) { return k in p; }) || p.devs.some(function (d) { return !d.igual || !d.ex_igual; });
+  }
+  async function salir(el) {
+    if (sucio() && !(await ask('Hay cambios sin guardar. Si salís, se pierden.', '¿Salir sin guardar?', { ok: 'Salir sin guardar' }))) return;
+    if (CN.pid) { ED = null; CN = null; } else { edCancelar(); auto(); if (CN.empresa || CN.nombre || CN.devs.length) toast('Lo cargado queda guardado en este navegador.', 'inf'); }
+    C.sub = 'lista'; pintar(el);
+  }
+  addEventListener('beforeunload', function (ev) { if (sucio()) ev.preventDefault(); });
+
   // Stack necesario: sale de las respuestas (dónde corre, canales, modelo, integraciones); lo que falta confirmar, en ámbar
   function stack(v) {
     var R = C.ini.reglas, p = [];
@@ -234,9 +446,8 @@
     var st = stack(v), its = items(v.ext._terceros), c = CN.devs[v.mant.comparte], num = function (x) { return '<span class="ui-num">' + x + '</span>'; };
     var fila = function (t, der, sub, attrs) { return '<div class="cot-d-f" ' + (attrs || '') + '><div class="cot-d-r">' + t + der + '</div>' + (sub ? '<div class="ui-nota-t">' + sub + '</div>' : '') + '</div>'; };
     return (v.objetivo ? '<div class="cot-d-o">' + esc(v.objetivo) + '</div>' : '') +
-      fila('<label class="u-row6 ui-f1"><input type="checkbox" data-cot-ck="mant"' + (v.mant.on ? ' checked' : '') + '> Incluye MMR</label>',
-        propio(v) ? '<span class="ui-num ui-p-abono">' + fmt(v.mant.abono || 0) + '/mes</span>' + uiIb('editar', 'Editar el MMR', 'edi', 'data-cot="mant-i" data-i="' + i + '"') : v.mant.on ? uiIb('editar', 'Editar el MMR', 'edi', 'data-cot="mant-i" data-i="' + i + '"') : '',
-        propio(v) ? num(h1(v.mant.hs)) + ' h por mes · ' + mantTxt(v) + ' · IPC cada ' + num(3) + ' meses' : v.mant.on ? 'Compartido con ' + esc((c && (c.titulo || tipoNom(c.tipo))) || 'otro desarrollo') : '') +
+      fila('<span class="ui-f1">' + (v.mant.on ? 'MMR' : 'Sin MMR') + '</span>', propio(v) ? '<span class="ui-num ui-p-abono">' + fmt(v.mant.abono || 0) + '/mes</span>' : '',
+        propio(v) ? num(h1(v.mant.hs)) + ' h por mes · ' + num(v.mant.meses || 12) + ' meses · ' + mantTxt(v) + ' · ' + (v.mant.ipc !== false ? 'IPC cada ' + num(3) + ' meses' : 'sin ajuste por IPC') : v.mant.on ? 'Compartido con ' + esc((c && (c.titulo || tipoNom(c.tipo))) || 'otro desarrollo') : '') +
       fila('<span class="ui-f1">Costos</span>', uiIb('editar', 'Editar costos', 'edi', 'data-cot="ter"'),
         'GIWA ' + num(fmt(extMes(v, 'GIWA')) + '/mes') + ' · Cliente ' + num(fmt(extMes(v, 'Cliente')) + '/mes') +
         (its.length ? '<br>' + its.map(function (y) { var k = contr(y.cid); return esc(k ? k.producto : y.nombre || 'Costo externo') + (!y.cid && y.rec === 'Único' ? ' ' + num(fmt(Number(y.monto) || 0)) + ' único' : ''); }).join(' · ') : ''), 'data-cot="ter"') +
@@ -246,6 +457,7 @@
   function analisisHtml(v) {
     var tit = '<div class="ui-lat-h cot-t-az">Análisis económico</div>';
     if (!v || !v.tipo) return tit + '<div class="ui-nota-t">Cargá un desarrollo.</div>';
+    if (esMano(v) || !tieneFun(v)) return tit + '<div class="ui-nota-t">Sin funcionalidades no hay comparación con el mercado. Las podés cargar después.</div>';
     var a = v.an; if (!a || !v.est) return tit + '<div class="ui-nota-t">Calculando…</div>';
     var row = function (txt, monto, cls) { return '<div class="cot-an-i"><span>' + txt + '</span>' + (monto != null ? '<div class="cot-an-m' + (cls ? ' ' + cls : '') + '">' + monto + '</div>' : '') + '</div>'; };
     var dot = function (c) { return '<span class="cot-dot ' + c + '"></span>'; };
@@ -368,6 +580,8 @@
   function lateral(v) {
     var tit = '<div class="ui-lat-h cot-t-ok">Lo que suma</div>';
     if (!v || !v.tipo) return tit + '<div class="ui-nota-t">Cargá un desarrollo.</div>';
+    if (esMano(v) || !tieneFun(v)) return tit + '<div class="ui-nota-t u-mb6">' + esc(v.titulo || tipoNom(v.tipo)) + '</div>' +
+      (total(v) ? '<div class="ui-kv"><span>Precio puesto a mano</span><span class="ui-num">' + fmt(total(v)) + (tc() ? '<span class="ui-usd">' + fmt(total(v) / tc(), 'USD') + '</span>' : '') + '</span></div>' : '') + '<div class="ui-nota-t u-mt10">No tiene funcionalidades cargadas.</div>';
     tit = '<div class="cot-col-h">' + tit + uiBtn('Funcionalidades', 'lista', 's', 'data-fun="enc"') + '</div>' +
       (CN.devs.filter(function (d) { return d.tipo; }).length > 1 ? '<div class="ui-nota-t">' + esc(v.titulo || tipoNom(v.tipo)) + '</div>' : '') + '<div class="cot-suma">' + seleccion(v, true) + '</div>';
     if (v.err) return tit + uiAviso(v.err, 'adv');
@@ -798,38 +1012,6 @@
   }
 
   // ── Popups de Incluye ──
-  function mantPop() {
-    var v = dev(), mt = v.mant, sop = horaAbono(v), t0 = tareas(v);
-    var otros = CN.devs.map(function (d, i) { return d.tipo && i !== CN.i && propio(d) ? '<option value="' + i + '"' + (String(mt.comparte) === String(i) ? ' selected' : '') + '>' + esc(tipoNom(d.tipo)) + ' · ' + esc(d.titulo || 'Sin título') + '</option>' : ''; }).join('');
-    // Tareas del mes (Política de precios, 01/12/2026): se tildan las que corresponden; Ajustes, hasta sus horas
-    var filas = TAREAS.map(function (x) { var on = Number(t0[x[0]]) > 0, max = tareaH(x);
-      return '<div class="cot-tarea"><label class="u-row6 ui-f1"><input type="checkbox" data-mt-t="' + x[0] + '"' + (on ? ' checked' : '') + '> ' + x[1] + '</label>' +
-        (x[0] === 'ajustes' ? '<input class="fc ui-num cot-est-n" type="number" min="0" max="' + max + '" step="0.5" data-mt-h="ajustes" value="' + (on ? Number(t0.ajustes) : max) + '" aria-label="Horas de ajustes"><span class="ui-nota-t">de <span class="ui-num">' + h1(max) + '</span> h</span>'
-          : '<span class="ui-num ui-nota-t">' + h1(max) + ' h</span>') + '</div>'; }).join('');
-    var m = modal('m-mant', 'MMR de ' + (v.titulo || tipoNom(v.tipo)),
-      '<div class="ui-lat-h">Tareas del mes</div>' + filas +
-      '<div class="ui-kv u-mt10"><span>Horas por mes · tope <span class="ui-num">' + h1(topeAbono()) + '</span> h</span><span class="ui-num" id="mt-hs-v"></span></div>' +
-      '<div class="fg u-mt10"><label class="fl" for="mt-ab">Abono mensual · <span id="mt-sug"></span></label><input class="fc u-tr" type="number" min="0" id="mt-ab" data-monto value="' + (mt.manual ? mt.abono || '' : '') + '" placeholder="El sugerido"></div>' +
-      '<div class="u-s11-mt" id="mt-pct"></div>' +
-      '<div class="u-s11-mt">Horas × valor hora <span class="ui-num">' + fmt(Math.round(sop)) + '</span>. Ajuste por IPC cada <span class="ui-num">3</span> meses. El monto es tuyo: cambialo si querés.</div>' +
-      (otros ? '<div class="fg u-mt10"><label class="fl" for="mt-comp">Compartido con</label><select class="fc" id="mt-comp"><option value="">No, es propio de este desarrollo</option>' + otros + '</select></div>' : ''),
-      '<button class="btn bg" data-cerrar="m-mant">Cancelar</button><button class="btn bp" data-mt-ok="1">Listo</button>');
-    var leer = function () { var t = {};
-      TAREAS.forEach(function (x) { var cb = m.querySelector('[data-mt-t="' + x[0] + '"]'); if (!cb || !cb.checked) return;
-        var h = x[0] === 'ajustes' ? Math.min(tareaH(x), Math.max(0, Number((m.querySelector('[data-mt-h="ajustes"]') || {}).value) || 0)) : tareaH(x);
-        if (h > 0) t[x[0]] = h; });
-      var hs = Math.min(topeAbono(), Math.round(Object.keys(t).reduce(function (s, k) { return s + t[k]; }, 0) * 100) / 100);
-      return { t: t, hs: hs, s2: Math.round(hs * sop) }; };
-    var sug = function () { var L = leer(), ab = Number(document.getElementById('mt-ab').value) || L.s2, tot = total(v);
-      set('mt-hs-v', h1(L.hs) + ' h'); set('mt-sug', 'sugerido <span class="ui-num">' + fmt(L.s2) + '</span>');
-      set('mt-pct', tot > 0 ? 'Sobre el desarrollo: <span class="ui-num">' + String(Math.round(ab / tot * 1000) / 10).replace('.', ',') + ' %</span> por mes · lo vendido hasta hoy: <span class="ui-num">22,7</span> a <span class="ui-num">25</span> %' : ''); };
-    m.oninput = sug; m.onchange = sug; sug();
-    m.onclick = function (ev) { if (!ev.target.closest('[data-mt-ok]')) return;
-      var L = leer(), hs = L.hs, s2 = L.s2, ab = Number(document.getElementById('mt-ab').value) || 0, cp = (document.getElementById('mt-comp') || {}).value || '';
-      v.mant.tareas = L.t;
-      v.mant.on = true; v.mant.hs = hs; v.mant.abono = ab || s2; v.mant.manual = !!ab && ab !== s2; v.mant.comparte = cp === '' ? null : Number(cp);
-      closeM('m-mant'); cambio(); };
-  }
   function incPop(id) {
     var v = dev(), m0 = mod(v, id); if (!m0) return;
     var m = modal('m-inc', m0.bloque, '<div id="inc-b"></div>', '<button class="btn bp" data-cerrar="m-inc">Listo</button>');
@@ -878,85 +1060,6 @@
       if (b.hasAttribute('data-ter-mq')) { its.splice(Number(b.getAttribute('data-ter-mq')), 1); return toca(); } };
     terPintar();
   }
-  // El modal único del desarrollo (10/12/2026), para cargarlo y para editarlo: tipo, título, descripción, tipo de agente o mejora,
-  // forma de pago, inicio, duración, garantía y «Partir de un proyecto existente»
-  // de (16/11/2026): índice del desarrollo cuya etapa futura pasa a este desarrollo nuevo
-  function devPop(i, de) {
-    var v = i >= 0 ? CN.devs[i] : null, con = v && Object.keys(v.r || {}).length, reuse = null;
-    var src = de >= 0 ? CN.devs[de] : null, futIds = src ? Object.keys(src.r).filter(function (id) { return si(src, id) && (src.etapa[id] === 'futura' || madreFut(src, id)); }) : [];
-    if (src) v = null;
-    var pre = src ? { tipo: src.tipo, titulo: 'Mejoras de ' + (src.titulo || tipoNom(src.tipo)),
-      alcance: 'Incluye: ' + mods(src).filter(function (m) { return si(src, m.id) && src.etapa[m.id] === 'futura' && !madreFut(src, m.id); }).map(nom).concat(otrosDe(src).filter(function (o) { return o.f2; }).map(function (o) { return o.t; })).join(', ') + '.' } : null;
-    var proys = (C.ini.lista || []).concat([]);   // los del Cotizador; Reutilizar (entrega 4) trae todos
-    var fg = function (id, l, ctl) { return '<div class="fg"><label class="fl" for="' + id + '">' + l + '</label>' + ctl + '</div>'; }, g = v || {};
-    var esc0 = v ? v.escala || (v.mejora ? 'evolucion' : 'completo') : 'completo';
-    var m = modal('m-dev', v ? 'Editar desarrollo' : 'Nuevo desarrollo',
-      '<div class="fg"><label class="fl" for="dv-tipo">Tipo <span class="req">*</span></label><select class="fc" id="dv-tipo"' + (con ? ' disabled' : '') + '><option value="">— Tipo —</option>' +
-        C.ini.tipos.map(function (t) { return '<option value="' + esc(t.id) + '"' + ((v || pre) && (v || pre).tipo === t.id ? ' selected' : '') + '>' + esc(t.nombre) + '</option>'; }).join('') + '</select>' +
-        (con ? '<div class="u-s11-mt">El tipo no se cambia una vez respondidas sus preguntas.</div>' : '') + '</div>' +
-      '<div class="fg"><label class="fl" for="dv-tit">Título</label><input class="fc" id="dv-tit" value="' + esc(v ? v.titulo : pre ? pre.titulo : CN.nombre) + '"></div>' +
-      '<div class="fg"><label class="fl" for="dv-obj">Descripción</label><textarea class="fc" id="dv-obj" rows="3">' + esc(v ? v.objetivo || '' : pre ? pre.alcance : (CN.minuta.texto || '')) + '</textarea>' +
-        (v ? '<button type="button" class="ui-lnk ui-azul" data-dv="completar">Completar con lo tildado</button>' : '') + '</div>' +
-      '<label class="u-row6 u-mb10" id="dv-mej-w"' + (v && v.tipo === 'IA' ? ' hidden' : '') + '><input type="checkbox" id="dv-mej"' + (v && v.mejora ? ' checked' : '') + '> Es una mejora de algo ya hecho: lo repetible se cobra al <span class="ui-num">50 %</span></label>' +
-      '<div class="fg" id="dv-esc-w"' + (v && v.tipo === 'IA' ? '' : ' hidden') + '><label class="fl" for="dv-esc">Tipo de agente</label><select class="fc" id="dv-esc">' +
-        Object.keys(ESCALA).map(function (k) {
-          return '<option value="' + k + '"' + (esc0 === k ? ' selected' : '') + '>' + ESCALA[k] + '</option>'; }).join('') + '</select>' +
-        '<div class="u-s11-mt">Evolución: lo repetible se cobra al <span class="ui-num">50 %</span>.</div></div>' +
-      '<div class="g2">' + fg('dv-fp', 'Forma de pago', '<select class="fc" id="dv-fp"><option value="">—</option>' + (C.ini.modelos || []).map(function (o) { return '<option value="' + esc(o.id) + '"' + (g.forma_pago === o.id ? ' selected' : '') + '>' + esc(o.nombre) + '</option>'; }).join('') + '</select>') +
-        fg('dv-ini', 'Fecha de inicio', '<input class="fc" type="date" id="dv-ini" value="' + esc(g.inicio || '') + '">') +
-        fg('dv-sem', 'Duración en semanas', '<input class="fc u-tr ui-num" type="number" min="0" id="dv-sem" value="' + esc(g.semanas || '') + '">') +
-        fg('dv-gar', 'Días de garantía', '<input class="fc u-tr ui-num" type="number" min="0" id="dv-gar" value="' + esc(g.garantia || '') + '">') + '</div>' +
-      (v ? '<div class="ui-nota-t">Valor hora <span class="ui-num">' + fmt(Math.round(vh(v))) + '</span> · ' + esc((v.est && v.est.tier) || 'sin Tier') + ' · <span class="ui-num">' + h1(v.est ? v.est.horas : 0) + '</span> h estimadas</div>' : '') +
-      (con || pre ? '' : '<div class="fg"><label class="fl" for="dv-base">Partir de un proyecto existente</label><select class="fc" id="dv-base"><option value="">Elegí un proyecto…</option>' +
-        '</select><div id="dv-base-l" class="u-mt6"></div></div>'),
-      (v && CN.devs.filter(function (d) { return d.tipo; }).length > 1 ? '<button class="btn bg" data-dv="quitar">Quitar este desarrollo</button>' : '') +
-      '<button class="btn bg" data-cerrar="m-dev">Cancelar</button><button class="btn bp" data-dv="ok">Listo</button>');
-    if (!con && !pre) db().from('proyectos').select('id,nombre,empresa_id').neq('estado_id', 'Borrador').order('creado', { ascending: false }).limit(200).then(function (r) {
-      var emp = {}; C.ini.empresas.forEach(function (e) { emp[e.id] = e.nombre; });
-      var s = document.getElementById('dv-base'); if (s && r.data) s.innerHTML = '<option value="">Elegí un proyecto…</option>' + r.data.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc((emp[p.empresa_id] || '') + ' · ' + p.nombre) + '</option>'; }).join('');
-    });
-    m.onchange = async function (ev) {
-      if (ev.target.id === 'dv-tipo') { var ia = ev.target.value === 'IA'; document.getElementById('dv-esc-w').hidden = !ia; document.getElementById('dv-mej-w').hidden = ia; return; }
-      if (ev.target.id !== 'dv-base') return; reuse = null; var pid = ev.target.value; set('dv-base-l', '');
-      if (!pid) return; var L = await rpc('cot_base', { pid: pid });
-      set('dv-base-l', !L.length ? '<div class="ui-nota-t">Ese proyecto no tiene funcionalidades cargadas.</div>' : L.map(function (d, k) {
-        return '<button type="button" class="ui-btn ui-s" data-dv-base="' + k + '">' + esc(tipoNom(d.tipo)) + ' · ' + esc(d.titulo || '') + ' · <span class="ui-num">' + d.ids.length + '</span> funcionalidades</button>'; }).join(''));
-      m._base = L;
-    };
-    m.onclick = function (ev) {
-      var b = ev.target.closest('[data-dv],[data-dv-base]'); if (!b) return;
-      if (b.hasAttribute('data-dv-base')) { reuse = m._base[Number(b.getAttribute('data-dv-base'))];
-        document.getElementById('dv-tipo').value = reuse.tipo; document.getElementById('dv-tit').value = reuse.titulo || ''; if (reuse.alcance) document.getElementById('dv-obj').value = reuse.alcance;
-        set('dv-base-l', '<span class="ui-e-finalizado u-s11">Se tildan las <span class="ui-num">' + reuse.ids.length + '</span> funcionalidades de «' + esc(reuse.titulo || '') + '». Después las ajustás.</span>'); return; }
-      var a = b.getAttribute('data-dv');
-      if (a === 'completar') { var tild = mods(v).filter(function (x) { return si(v, x.id) && v.etapa[x.id] !== 'futura' && x.horas > 0; }).map(nom);
-        var o = document.getElementById('dv-obj'); o.value = (o.value.trim() ? o.value.trim() + '\n' : '') + 'Incluye: ' + tild.join(', ') + '.'; return; }
-      if (a === 'quitar') return ask('¿Quitar «' + (v.titulo || tipoNom(v.tipo)) + '» de la cotización?', 'Quitar desarrollo', { ok: 'Quitar', peligro: true }).then(function (ok) {
-        if (!ok) return; var x = CN.devs.splice(i, 1)[0]; if (x.id) CN.borrados.push(x.id); if (x.mant.id) CN.borrados.push(x.mant.id);
-        CN.devs.forEach(function (d) { if (d.mant.comparte != null && d.mant.comparte !== '') { var k = Number(d.mant.comparte); if (k === i) d.mant.comparte = null; else if (k > i) d.mant.comparte = k - 1; } });
-        CN.i = 0; closeM('m-dev'); repintar(); auto(); });
-      if (a !== 'ok') return;
-      var tipo = document.getElementById('dv-tipo').value; if (!tipo) return aviso('Elegí el tipo de desarrollo.');
-      var nv = v || vacio(); if (!v) CN.devs.push(nv);
-      var cambioTipo = nv.tipo !== tipo || !!reuse;
-      // Sólo se escribe lo que cambió: abrir y tocar Listo no modifica nada de lo guardado
-      var val = function (id) { return document.getElementById(id).value.trim(); }, pon = function (k, x) { if (String(nv[k] || '').trim() !== x) nv[k] = x; };
-      nv.tipo = tipo; pon('titulo', val('dv-tit')); pon('objetivo', val('dv-obj')); pon('forma_pago', val('dv-fp')); pon('inicio', val('dv-ini')); pon('semanas', val('dv-sem')); pon('garantia', val('dv-gar'));
-      if (tipo !== 'IA') { nv.escala = ''; nv.mejora = document.getElementById('dv-mej').checked; }
-      else if (!v || val('dv-esc') !== esc0) { nv.escala = val('dv-esc'); nv.mejora = nv.escala === 'evolucion'; }
-      if (src && tipo === src.tipo) futIds.forEach(function (id) { nv.r[id] = 'Sí'; if (src.cant[id] != null) nv.cant[id] = src.cant[id]; delete src.r[id]; delete src.etapa[id]; });
-      if (src && tipo === src.tipo) { otrosDe(src).filter(function (o) { return o.f2; }).forEach(function (o) { otrosDe(nv).push(Object.assign({}, o, { f2: false })); if (src.notas[o.id]) { nv.notas[o.id] = src.notas[o.id]; delete src.notas[o.id]; } });
-        src.otros = otrosDe(src).filter(function (o) { return !o.f2; }); }
-      if (reuse && !Object.keys(nv.r).length) { reuse.ids.forEach(function (x) { nv.r[x] = 'Sí'; }); nv.cant = Object.assign({}, reuse.cant || {}); nv.base = { de: reuse.id }; }
-      CN.i = CN.devs.indexOf(nv); C.plegado = false; closeM('m-dev');
-      catalogo(tipo).then(function () {
-        if (cambioTipo || !v) mods(nv).forEach(function (x) { if (x.sugerido && esBase(x) && !nv.r[x.id]) nv.r[x.id] = 'Sí'; });   // sólo la base arranca puesta; lo sugerido no suma hasta tildarlo
-        conMadres(nv);
-        repintar(); estimar(CN.i); if (src) estimar(de); auto();
-      }).catch(function (e) { toast(e.message, 'err'); });
-    };
-  }
-
   // ── Minuta: lo relevado, sin precios, con los pendientes ──
   // Lo relevado de un desarrollo: alcance, etapa futura, lo que no incluye, mantenimiento y pendientes
   // enLinea (la ficha): las funcionalidades en un renglón; sin eso (minuta, impresión), en lista
@@ -1215,18 +1318,25 @@
   }
 
   // ── abrir, guardar, crear, borrar ──
-  function auto() { if (!CN || CN.pid) return; try { localStorage.setItem(LS, JSON.stringify(CN, function (k, x) { return k === 'est' || k === 'ref' || k === 'an' ? undefined : x; })); } catch (e) {} }
-  function recuperar() { try { var x = JSON.parse(localStorage.getItem(LS) || 'null'); if (x && x.devs && !x.pid) return x; } catch (e) {} return null; }
+  function auto() { if (!CN || CN.pid || ED) return; try { localStorage.setItem(LS, JSON.stringify(CN, function (k, x) { return /^(est|ref|an|enl|_docs|_ent|ents)$/.test(k) ? undefined : x; })); } catch (e) {} }
+  function recuperar() { try { var x = JSON.parse(localStorage.getItem(LS) || 'null'); if (x && x.devs && !x.pid) { x.devs = x.devs.map(function (d) { return Object.assign(vacio(), d, { mant: Object.assign(vacio().mant, d.mant) }); }); return Object.assign(nuevo(), x); } } catch (e) {} return null; }
   function olvidar() { try { localStorage.removeItem(LS); } catch (e) {} }
   async function abrirCot(pid) {
-    var r = await rpc('cot_leer', { pid: pid });
+    // Lo que cot_leer no trae: probabilidad, cuotas, IPC y monto en dólares de cada desarrollo, meses del MMR y archivos
+    var X = await Promise.all([rpc('cot_leer', { pid: pid }), db().from('proyectos').select('probabilidad').eq('id', pid).maybeSingle(),
+      db().from('desarrollos').select('id,q_cuotas,ajuste,total_usd').eq('proyecto_id', pid), db().from('entregables').select('titulo,tipo,accesos,desarrollo_id').eq('proyecto_id', pid)]);
+    var mal = X.slice(1).filter(function (y) { return y.error; })[0]; if (mal) throw new Error(mal.error.message);
+    var r = X[0], D = {}; (X[2].data || []).forEach(function (y) { D[y.id] = y; });
     var x = nuevo(); x.pid = r.pid; x.estado = r.estado; x.empresa = r.empresa; x.nombre = r.nombre; x.fecha_cierre = r.fecha_cierre || '';
     x.minuta = Object.assign({}, r.minuta, { texto: r.resumen || (r.minuta || {}).texto || '' });   // el Resumen ejecutivo es el del proyecto (24/11/2026)
     x.sponsors = String(r.sponsors || r.sponsor || '')   /* sponsors en su campo; «contactos» = Contactos del cliente (20/11/2026) */.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    x.contactos = String(r.contactos || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean); x.probabilidad = Number((X[1].data || {}).probabilidad) || 50; x.ents = X[3].data || [];
     x.owners = (x.minuta.responsables && x.minuta.responsables.length ? x.minuta.responsables : [r.owner]).filter(Boolean);
     var idx = {}; r.devs.forEach(function (d, i) { idx[d.id] = i; });
     x.devs = r.devs.map(function (d) { var v = vacio(); Object.keys(d).forEach(function (k) { if (d[k] != null && k !== 'mant') v[k] = d[k]; });
       v.precio = Number(d.precio) || 0; v.mant = Object.assign(vacio().mant, d.mant || {}, { manual: !!(d.mant && d.mant.on) });
+      var q = D[d.id] || {}, qm = D[(d.mant || {}).id] || {}; v.cuotas = Number(q.q_cuotas) || 1; v.ipc = /ipc|ajuste/i.test(q.ajuste || '') && !/sin/i.test(q.ajuste || ''); v.usd = v.moneda === 'USD' ? Number(q.total_usd) || 0 : 0;
+      v.mant.meses = Number(qm.q_cuotas) || 12;
       // compartido: lo cubre el mantenimiento de otro desarrollo de esta cotización
       if (d.mant && d.mant.on && d.mant.cubre && d.mant.cubre[0] !== d.id) { v.mant = Object.assign(vacio().mant, { on: true, comparte: idx[d.mant.cubre[0]] }); }
       return v; });
@@ -1238,46 +1348,64 @@
   function payload(todo) {
     var con = CN.devs.filter(function (v) { return v.tipo; });
     CN.minuta.responsables = CN.owners;
-    var d = { pid: CN.pid, empresa: CN.empresa, nombre: CN.nombre, fecha_cierre: CN.fecha_cierre || '', sponsor: CN.sponsors.join(','), owner: CN.owners[0] || '', resumen: CN.minuta.texto || '', minuta: CN.minuta, borrados: CN.borrados,
+    var d = { pid: CN.pid, empresa: CN.empresa, nombre: CN.nombre, fecha_cierre: CN.fecha_cierre || '', probabilidad: Number(CN.probabilidad) || 50, contactos: CN.contactos.join(','), sponsor: CN.sponsors.join(','), owner: CN.owners[0] || '', resumen: CN.minuta.texto || '', minuta: CN.minuta, borrados: CN.borrados,
       devs: con.map(function (v) { var mt = Object.assign({}, v.mant), c = propio(v) ? null : CN.devs[v.mant.comparte];
         mt.comparte = c ? con.indexOf(c) : null;
         return { id: v.id, tipo: v.tipo, titulo: v.titulo, objetivo: v.objetivo, mejora: !!v.mejora, escala: v.escala || '', r: v.r, cant: v.cant, etapa: v.etapa, hs: v.hs || {}, reu: v.reu || {}, notas: v.notas, ext: v.ext, base: v.base, na: v.na, otros: v.otros || [],
-                 precio: v.precio || 0, mant: mt, moneda: v.moneda || 'ARS', forma_pago: v.forma_pago || '', inicio: v.inicio || '', vh: v.vh || null, vh_sop: v.vh_sop || null, semanas: v.semanas || '', garantia: v.garantia || '' }; }) };
+                 precio: v.precio || 0, mant: mt, moneda: v.moneda || 'ARS', forma_pago: v.forma_pago || '', inicio: v.inicio || '', vh: v.vh || null, vh_sop: v.vh_sop || null, semanas: v.semanas || '', garantia: v.garantia || '',
+                 ex: { cuotas: Number(v.cuotas) || 1, ipc: !!v.ipc, usd: v.moneda === 'USD' && esMano(v) ? v.usd || null : null, meses: propio(v) ? Number(v.mant.meses) || 12 : null, mmr_usd: propio(v) && v.mant.mon === 'USD' ? v.mant.usd || null : null } }; }) };
     return todo || !CN.orig ? d : soloCambios(d, CN.orig);
   }
+  var CAB = ['fecha_cierre', 'sponsor', 'owner', 'resumen', 'probabilidad', 'contactos'];
   function soloCambios(d, o) {
     var j = JSON.stringify, partes = function (x, ks) { return j(ks.map(function (k) { return x[k]; })); };
     // Del mantenimiento cuenta lo que se elige; la hora de soporte y lo estimado sin abono los calcula la pantalla
     var mant = function (m) { return !m.on ? 'no' : m.comparte != null ? 'con' + m.comparte : partes(m, ['id', 'hs', 'abono', 'ipc', 'modalidad', 'tareas']); };
     var r = Object.assign({}, d, { minuta: {} });
     Object.keys(d.minuta).forEach(function (k) { if (j(d.minuta[k]) !== j(o.minuta[k])) r.minuta[k] = d.minuta[k]; });
-    ['fecha_cierre', 'sponsor', 'owner', 'resumen'].forEach(function (k) { if (d[k] === o[k]) delete r[k]; });
+    CAB.forEach(function (k) { if (d[k] === o[k]) delete r[k]; });
     r.devs = d.devs.map(function (v) {
       var a = v.id && d.empresa === o.empresa ? o.devs.filter(function (y) { return y.id === v.id; })[0] : null; if (!a) return v;
-      var mi = mant(v.mant) === mant(a.mant), ks = Object.keys(v).filter(function (k) { return k !== 'mant'; });
-      return Object.assign({}, v, { igual: mi && partes(v, ks) === partes(a, ks),
+      var mi = mant(v.mant) === mant(a.mant), ks = Object.keys(v).filter(function (k) { return k !== 'mant' && k !== 'ex'; });
+      return Object.assign({}, v, { igual: mi && partes(v, ks) === partes(a, ks), ex_igual: j(v.ex) === j(a.ex),
         func_igual: partes(v, ['tipo', 'r', 'cant', 'etapa', 'hs', 'mejora', 'escala', 'otros']) === partes(a, ['tipo', 'r', 'cant', 'etapa', 'hs', 'mejora', 'escala', 'otros']), ext_igual: j(v.ext) === j(a.ext),
         mant: Object.assign({}, v.mant, { igual: mi && v.titulo === a.titulo }) });
     });
     return r;
   }
+  // Minutas, propuestas y mockups: el archivo va al Drive de la empresa y queda en los documentos del proyecto o de su desarrollo
+  async function subirArchivos(r) {
+    var mal = [], emp = (empresa() || {}).nombre || '', L = (CN._docs || []).map(function (f) { return { tipo: /\.(md|txt)$/i.test(f.name) ? 'Minuta' : 'Propuesta comercial', titulo: f.name, archivo: f, did: null }; });
+    CN.devs.filter(function (v) { return v.tipo; }).forEach(function (v, i) { (v._ent || []).forEach(function (x) { L.push(Object.assign({ did: ((r.devs || [])[i] || {}).id || null }, x)); }); });
+    for (var i = 0; i < L.length; i++) { var x = L[i];
+      try { var url = x.url; if (x.archivo) { toast('Subiendo ' + x.titulo + '…', 'inf'); var up = await puente('subirDoc', { archivo: x.archivo, empresa: emp }); if (!up || !up.url) throw new Error('no se pudo subir'); url = up.url; }
+        var q = await db().from('entregables').insert({ proyecto_id: r.pid, desarrollo_id: x.did, titulo: x.titulo, tipo: x.tipo, estado: 'activo', accesos: [{ tipo: x.tipo, nombre: x.titulo, url: url }] }); if (q.error) throw new Error(q.error.message);
+      } catch (e) { mal.push(x.titulo + ': ' + e.message); } }
+    return mal;
+  }
   async function guardar(crear, el) {
+    if (C.guardando) return; C.guardando = true; try { await guardar2(crear, el); } finally { C.guardando = false; }
+  }
+  async function guardar2(crear, el) {
     var d = payload();
     if (!d.empresa || !d.nombre) return aviso('Falta la empresa o el título del proyecto.');
-    if (!d.devs.length) return aviso('Cargá al menos un desarrollo.');
-    if (crear && !CN.fecha_cierre) return aviso('Falta la fecha probable de cierre de negociación.');
+    if (!(CN.probabilidad >= 1 && CN.probabilidad <= 100)) return aviso('La probabilidad va de 1 a 100.');
+    var sinP = crear ? CN.devs.filter(function (v) { return v.tipo && vivo(v) && !(total(v) > 0); }).map(function (v) { return v.titulo || tipoNom(v.tipo); }) : [];
+    if (sinP.length) return aviso('Falta el precio de ' + sinP.join(', ') + ': cargá sus funcionalidades o ponelo a mano con el lápiz.');
+    if (crear && !CN.fecha_cierre) return aviso('Falta el cierre probable.');
     var alta = !CN.pid, msg = crear ? (alta ? 'Se crea «' + d.nombre + '» como Prospecto, con sus horas, costos y tareas. Queda en Proyectos.' : 'El borrador «' + d.nombre + '» pasa a Prospecto y escribe sus horas, costos y tareas.')
       : (alta ? 'Se guarda «' + d.nombre + '» como Borrador. No se ve en Proyectos hasta que lo crees.' : 'Se guardan los cambios de «' + d.nombre + '» (' + CN.estado + ').');
     if (!(await ask(msg, crear ? 'Crear proyecto' : 'Guardar', { ok: crear ? 'Crear' : 'Guardar' }))) return;
     try {
       var web = CN.web;
-      var r = await rpc(crear && alta ? 'cot_guardar_y_crear' : 'cot_guardar', { d: d });
-      if (crear && !alta) r = Object.assign(r, await rpc('cot_crear', { pid: r.pid }));
+      var r = await rpc('cot_guardar_pantalla', { d: d, crear: !!crear }), av = await subirArchivos(r);
       // El pedido de la web que lo originó queda «En cotizador», vinculado a este proyecto (14/12/2026)
       if (web) { var w = await db().from('web_presupuestos').update({ estado: 'En cotizador', proyecto_id: r.pid }).eq('id', web); if (w.error) toast('El pedido ' + web + ' no quedó vinculado: ' + w.error.message, 'err'); }
       if (alta) olvidar();
       toast(r.pid + ' · ' + r.estado + (r.tareas ? ' · ' + r.tareas + ' tarea(s) de integración' : ''), 'ok');
-      await cargar(); var o = await abrirCot(r.pid); CN = o.cn; CN.devs.forEach(function (v, i) { estimar(i); }); C.sub = 'nuevo'; pintar(el);
+      if (av.length) aviso('El proyecto se guardó, pero faltaron archivos:\n· ' + av.join('\n· '));
+      await cargar(); if (crear) { CN = null; C.sub = 'lista'; location.hash = '#/pm/' + r.pid; return; }
+      var o = await abrirCot(r.pid); CN = o.cn; CN.devs.forEach(function (v, i) { estimar(i); }); C.sub = 'nuevo'; pintar(el);
     } catch (e) { aviso(e.message); }
   }
   async function borrar(pid, el) {
@@ -1308,6 +1436,8 @@
       if (ev.target.closest('.cot-ed [data-fun]')) return clickFun(ev);   // Lo que suma: el cuestionario y la corrección de cada línea
       var b = ev.target.closest('[data-cot]'); if (!b) return;
       var a = b.getAttribute('data-cot'), id = b.getAttribute('data-id');
+      if (ED && /^(guardar|crear|descartar|dev-|fut-dev|precio-sug)/.test(a)) return toast('Primero terminá o cancelá el desarrollo que estás cargando.', 'err');
+      if (ED && b.closest('#cot-c')) edLeer();
       if (a === 'reutilizar') return reutilizar(el);
       if (a === 'sub') { C.sub = b.getAttribute('data-s'); if (C.sub === 'nuevo' && !CN) CN = recuperar() || nuevo(); pintar(el); if (C.sub === 'nuevo') CN.devs.forEach(function (v, i) { if (v.tipo) catalogo(v.tipo).then(function () { estimar(i); }); }); return; }
       if (a === 'rapida') return typeof window.abrirNuevoProyecto === 'function' ? window.abrirNuevoProyecto() : (location.hash = '#/pm');   // el modal único de Proyectos (20/11/2026)
@@ -1327,37 +1457,48 @@
       if (a === 'crear') return guardar(true, el);
       if (a === 'descartar') return ask('Se borra lo que cargaste en esta pantalla. No toca nada guardado.', 'Descartar', { ok: 'Descartar', peligro: true }).then(function (ok) { if (!ok) return; olvidar(); CN = nuevo(); pintar(el); });
       if (a === 'min-buscar') return buscarMinuta();
-      if (a === 'contacto') return abrirContacto(null, { empresa: CN.empresa, onSave: async function () { await cargar(); pintar(el); } });
-      if (a === 'sp-quitar') { CN.sponsors.splice(Number(b.getAttribute('data-i')), 1); auto(); return repintar(); }
-      if (a === 'ow-quitar') { CN.owners.splice(Number(b.getAttribute('data-i')), 1); auto(); return repintar(); }
-      if (a === 'dev-nuevo') return devPop(-1);
-      if (a === 'fut-dev') return devPop(-1, Number(b.getAttribute('data-i')));
-      if (a === 'dev-editar') { ev.stopPropagation(); return devPop(Number(b.getAttribute('data-i'))); }
+      if (a === 'salir') return salir(el);
+      if (a === 'emp-nueva') return empresaNueva();
+      if (a === 'per-mas') return elegirPersona(b.getAttribute('data-k'));
+      if (a === 'per-quitar') { CN[b.getAttribute('data-k')].splice(Number(b.getAttribute('data-i')), 1); auto(); return repintar(true); }
+      if (a === 'arch-quitar') { (b.getAttribute('data-k') === 'doc' ? CN._docs : dev()._ent).splice(Number(b.getAttribute('data-i')), 1); return repintar(true); }
+      if (a === 'dev-nuevo') return edAbrir(-1);
+      if (a === 'fut-dev') return edAbrir(-1, Number(b.getAttribute('data-i')));
+      if (a === 'dev-editar') return edAbrir(Number(b.getAttribute('data-i')));
+      if (a === 'dev-quitar') return quitarDev(Number(b.getAttribute('data-i')));
+      if (a === 'cotd-no') { edCancelar(); return repintar(true); }
+      if (a === 'cotd-ok') return edListo();
+      if (a === 'cotd-cargar') return edCargar(b.getAttribute('data-k'));
+      if (a === 'cotd-ent') return edEnt();
+      if (a === 'cotd-mon') { var fv = dev(), mx = b.getAttribute('data-x');   // el número queda como está: cambia en qué moneda se lee
+        if (b.getAttribute('data-k') === 'd') { var n0 = fv.moneda === 'USD' ? fv.usd : fv.precio; fv.moneda = mx; fv.usd = mx === 'USD' ? n0 : 0; fv.precio = mx === 'USD' ? Math.round(n0 * tc()) : n0; fv.ipc = mx === 'ARS'; }
+        else { var fm = fv.mant, n1 = fm.manual ? (fm.mon === 'USD' ? fm.usd : fm.abono) : 0; fm.mon = mx; fm.usd = mx === 'USD' && n1 ? n1 : null; if (n1) fm.abono = mx === 'USD' ? Math.round(n1 * tc()) : n1; fm.ipc = mx === 'ARS'; }
+        C.repinta = false; document.activeElement.blur(); document.getElementById('cot-c').innerHTML = htmlEditor(); return edEquiv(); }
+      if (a === 'cotd-completar') { var cv = dev(), tl = mods(cv).filter(function (x) { return si(cv, x.id) && cv.etapa[x.id] !== 'futura' && x.horas > 0; }).map(nom); document.getElementById('cotd-alc').value = (cv.objetivo ? cv.objetivo + '\n' : '') + 'Incluye: ' + tl.join(', ') + '.'; return edLeer(); }
       if (a === 'dev-ir') { if (ev.target.closest('input,label,button:not([data-cot="dev-ir"])')) return; var k = Number(b.getAttribute('data-i')); C.plegado = k === CN.i && !C.plegado; CN.i = k; return repintar(); }
       if (a === 'ter') return terPop();
       if (a === 'precio-sug') { dev().precio = 0; return cambio(); }
       if (a === 'enl-buscar') return enlBuscar(b);
-      if (a === 'mant-i') { CN.i = Number(b.getAttribute('data-i')); return mantPop(); }
       if (a.indexOf('inc:') === 0) return incPop(a.slice(4));
     };
+    el.oninput = function (ev) { if (_montado === 'cot' && ED && /^cotd-(monto|mcuo|mhs)$/.test(ev.target.id)) { edLeer(); edEquiv(); } };
     el.onchange = function (ev) {
       if (_montado !== 'cot') return;
       var t = ev.target;
       if (t.closest('#re')) return reChange(t);
       if (!CN) return;
-      if (t.id === 'cot-emp') { CN.empresa = t.value; CN.sponsors = []; var cs = C.ini.contactos.filter(function (c) { return c.empresa === CN.empresa; }); if (cs.length === 1) CN.sponsors = [cs[0].id];
-        repintar(); CN.devs.forEach(function (v, i) { estimar(i); }); return auto(); }
-      if (t.id === 'cot-sp' && t.value) { CN.sponsors.push(t.value); repintar(); return auto(); }
-      if (t.id === 'cot-ow' && t.value) { CN.owners.push(t.value); repintar(); return auto(); }
+      if (ED && t.closest('.cot-pg-form')) return edCambio(t);
+      if (t.id === 'cot-emp') { ponerEmpresa(t.value); return repintar(true); }
+      if (t.id === 'cot-prob') { CN.probabilidad = Number(t.value) || 0; return auto(); }
+      if (t.id === 'cot-doc') { if (t.files[0]) (CN._docs = CN._docs || []).push(t.files[0]); return repintar(true); }
       if (t.id === 'cot-nom') { CN.nombre = t.value.trim(); return auto(); }
       if (t.id === 'cot-cierre') { CN.fecha_cierre = t.value; return auto(); }
-      if (t.id === 'cot-precio') { dev().precio = Number(t.value) || 0; return cambio(); }
+      if (t.id === 'cot-precio') { var pv = dev(); pv.precio = Number(t.value) || 0; if (pv.moneda === 'USD' && tc()) pv.usd = Math.round(pv.precio / tc() * 100) / 100; return cambio(); }
       // Actividad del cliente desde el Análisis económico: queda guardada en la empresa (01/12/2026)
       if (t.hasAttribute('data-cot-act')) { var ea = empresa(), av = t.value; if (!ea || !av) return;
         db().rpc('cot_actividad', { emp: ea.id, act: av }).then(function (r) { if (r.error) return toast(r.error.message, 'err'); ea.actividad = av; estimar(CN.i); }); return; }
       if (t.id === 'cot-min') { CN.minuta.texto = t.value; if (!CN.minuta.objetivo || CN.minuta.objetivo === CN.minuta._obj) { CN.minuta.objetivo = t.value; CN.minuta._obj = t.value; } return auto(); }
       if (t.hasAttribute('data-cot-ck')) { var k = t.getAttribute('data-cot-ck'), v = dev();
-        if (k === 'mant') { if (t.checked) { t.checked = false; return mantPop(); } v.mant.on = false; return cambio(); }   // queda tildado recién con Listo
         if (k === 'ter') { if (t.checked) return terPop(); delete v.ext._terceros; return cambio(); }
         if (k.indexOf('inc:') === 0) { var mid = k.slice(4); if (t.checked) { v.r[mid] = 'Sí'; incPop(mid); } else { delete v.r[mid]; limpiar(v, mid); } return cambio(); }
       }
