@@ -179,29 +179,16 @@
         '<button class="btn bg xs btn-ico" data-hoy="leida" data-t="' + esc(m.tarea_id) + '" data-tip="Leída" aria-label="Marcar como leída">' + ico('check') + '</button></div>'; }).join('');
   }
 
-  // Tickets abiertos (02/12/2026): por empresa y desarrollo, los Nuevos primero. Se gestionan en Soporte.
-  function tickets() {
-    var L = (H.tk || []).slice().sort(function (a, b) {
-      return String(a.empresa_nombre || '').localeCompare(String(b.empresa_nombre || ''), 'es') ||
-        String(a.desarrollo_titulo || '').localeCompare(String(b.desarrollo_titulo || ''), 'es') ||
-        ((a.estado === 'Nuevo' ? 0 : 1) - (b.estado === 'Nuevo' ? 0 : 1)) || String(a.creado).localeCompare(String(b.creado));
-    });
-    if (!L.length) return '<div class="hoy-vacio">Ningún ticket abierto.</div>';
-    var h = '', emp = null, des = null;
-    L.forEach(function (t) {
-      if (t.empresa_nombre !== emp) {
-        emp = t.empresa_nombre; des = null;
-        var n = L.filter(function (x) { return x.empresa_nombre === emp; }).length;
-        h += '<div class="hoy-row"><span class="u-s12">' + esc(emp || 'Sin empresa') + '</span><span class="m u-s11-mt">' + n + '</span></div>';
-      }
-      if (t.desarrollo_titulo !== des) { des = t.desarrollo_titulo; h += '<div class="hoy-row u-s11-mt">' + esc(String(des || 'Sin desarrollo').toUpperCase()) + '</div>'; }
-      h += '<div class="hoy-row"><span class="m u-s11-mt u-nw">' + esc(t.id) + '</span>' +
-        '<div class="hoy-main"><div class="hoy-t" title="' + esc(t.titulo) + '" data-abrtk="' + esc(t.id) + '">' + esc(t.titulo) + '</div>' +
-        '<div class="hoy-t2">' + esc(t.responsable ? nombreDe(t.responsable) : 'Sin responsable') + '</div></div>' +
+  // Tickets abiertos (30/12/2026): los nuevos y los que no tienen responsable los ven los tres; los demás, su responsable (filtro Responsable). Se gestionan en Soporte.
+  function misTickets() { return (H.tk || []).filter(function (t) { return !H.who || t.estado === 'Nuevo' || !t.responsable || String(t.responsable).trim().toLowerCase() === H.who; }); }
+  function tickets(L) {
+    if (!L.length) return '<div class="hoy-vacio">' + (H.who ? 'Ningún ticket nuevo ni a cargo de ' + esc(nombreDe(H.who)) + '.' : 'Ningún ticket abierto.') + '</div>';
+    return L.sort(function (a, b) { return ((a.estado === 'Nuevo' ? 0 : 1) - (b.estado === 'Nuevo' ? 0 : 1)) || String(a.creado).localeCompare(String(b.creado)); }).map(function (t) {
+      return '<div class="hoy-item"><div class="hoy-row" data-abrtk="' + esc(t.id) + '"><span class="hoy-bar' + (t.estado === 'Nuevo' ? ' wa' : '') + '"></span>' +
+        '<div class="hoy-main"><div class="hoy-t" title="' + esc(t.titulo) + '">' + esc(t.titulo) + '</div>' +
+        '<div class="hoy-t2">' + esc([t.empresa_nombre, t.desarrollo_titulo, t.responsable ? nombreDe(t.responsable) : ''].filter(Boolean).join(' · ')) + '</div></div>' +
         sopEstado(t.estado) + '<span class="hoy-due m">' + esc(corto(t.creado)) + '</span>' +
-        '<span class="hoy-acc">' + uiIb('abrir', 'Abrir en Soporte', '', 'data-abrtk="' + esc(t.id) + '"') + '</span></div>';
-    });
-    return h;
+        '<span class="hoy-acc">' + uiIb('abrir', 'Abrir en Soporte', '', 'data-abrtk="' + esc(t.id) + '"') + '</span></div></div>'; }).join('');
   }
 
   // Con un cliente elegido (30/12/2026): su próxima tarea y su próxima factura, de cualquier responsable. Sale de las tareas ya leídas
@@ -270,7 +257,7 @@
     };
     var sinLeer = (H.menc || []).filter(function (m) { return !m.leida; }).length;
     var lista = function (L, vacio) { return L.length ? L.map(function (t) { return fila(t, hoy); }).join('') : '<div class="hoy-vacio">' + vacio + '</div>'; };
-    H.venc = venc;
+    H.venc = venc; var tks = misTickets();
     h += delCliente(hoy) + '<div class="hoy"><div>' +
       (alertasAb.length ? sec('alertas', 'campana', 'Alertas', alertasAb.length, lista(alertasAb, ''), '', 'hoy-alertas') : '') +
       (H.kpi === 'alertas' ? '' :
@@ -278,7 +265,7 @@
         sec('semana', 'lista', 'Esta semana', semana.length, lista(semana, 'Semana libre.')) +
         sec('despues', 'derecha', 'Más adelante', despues.length, lista(despues, 'Nada más adelante.'), '', '', !(H.q || H.cli || H.who || H.tipo)) +
         (H.fin ? sec('fin', 'check', 'Finalizadas', cerradas.length, lista(cerradas, 'Ninguna.')) : '')) +
-      sec('tickets', 'chat', 'Tickets', (H.tk || []).length, tickets(), '<a class="hoy-go" href="#/soporte/tickets">Soporte</a>', '', !(H.tk || []).length) +
+      sec('tickets', 'chat', 'Tickets', tks.length, tickets(tks), '<a class="hoy-go" href="#/soporte/tickets">Soporte</a>', '', !tks.length) +
       '</div><div>' +
       sec('novedades', 'documento', 'Novedades', (H.nov || []).length, novedades(), '', '', !(H.nov || []).length) +
       sec('menciones', 'chat', 'Menciones', sinLeer, menciones(), '', '', !sinLeer) +

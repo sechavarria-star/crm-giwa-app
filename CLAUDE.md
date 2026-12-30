@@ -156,6 +156,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Nueva tarea: alcanza con el título y Enter; nace para quien la crea y para hoy. Lo demás va en «Más datos», plegado salvo que se abra desde un proyecto.
 - Hoy, botones directos (30/12/2026, `directas`): Facturar, IPC, Cargar gasto, Registrar pago, Agendar y Realizada, en la fila. Con botón directo,
   «Finalizar» queda sólo en la fila abierta. «Agendar» abre Google Calendar con los datos puestos; el CRM no se entera de si se guardó.
+- Hoy, Tickets (30/12/2026): un renglón por ticket; los nuevos y los que no tienen responsable los ven los tres; los demás, su responsable (según el filtro Responsable).
 - Comentarios: cada uno borra los propios escritos a mano, en Hoy y en la ventana de la tarea (`borrar_comentario`; cuáles, lo dice `borrable` en la base).
 - Ajuste por IPC: antes de guardar avisa la cuota nueva y desde qué factura se usa.
 - Reunión mensual de mantenimiento: una por cliente, de Diego y Sebastián (la cierra cualquiera de los tres con «Realizada», y queda hecha en Soporte › Mensual) y visible para los tres. Si llega la fecha de la siguiente sin hacerse,
