@@ -121,13 +121,12 @@
     var id = esc(t.id), ab = !!H.ab[t.id], fin = 'Finalizar';   // un solo nombre en tareas y alertas (14/12/2026)
     var acc = function (a, icon, tip, cls) { return '<button class="btn bg xs btn-ico' + (cls || '') + '" data-hoy="' + a + '" data-id="' + id + '" data-tip="' + tip + '" aria-label="' + tip + '">' + ico(icon) + '</button>'; };
     var dir = directas(t).map(function (d) { return '<button class="btn bg xs' + (d[2] ? ' u-nw' : ' btn-ico') + (d[4] || '') + '" data-hoy="' + d[0] + '" data-id="' + id + '" data-tip="' + d[3] + '" aria-label="' + d[3] + '">' + ico(d[1]) + (d[2] ? ' ' + d[2] : '') + '</button>'; }).join('');
-    // Tarea común: se finaliza con la casilla de la fila, sólo las propias (30/12/2026). Las alertas, con su botón; la reunión mensual, con Realizada
-    var hecho = t.is_alert && esMia(t) && (ab || !dir) ? acc('hecho', 'check', fin, ' h-ok') : '';
-    var casilla = t.is_alert || t.closed ? '' : '<span class="hoy-tilde">' + (esMia(t) && !esReunionMensual(t) ? '<input type="checkbox" data-hoyfin="' + id + '" title="' + fin + '" aria-label="' + fin + ' «' + esc(t.title) + '»">' : '') + '</span>';
+    // Finalizar es siempre el ícono de tilde (30/12/2026): sin casilla. Con botón directo, sólo en la fila abierta; la reunión mensual, con Realizada
+    var hecho = esMia(t) && !esReunionMensual(t) && (ab || !dir) ? acc('hecho', 'check', fin, ' h-ok') : '';
     var acciones = t.closed ? '' : ab
       ? hecho + (esMia(t) ? acc('p-del', 'personas', 'Delegar') : '') + acc('p-pos', 'arena', 'Postergar')
       : acc('manana', 'manana', 'Pasar a mañana') + hecho;
-    var h = '<div class="hoy-item' + (ab ? ' ab' : '') + '"><div class="hoy-row" data-hoy="tog" data-id="' + id + '"><span class="hoy-bar ' + barra + '"></span>' + casilla +
+    var h = '<div class="hoy-item' + (ab ? ' ab' : '') + '"><div class="hoy-row" data-hoy="tog" data-id="' + id + '"><span class="hoy-bar ' + barra + '"></span>' +
       '<span class="chev">' + ico('derecha') + '</span>' +
       '<div class="hoy-main"><div class="hoy-t" data-hoy="ir" data-id="' + id + '" title="' + esc(t.title) + '">' + esc(t.title) + '</div>' +
         (sub ? '<div class="hoy-t2">' + esc(sub) + '</div>' : '') + '</div>' +
@@ -325,9 +324,7 @@
       var pos = ev.target.selectionStart; H.q = ev.target.value; pintar(el);
       var n = document.getElementById('hoy-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); }
     };
-    el.onchange = async function (ev) {
-      var fid = ev.target.getAttribute && ev.target.getAttribute('data-hoyfin');
-      if (fid) { ev.target.disabled = true; if (!(await tareaTildar(buscar(fid), alGuardar))) pintar(el); return; }   // si falla, vuelve sin tildar
+    el.onchange = function (ev) {
       var f = ev.target.getAttribute && ev.target.getAttribute('data-hoyf'); if (!f) return;
       H[f] = f === 'fin' ? ev.target.checked : ev.target.value; pintar(el);
     };

@@ -430,13 +430,6 @@
     }, desdeFicha ? 'm-ftv' : null);
   }
   window.tareaHecha = function (t, opts) { T.onSave = (opts || {}).onSave || null; return hecho(t, false); };
-  // La casilla de la fila en Hoy (30/12/2026): finaliza una tarea común sin preguntar y ofrece «Deshacer»
-  window.tareaTildar = function (t, opts) {
-    T.onSave = (opts || {}).onSave || null;
-    return conDeshacer('Finalizar tarea', 'tareas', [t.id], async function () {
-      return !!(await hacer('finalizar_tarea', { tid: t.id, nota: '' }, function (r) { return r.next ? 'Hecha · la próxima es el ' + ff(r.next) : 'Finalizada'; }));
-    });
-  };
   // Revisar vencidas (30/12/2026): de a una, Hoy, Postergar o Sin fecha; al elegir pasa a la siguiente
   window.revisarVencidas = function (L, opts) {
     var i = 0, onSave = (opts || {}).onSave;

@@ -367,7 +367,6 @@ details.hoy-sec > summary::-webkit-details-marker { display: none; }
 .hoy-body { padding: 4px 13px 12px 40px; display: flex; flex-direction: column; gap: 8px; }
 .hoy-panel { padding: 8px 10px; border: 1px solid var(--b); border-radius: var(--r); background: var(--bg2); }
 .hoy-fecha { width: auto; }
-.hoy-tilde { width: 16px; flex-shrink: 0; display: inline-flex; justify-content: center; }
 .hoy-prox { width: 100px; flex-shrink: 0; }
 .ft-mas > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; }
 .ft-mas > summary::-webkit-details-marker { display: none; }
