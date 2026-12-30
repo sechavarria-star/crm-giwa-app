@@ -158,7 +158,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
   «Finalizar» queda sólo en la fila abierta. «Agendar» abre Google Calendar con los datos puestos; el CRM no se entera de si se guardó.
 - Comentarios: cada uno borra los propios escritos a mano, en Hoy y en la ventana de la tarea (`borrar_comentario`; cuáles, lo dice `borrable` en la base).
 - Ajuste por IPC: antes de guardar avisa la cuota nueva y desde qué factura se usa.
-- Reunión mensual de mantenimiento: una por cliente, de Diego y Sebastián (cualquiera la cierra, y queda hecha en Soporte › Mensual) y visible para los tres. Si llega la fecha de la siguiente sin hacerse,
+- Reunión mensual de mantenimiento: una por cliente, de Diego y Sebastián (la cierra cualquiera de los tres con «Realizada», y queda hecha en Soporte › Mensual) y visible para los tres. Si llega la fecha de la siguiente sin hacerse,
   queda un ticket interno cerrado en Soporte (`reuniones_no_hechas`), que el cliente no ve en su portal.
 - Soporte son dos pantallas: **Tickets** («Para aprobar» arriba; tickets por empresa) y **Mensual** (por MMR: horas, reunión tildada por
   empresa en `soporte_reuniones`, y reporte). «Subir reporte» cierra los tickets elegidos y deja su mail en Mails por enviar; el cliente

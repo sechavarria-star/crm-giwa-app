@@ -31,7 +31,7 @@
    tres. Menciones: sólo las no leídas.
 
    30/12/2026: botones directos en la fila (directas): la acción que resuelve cada tarea repetitiva, sin salir de Hoy cuando
-   se puede. Con botón directo, «Finalizar» queda sólo en la fila abierta. Las reuniones mensuales las cierran Diego o Sebastián.
+   se puede. Con botón directo, «Finalizar» queda sólo en la fila abierta. Las reuniones mensuales son de Diego y Sebastián; las cierra cualquiera de los tres.
 
    PENDIENTE: la agenda (Google Calendar) vuelve a la pantalla cuando esté el puente de Google.
    ══════════════════════════════════════════════════════════════════════ */
@@ -97,7 +97,7 @@
   // Botones directos: [acción, ícono, texto (vacío = sólo ícono), nombre, clase]
   function directas(t) {
     if (t.closed) return [];
-    if (esReunionMensual(t)) return [['agendar', 'calendario', '', 'Agendar']].concat(esMia(t) ? [['realizada', 'check', '', 'Realizada', ' h-ok']] : []);
+    if (esReunionMensual(t)) return [['agendar', 'calendario', '', 'Agendar'], ['realizada', 'check', '', 'Realizada', ' h-ok']];
     if (!t.is_alert) return [];
     if (t.alert_type === 'Pago a proveedor') return [['ir', 'cobro', 'Registrar pago', 'Registrar pago']];
     if (t.cat === 'ipc') return [['ipc', 'editar', 'IPC', 'Ajustar por IPC']];
