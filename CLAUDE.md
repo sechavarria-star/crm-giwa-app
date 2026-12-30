@@ -123,7 +123,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 
 **General**
 - Las palabras son **proyecto** y **desarrollo**; «solución» ya no se usa. En pantalla, «Rechazado» se lee «No aceptado».
-- Pesos sin decimales en la app; USD siempre con dos (`fmt`, `uiMonto`). Un solo tipo de cambio: BCRA.
+- Pesos sin decimales en la app, salvo la pestaña Gastos (dos decimales); USD siempre con dos (`fmt`, `uiMonto`). Un solo tipo de cambio: BCRA.
 - Tablas: un clic en el título ordena A-Z y otro Z-A (`js/orden.js`). Fechas alineadas a la derecha.
 - Deshacer (`js/deshacer.js`): 5 minutos, sólo quien hizo la acción. Cubre Registrar pago, Arrancar, cambio de estado de un desarrollo, Aprobar y Autorizar soporte.
 - La clave de Gemini no llega al navegador.
@@ -157,6 +157,9 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
   empresa en `soporte_reuniones`, y reporte). «Subir reporte» cierra los tickets elegidos y deja su mail en Mails por enviar; el cliente
   ve el reporte recién al aprobar ese mail (trigger `reporte_aprobado`). Ayuda: la del cliente en `js/ayuda-soporte.js`, la del equipo en `soporte.js`.
 - «Cargar gastos del mes»: uno solo abierto; el del mes nuevo le corre la fecha.
+- Gastos: por mes, en dos bloques. Comunes de GIWA (sin proyecto; se reparten entre los socios) y De proyectos (se descuentan de lo cobrado
+  en ese proyecto recién con el pago registrado). «Gastos del mes» del Dashboard es el total de los comunes. No hay prorrateo.
+- «Quién pagó» es un socio o la Cuenta GIWA (`gastos_internos.pagador` vacío) y se elige siempre: `guardar_gasto` no lo completa.
 
 **Proyectos**
 - Ficha del proyecto única, sin pestañas, con secciones plegables. Única excepción: el desarrollo abierto tiene 4 pestañas,

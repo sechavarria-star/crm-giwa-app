@@ -2,7 +2,7 @@
    vistas/admin.js · Administración
    ──────────────────────────────────────────────────────────────────────
    Reemplaza Admin_Index.html + _ResumenAdm.html. Dashboard, Facturación y
-   Gastos (27/10: guardar_gasto · borrar_gasto · v_prorrateo_gastos), Proveedores
+   Gastos (27/10: guardar_gasto · borrar_gasto), Proveedores
    e Impuestos. IPC y TC está en Herramientas (her.js).
    Dashboard: cada número sale de una vista de la base, validada contra
    getResumenAdmin. Acá no se suma plata: sólo se agrupa y se muestra (los
@@ -18,13 +18,12 @@
    la ventana de ajuste IPC y Renovar.
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
-  var A = { d: null, sub: 'dash', gastosMes: null, abiertos: {}, f: null, ff: { q: '', emp: '', dep: '', own: '' }, recAbierto: false,
-            gf: { cat: '', pag: '', rec: '', q: '' } };
+  var A = { d: null, sub: 'dash', gastosMes: null, abiertos: {}, f: null, ff: { q: '', emp: '', dep: '', own: '' }, recAbierto: false };
   var SUBS = [['dash', 'Dashboard'], ['fact', 'Facturación'], ['gastos', 'Gastos'], ['prov', 'Proveedores'], ['imp', 'Impuestos']];
   var NOTAS = {   // C2: una nota propia por pantalla
     dash: 'Lo que toca facturar, cobrar y revisar.',
     fact: 'Facturas emitidas y cobros, por empresa.',
-    gastos: 'Gastos por tipo y por socio.',
+    gastos: 'Qué gastó GIWA en el mes, de quién es cada gasto y qué falta pagar.',
     prov: 'A quién le pagamos, cuánto y cuándo vence.',
     imp: 'Lo facturado contra los topes del monotributo.'
   };
@@ -42,16 +41,17 @@
       db().from('indices_ipc').select('mes').not('ipc', 'is', null).order('mes', { ascending: false }).limit(1),
       db().rpc('umbral', { clave: 'alerta_cobro_vencido_dias', por_defecto: 30 }),
       db().from('v_recordatorios_faltan').select('*').order('o').order('ord'),
-      db().from('v_prorrateo_gastos').select('*').maybeSingle(),
+      db().from('v_proy_mapa').select('id,nombre,empresa'),
       db().from('usuarios').select('mail,nombre').eq('es_giwa', true).eq('activo', true).order('orden'),
-      db().from('v_soporte_por_autorizar').select('*').order('orden')
+      db().from('v_soporte_por_autorizar').select('*').order('orden'),
+      db().from('proveedores').select('id,razon_social')
     ];
     var r = await Promise.all(q);
     var err = r.find(function (x) { return x.error; }); if (err) throw new Error(err.error.message);
     A.d = { cobros: r[0].data, mens: r[1].data, saldos: r[2].data, sinDes: r[3].data, aj: r[4].data,
             rep: r[5].data, alertas: r[6].data, gastos: r[7].data,
             ultimoIpc: (r[8].data[0] || {}).mes || '', diasVenc: Number(r[9].data) || 30, faltan: r[10].data,
-            pro: r[11].data || {}, users: r[12].data, sop: r[13].data };
+            proys: r[11].data || [], users: r[12].data, sop: r[13].data, provs: r[14].data || [] };
   }
 
   // ── ayudas ───────────────────────────────────────────────────
@@ -335,33 +335,37 @@
     return sec('alt', 'Otros recordatorios', alts.length, '', nuevo + (h || '<div class="empty u-p10">Nada pendiente.</div>'));
   }
 
-  // ── 7 · gastos del mes (costo_giwa: sin impuestos, salvo el monotributo que es costo de GIWA · 12/11/2026) ──
+  // ── 7 · gastos del mes: los comunes de GIWA, el mismo total que la pestaña Gastos (30/12/2026) ──
+  // Comunes = costo_giwa (sin impuestos, salvo el monotributo que es costo de GIWA) y sin proyecto.
+  function esComun(g) { return g.costo_giwa && !g.proyecto_id; }
+  // Mes elegido (uno solo para el Dashboard y la pestaña) y los meses con gastos, más el actual
+  function mesGastos(D) {
+    var hoyK = isoMas(0).slice(0, 7), ms = {}; ms[hoyK] = 1;
+    D.gastos.forEach(function (g) { if (g.mes_key) ms[g.mes_key] = 1; });
+    var L = Object.keys(ms).sort().reverse();
+    if (A.gastosMes === null) A.gastosMes = L.find(function (m) { return m <= hoyK && D.gastos.some(function (g) { return g.mes_key === m; }); }) || hoyK;
+    if (L.indexOf(A.gastosMes) < 0) L.unshift(A.gastosMes);
+    var mn = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    return '<select class="fc u-wauto" id="adm-gmes" aria-label="Mes">' + L.map(function (m) {
+      return '<option value="' + esc(m) + '"' + (m === A.gastosMes ? ' selected' : '') + '>' + mn[Number(m.slice(5)) - 1] + ' ' + m.slice(0, 4) + '</option>'; }).join('') + '</select>';
+  }
   function gastos(D) {
-    var hoyK = isoMas(0).slice(0, 7);
-    if (A.gastosMes === null) {
-      var ms = D.gastos.map(function (g) { return g.mes_key; }).filter(function (m) { return m && m <= hoyK; }).sort();
-      A.gastosMes = ms[ms.length - 1] || hoyK;
-    }
-    var op = D.gastos.filter(function (g) { return g.costo_giwa && g.mes_key === A.gastosMes; })
+    var selMes = mesGastos(D);
+    var op = D.gastos.filter(function (g) { return esComun(g) && g.mes_key === A.gastosMes; })
       .sort(function (a, b) { return (Number(b.monto_ars) || 0) - (Number(a.monto_ars) || 0); });
-    var imp = suma(D.gastos.filter(function (g) { return !g.costo_giwa && g.mes_key === A.gastosMes; }), 'monto_ars');
+    var imp = suma(D.gastos.filter(function (g) { return !g.costo_giwa && !g.proyecto_id && g.mes_key === A.gastosMes; }), 'monto_ars');
     var tot = suma(op, 'monto_ars'), totU = suma(op, 'monto_usd');
-    var mn = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'], opts = '', h0 = new Date();
-    for (var i = 0; i < 12; i++) {
-      var d = new Date(h0.getFullYear(), h0.getMonth() - i, 1), v = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-      opts += '<option value="' + v + '"' + (v === A.gastosMes ? ' selected' : '') + '>' + mn[d.getMonth()] + ' ' + d.getFullYear() + '</option>';
-    }
-    var h = '<div class="u-row8 u-mb6"><span class="u-s11-mt">Mes</span><select class="fc u-wauto" id="adm-gmes" aria-label="Mes">' + opts + '</select></div>' +
+    var h = '<div class="u-row8 u-mb6"><span class="u-s11-mt">Mes</span>' + selMes + '</div>' +
       '<div class="kpi k-pendiente u-mb12"><div class="kpi-lbl">Gastos del mes</div><div class="kpi-val">' + fmt(tot) +
         (totU > 0 ? ' <span class="m m-usd u-s11">' + fmt(totU, 'USD') + '</span>' : '') + '</div>' +
-      '<div class="kpi-sub">' + n(op.length, 'gasto') + ' operativo' + (op.length === 1 ? '' : 's') + (imp > 0 ? ' · sin ' + fmt(imp) + ' de impuestos' : ' · sin impuestos') + '</div></div>';
+      '<div class="kpi-sub">' + n(op.length, 'gasto común', 'gastos comunes') + ' de GIWA, sin los de proyectos' + (imp > 0 ? ' ni ' + fmt(imp) + ' de impuestos' : '') + '</div></div>';
     if (!op.length) return sec('gas', 'Gastos del mes', 0, '', h + '<div class="empty">Sin gastos cargados.</div>');
     var por = {}; op.forEach(function (g) { var c = g.categoria || 'Sin categoría'; por[c] = (por[c] || 0) + (Number(g.monto_ars) || 0); });
     h += '<div class="card card-tabla u-p0 u-ovx"><table class="tbl"><thead><tr><th>Concepto</th><th>Categoría</th><th>Frecuencia</th><th>Quién lo paga</th><th class="u-tr">Por mes</th></tr></thead><tbody>' +
       op.map(function (g) {
         return '<tr><td class="u-fw6">' + esc(g.descripcion || '—') + '</td><td class="u-c-mt">' + esc(g.categoria || '—') + '</td>' +
           '<td class="u-s10-mt">' + esc(g.recurrencia || '') + (g.moneda === 'USD' ? ' · ' + fmt(g.monto_usd || 0, 'USD') : '') + '</td>' +
-          '<td class="u-c-mt">' + esc(nomUsr(g.pagador) || '—') + '</td>' +
+          '<td class="u-c-mt">' + esc(nomPag(g)) + '</td>' +
           '<td class="m u-tr">' + fmt(g.monto_ars) + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
       '<div class="u-s10-mt u-mt6">' + Object.keys(por).sort(function (a, b) { return por[b] - por[a]; })
@@ -549,6 +553,7 @@
   // ── Gastos (getGastos · getProrrateo · saveGasto · deleteGasto) ──
   // Un renglón por mes pagado: «por mes» = los renglones del último mes cargado, sin impuestos.
   function nomUsr(mail) { var u = (A.d.users || []).find(function (x) { return x.mail === mail; }); return u ? u.nombre : (mail || '—').split('@')[0]; }
+  function nomPag(g) { return g.pagador ? nomUsr(g.pagador) : 'Cuenta GIWA'; }   // pagador vacío = Cuenta GIWA (30/12/2026)
   // ── Proveedores (16/11/2026, antes en Configuración › Tipos de gastos): v_proveedores ──
   async function provPintar() {
     var c = document.getElementById('prov-c'); if (!c) return;
@@ -642,71 +647,63 @@
       'El aviso quedó en Mails por enviar: al revisarlo, adjuntá los comprobantes' + (para ? '' : ' y completá «Para» (el proveedor no tiene contactos con mail)')); }
     catch (e) { toast(e.message, 'err'); }
   }
+  // Pestaña Gastos (30/12/2026): un mes, tres cifras y dos bloques. Los comunes se reparten entre los socios;
+  // los de proyectos se descuentan de lo cobrado en ese proyecto cuando tienen el pago registrado.
   function htmlGastos(D) {
-    var G = D.gastos, P = D.pro || {}, mesTxt = String(P.mes || '').split('-').reverse().join('/');
-    var kpi = function (cls, lbl, val) { return '<div class="kpi ' + cls + '"><div class="kpi-lbl">' + lbl + '</div><div class="kpi-val">' + val + '</div></div>'; };
-    var h = '<div class="kpi-grid u-mb12">' + kpi('k-pendiente', 'Compartido ' + esc(mesTxt), fmt(P.compartido || 0)) +
-      kpi('k-contratado', 'Proyectos activos', '<span class="m">' + (P.proyectos_activos || 0) + '</span>') + kpi('k-abono', 'Prorrateo / proyecto', fmt(P.por_proyecto || 0)) + '</div>';
-    // Recuadros por tipo de gasto (16/11/2026): Monotributo (el que es costo de GIWA), Proveedores externos (Servicios),
-    // Mensuales recurrentes y Otros. Por socio sigue sin impuestos.
-    var delMes = G.filter(function (g) { return g.mes_key === P.mes && g.costo_giwa; }), socio = { diego: 0, vs: 0 }, mono = { diego: 0, vs: 0 };
-    var GRUPOS = ['Mensuales recurrentes', 'Monotributo', 'Proveedores externos', 'Otros'], porTipo = {};
-    var grupo = function (g) {
-      if (g.es_impuesto) return /monotrib/i.test(g.descripcion || '') ? 'Monotributo' : 'Otros';
-      if (/servicio/i.test(g.categoria || '')) return 'Proveedores externos';
-      return /mensual/i.test(g.recurrencia || '') ? 'Mensuales recurrentes' : 'Otros';
+    var hoy = isoMas(0), selMes = mesGastos(D);
+    var num = function (t) { return '<span class="ui-num">' + esc(t) + '</span>'; };
+    var pesos = function (v) { return '$ ' + Number(v || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var digitos = function (t) { return esc(t).replace(/\d+(?:[.,]\d+)*/g, '<span class="ui-num">$&</span>'); };
+    var prov = {}, proy = {};
+    D.provs.forEach(function (p) { prov[p.id] = p.razon_social; });
+    D.proys.forEach(function (p) { proy[p.id] = [p.empresa, p.nombre].filter(Boolean).join(' · '); });
+    var M = D.gastos.filter(function (g) { return g.mes_key === A.gastosMes; }).sort(function (a, b) { return String(a.fecha || '').localeCompare(String(b.fecha || '')); });
+    var com = M.filter(esComun), pro = M.filter(function (g) { return g.proyecto_id; }), fuera = M.filter(function (g) { return !g.costo_giwa && !g.proyecto_id; });
+    var apag = M.filter(function (g) { return g.a_pagar; }), venc = apag.filter(function (g) { return g.vence < hoy; });
+    var otros = D.gastos.filter(function (g) { return g.a_pagar && g.mes_key !== A.gastosMes; });
+    var estado = function (g) {
+      if (g.a_pagar) return g.vence < hoy ? '<span class="ui-p-error">Venció el ' + num(ff(g.vence)) + '</span>' : '<span class="ui-p-pendiente">Vence el ' + num(ff(g.vence)) + '</span>';
+      // Sin proveedor no se registra el pago: en un gasto de proyecto se dice, porque entonces no se descuenta
+      return g.pagado || !g.proyecto_id ? '<span class="ui-p-cobrado">Pagado</span>' : '<span class="ui-p-neutro">Sin pago registrado</span>';
     };
-    delMes.forEach(function (g) {
-      var m = Number(g.monto_ars) || 0, k = String(g.pagador || '').toLowerCase(), t = grupo(g);
-      porTipo[t] = (porTipo[t] || 0) + m;
-      // el Monotributo que es costo de GIWA suma al socio y se aclara abajo cuánto es (16/11/2026)
-      var q = k.indexOf('d.camps') >= 0 ? 'diego' : (k.indexOf('v.gagey') >= 0 || k.indexOf('s.echavarria') >= 0) ? 'vs' : '';
-      if (!q) return; socio[q] += m; if (g.es_impuesto) mono[q] += m;
-    });
-    // Impuestos · Monotributo Vicky siempre a la vista (16/11/2026): si ese mes no se cargó, lo avisa en ámbar
-    var tipos = GRUPOS.filter(function (t) { return porTipo[t] || t === 'Monotributo'; });
-    if (delMes.length) h += '<div class="sec">Gasto de ' + esc(mesTxt) + ' por tipo</div><div class="kpi-grid u-mb12">' +
-      tipos.map(function (c) { return c === 'Monotributo'
-        ? '<div class="kpi k-pendiente"><div class="kpi-lbl">Impuestos · Monotributo Vicky</div><div class="kpi-val">' + fmt(porTipo[c] || 0) + '</div>' +
-          (porTipo[c] ? '' : '<div class="kpi-sub ui-p-pendiente">Sin cargar en <span class="m">' + esc(mesTxt) + '</span></div>') + '</div>'
-        : kpi('k-pendiente', esc(c), fmt(porTipo[c])); }).join('') + '</div>' +
-      '<div class="sec">Por socio · por mes</div><div class="kpi-grid u-mb12">' +
-      [['Diego', 'diego'], ['Vicky + Sebas', 'vs']].map(function (x) { return '<div class="kpi k-pendiente"><div class="kpi-lbl">' + x[0] + '</div><div class="kpi-val">' + fmt(socio[x[1]]) + '</div>' +
-        '<div class="kpi-sub">' + (mono[x[1]] ? 'incluye ' + fmt(mono[x[1]]) + ' de Monotributo' : 'sin Monotributo') + '</div></div>'; }).join('') + '</div>';
-    var F = A.gf, cats = {}, pags = {};
-    G.forEach(function (g) { cats[g.categoria || '—'] = 1; if (g.pagador) pags[g.pagador] = 1; });
-    var op = function (v, t, sel) { return '<option value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>' + esc(t) + '</option>'; };
-    h += '<div class="u-row8 u-mb10"><select class="fc u-wauto" id="gf-cat" aria-label="Categoría">' + op('', 'Todas las categorías', F.cat) + Object.keys(cats).sort().map(function (c) { return op(c, c, F.cat); }).join('') + '</select>' +
-      '<select class="fc u-wauto" id="gf-pag" aria-label="Pagador">' + op('', 'Todos los pagadores', F.pag) + Object.keys(pags).sort().map(function (p) { return op(p, nomUsr(p), F.pag); }).join('') + '</select>' +
-      '<select class="fc u-wauto" id="gf-rec" aria-label="Frecuencia">' + op('', 'Toda frecuencia', F.rec) + op('si', 'Solo recurrentes', F.rec) + op('no', 'Solo únicos', F.rec) + '</select>' +
-      '<input class="fc u-f1" id="gf-q" placeholder="Buscar descripción…" value="' + esc(F.q) + '" aria-label="Buscar">' +
-      '<button class="btn bp sm" data-adm="gas-nuevo">' + ico('mas') + ' Nuevo gasto</button></div>';
-    var L = G.filter(function (g) {
-      var rec = !/[uú]nic/i.test(g.recurrencia || '');
-      if (F.cat && (g.categoria || '—') !== F.cat) return false;
-      if (F.pag && g.pagador !== F.pag) return false;
-      if (F.rec === 'si' && !rec) return false; if (F.rec === 'no' && rec) return false;
-      if (F.q && ((g.descripcion || '') + ' ' + (g.categoria || '') + ' ' + nomUsr(g.pagador)).toLowerCase().indexOf(F.q.toLowerCase()) < 0) return false;
-      return true;
-    }).sort(function (a, b) { return String(b.fecha || '').localeCompare(String(a.fecha || '')); });
-    if (!L.length) return h + '<div class="empty">' + (G.length ? 'Nada coincide con el filtro.' : 'Sin gastos cargados. Agregá el primero.') + '</div>';
-    return h + '<div class="card card-tabla u-p0 u-ov"><table class="tbl"><thead><tr><th class="u-tr">Fecha</th><th>Categoría</th><th>Descripción</th><th class="u-tr">ARS</th><th class="u-tr">USD</th>' +
-      '<th>Frecuencia</th><th>Pagador</th><th>Prorratea</th><th></th></tr></thead><tbody>' + L.map(function (g) {
-        // A pagar (14/11/2026): ámbar hasta el vencimiento, rojo vencido; el botón registra el pago
-        var vencido = g.a_pagar && g.vence < isoMas(0);
-        var pago = g.a_pagar ? ' <span class="u-s11 ' + (vencido ? 'ui-p-error' : 'ui-p-pendiente') + '">· a pagar, vence <span class="m">' + esc(ff(g.vence)) + '</span></span>' : '';
-        return '<tr><td class="m u-tr">' + esc(ff(g.fecha)) + '</td><td>' + esc(g.categoria || '—') + '</td><td>' + esc(g.descripcion || '') + pago +
-          (g.link_fc ? ' <a class="ui-lnk ui-azul u-s11" href="' + esc(g.link_fc) + '" target="_blank" rel="noopener">factura</a>' : '') +
-          (g.link_pago ? ' <a class="ui-lnk ui-azul u-s11" href="' + esc(g.link_pago) + '" target="_blank" rel="noopener">comprobante</a>' : '') +
-          (g.ref_pago ? ' <span class="u-s11-mt">· ref. <span class="m">' + esc(g.ref_pago) + '</span></span>' : '') + '</td>' +
-          '<td class="u-tr">' + fmt(g.monto_ars || 0) + '</td><td class="u-tr m m-usd">' + (Number(g.monto_usd) ? fmt(g.monto_usd, 'USD') : '') + '</td>' +
-          '<td>' + esc(g.recurrencia || '') + '</td><td>' + esc(nomUsr(g.pagador)) + '</td><td>' + (g.prorratear ? 'Sí' : 'No') + '</td>' +
-          '<td class="u-nw">' + (g.a_pagar ? '<button class="btn bg xs btn-ico" data-tip="Pagar proveedor" aria-label="Pagar proveedor" data-adm="gas-pago" data-id="' + esc(g.id) + '">' + ico('cobro') + '</button>' : '') +
+    var fila = function (g) {
+      var p = prov[g.proveedor_id], ex = [];
+      if (g.link_fc) ex.push('<a class="ui-lnk ui-azul" href="' + esc(g.link_fc) + '" target="_blank" rel="noopener">factura</a>');
+      if (g.link_pago) ex.push('<a class="ui-lnk ui-azul" href="' + esc(g.link_pago) + '" target="_blank" rel="noopener">comprobante</a>');
+      if (g.ref_pago) ex.push('ref. ' + num(g.ref_pago));
+      if (p) ex.unshift(digitos(g.descripcion || ''));
+      var ib = function (ic, t, a) { return uiIb(ic, t, '', 'data-adm="' + a + '" data-id="' + esc(g.id) + '"'); };
+      return '<tr><td class="ui-num u-nw">' + esc(ff(g.fecha)) + '</td><td' + (g.proyecto_id ? '' : ' colspan="2"') + '>' + digitos(p || g.descripcion || '—') +
+        (ex.length ? '<div class="ui-nota-t">' + ex.join(' · ') + '</div>' : '') + '</td>' +
+        (g.proyecto_id ? '<td>' + esc(proy[g.proyecto_id] || '—') + '</td>' : '') +
+        '<td>' + esc(nomPag(g)) + '</td><td>' + estado(g) + '</td>' +
+        '<td class="ui-r u-nw">' + (g.moneda === 'USD' ? fmt(g.monto_usd, 'USD') + '<div class="ui-nota-t">' + pesos(g.monto_ars) + '</div>' : pesos(g.monto_ars)) + '</td>' +
+        '<td class="u-tr u-nw">' + (g.a_pagar ? ib('cobro', 'Pagar proveedor', 'gas-pago') : '') +
           // Avisar el pago (04/12/2026): el mail de Administración con el detalle, para revisar y enviar
-          (g.pagado && g.proveedor_id ? '<button class="btn bg xs btn-ico" data-tip="Avisar el pago" aria-label="Avisar el pago" data-adm="gas-aviso" data-id="' + esc(g.id) + '">' + ico('mail') + '</button>' : '') +
-          '<button class="btn bg xs btn-ico" data-tip="Editar" aria-label="Editar" data-adm="gas-edit" data-id="' + esc(g.id) + '">' + ico('editar') + '</button>' +
-          '<button class="btn bg xs btn-ico" data-tip="Duplicar" aria-label="Duplicar" data-adm="gas-dup" data-id="' + esc(g.id) + '">' + ico('repetir') + '</button></td></tr>';
-      }).join('') + '</tbody></table></div>';
+          (g.pagado && g.proveedor_id ? ib('mail', 'Avisar el pago', 'gas-aviso') : '') + ib('editar', 'Editar', 'gas-edit') + ib('repetir', 'Duplicar', 'gas-dup') + '</td></tr>';
+    };
+    // Las mismas columnas en todos los bloques: sin proyecto, el concepto ocupa las dos
+    var bloque = function (tit, nota, L, conProy, vacio) {
+      return '<section class="adm-ga-b"><div class="adm-ga-h"><span class="ui-sec-h">' + tit + '</span><span class="ui-nota-t">' + nota + '</span></div>' +
+        (L.length ? '<div class="u-ovx"><table class="ui-tbl adm-ga-t"><colgroup><col class="c-f"><col><col class="c-p"><col class="c-q"><col class="c-e"><col class="c-i"><col class="c-a"></colgroup>' +
+          '<thead><tr><th>Fecha</th>' + (conProy ? '<th>Concepto</th><th>Proyecto</th>' : '<th colspan="2">Concepto</th>') + '<th>Quién pagó</th><th>Estado</th><th class="ui-r">Importe</th><th></th></tr></thead><tbody>' +
+          L.map(fila).join('') + '<tr class="adm-ga-tot"><td colspan="5">Total</td><td class="ui-r u-nw">' + pesos(suma(L, 'monto_ars')) + '</td><td></td></tr></tbody></table></div>'
+          : '<div class="empty">' + vacio + '</div>') + '</section>';
+    };
+    var cifra = function (t, v, nota, cls) { return '<div><div class="fl ft-lbl">' + t + '</div><div class="adm-ga-v ui-num ' + (cls || '') + '">' + pesos(v) + '</div><div class="ui-nota-t">' + nota + '</div></div>'; };
+    var pagaron = {}; com.forEach(function (g) { var k = nomPag(g); pagaron[k] = (pagaron[k] || 0) + (Number(g.monto_ars) || 0); });
+    var notaCom = Object.keys(pagaron).length ? 'Pagaron: ' + Object.keys(pagaron).sort().map(function (k) { return esc(k) + ' ' + num(pesos(pagaron[k])); }).join(' · ') : '';
+    // El monotributo que es costo de GIWA: si ese mes no se cargó, se avisa (16/11/2026)
+    if (!com.some(function (g) { return g.es_impuesto; })) notaCom += (notaCom ? ' · ' : '') + '<span class="ui-p-pendiente">Monotributo sin cargar</span>';
+    var notaPag = (venc.length ? '<span class="ui-p-error">' + num(venc.length) + ' vencido' + (venc.length === 1 ? '' : 's') + '</span>' : apag.length ? 'Nada vencido' : 'Nada pendiente este mes') +
+      (otros.length ? ' · <span class="ui-p-pendiente">' + num(pesos(suma(otros, 'monto_ars'))) + ' de otros meses</span>' : '');
+    return '<div class="adm-ga-bar">' + selMes + '<button class="btn bp sm" data-adm="gas-nuevo">' + ico('mas') + ' Nuevo gasto</button></div>' +
+      '<div class="adm-ga-c">' + cifra('Gastos comunes de GIWA', suma(com, 'monto_ars'), 'Se reparten entre los socios') +
+        cifra('Gastos de proyectos', suma(pro, 'monto_ars'), 'Van contra lo cobrado en cada proyecto') +
+        cifra('A pagar', suma(apag, 'monto_ars'), notaPag, venc.length ? 'ui-p-error' : apag.length ? 'ui-p-pendiente' : '') + '</div>' +
+      bloque('Comunes de GIWA', notaCom, com, false, 'Sin gastos comunes este mes.') +
+      bloque('De proyectos', 'No son gastos comunes: con el pago registrado, se descuentan de lo cobrado en ese proyecto antes de repartir.', pro, true, 'Sin gastos de proyectos este mes.') +
+      (fuera.length ? bloque('Impuestos que no son de GIWA', 'No suman en ningún total.', fuera, false, '') : '');
   }
   async function abrirGasto(id, dup, alGuardar) {
     var g = id ? (A.d.gastos.find(function (x) { return x.id === id; }) || {}) : {};
@@ -729,13 +726,12 @@
         '<div class="g2"><div class="fg"><label class="fl" for="ga-mon">Moneda</label><select class="fc" id="ga-mon"><option>ARS</option><option>USD</option></select></div>' +
           '<div class="fg"><label class="fl" for="ga-monto">Monto</label><input class="fc u-tr" type="number" min="0" id="ga-monto" data-monto></div></div>' +
         '<div class="ft-info u-mb6">La otra moneda se calcula sola, al TC del día del gasto.</div>' +
-        '<div class="g2"><div class="fg"><label class="fl" for="ga-pag">Pagador (socio)</label><select class="fc" id="ga-pag"></select></div>' +
+        '<div class="g2"><div class="fg"><label class="fl" for="ga-pag">Quién pagó <span class="req">*</span></label><select class="fc" id="ga-pag"></select></div>' +
           '<div class="fg"><label class="fl" for="ga-frec">Frecuencia</label><select class="fc" id="ga-frec"><option>Mensual</option><option>Anual</option><option>Único</option></select></div></div>' +
-        '<div class="g2"><div class="fg"><label class="fl" for="ga-pro">Prorratear a proyectos</label><select class="fc" id="ga-pro"><option value="si">Sí</option><option value="no">No</option></select></div>' +
-          '<div class="fg"><label class="fl" for="ga-con">Contratación</label><select class="fc" id="ga-con"></select></div></div>' +
+        '<div class="fg"><label class="fl" for="ga-con">Contratación</label><select class="fc" id="ga-con"></select></div>' +
         // Proyecto (04/12/2026): el gasto es de ese proyecto; si está pagado, se descuenta antes del reparto al socio
         '<div class="fg"><label class="fl" for="ga-proy">Proyecto</label><select class="fc" id="ga-proy"></select>' +
-          '<div class="ft-info">Opcional. Si es de un proyecto, no se prorratea y, una vez pagado, se descuenta de lo cobrado antes de repartir con tu socio.</div></div>' +
+          '<div class="ft-info">Opcional. Si es de un proyecto, una vez pagado se descuenta de lo cobrado antes de repartir con tu socio.</div></div>' +
         '</div><div class="mf"><button class="btn bg u-c-rd" id="ga-del">' + ico('borrar') + ' Eliminar</button><span class="u-f1"></span>' +
         '<button class="btn bg" data-cerrar="m-gasto">Cancelar</button><button class="btn bp" id="ga-ok">Guardar</button></div></div>';
       document.body.appendChild(m);
@@ -761,19 +757,19 @@
     var prs = await db().from('v_proy_mapa').select('id,nombre,empresa').order('empresa').order('nombre');
     $g('ga-proy').innerHTML = '<option value="">— Ninguno —</option>' + (prs.data || []).map(function (x) {
       return '<option value="' + esc(x.id) + '"' + (x.id === g.proyecto_id ? ' selected' : '') + '>' + esc([x.empresa, x.nombre].filter(Boolean).join(' · ')) + '</option>'; }).join('');
-    $g('ga-proy').onchange = function () { $g('ga-pro').disabled = !!this.value; if (this.value) $g('ga-pro').value = 'no'; };
-    $g('ga-pag').innerHTML = '<option value="">— Socio —</option>' + (A.d.users || []).map(function (u) { return '<option value="' + esc(u.mail) + '"' + (u.mail === g.pagador ? ' selected' : '') + '>' + esc(u.nombre) + '</option>'; }).join('');
+    // Un socio o la Cuenta GIWA (en la base, pagador vacío). Nunca se completa solo (30/12/2026)
+    $g('ga-pag').innerHTML = '<option value="">— Elegí quién pagó —</option>' + (A.d.users || []).map(function (u) { return '<option value="' + esc(u.mail) + '"' + (u.mail === g.pagador ? ' selected' : '') + '>' + esc(u.nombre) + '</option>'; }).join('') +
+      '<option value="giwa"' + (g.id && !g.pagador ? ' selected' : '') + '>Cuenta GIWA</option>';
     var usd = String(g.moneda || '').toUpperCase().indexOf('USD') >= 0;
     $g('ga-t').textContent = !id ? 'Nuevo gasto' : dup ? 'Duplicar gasto' : 'Editar gasto';
     $g('ga-fecha').value = g.fecha && !dup ? String(g.fecha).slice(0, 10) : isoMas(0);
     $g('ga-desc').value = g.descripcion || ''; $g('ga-mon').value = usd ? 'USD' : 'ARS';
     $g('ga-monto').value = (usd ? g.monto_usd : g.monto_ars) || '';
     $g('ga-frec').value = /anual/i.test(g.recurrencia || '') ? 'Anual' : /[uú]nic/i.test(g.recurrencia || '') ? 'Único' : 'Mensual';
-    $g('ga-pro').value = g.prorratear === false ? 'no' : 'si';
-    $g('ga-proy').onchange();
     $g('ga-del').hidden = !id || dup;
     $g('ga-ok').onclick = async function () {
       if (!$g('ga-desc').value.trim()) return toast('Descripción obligatoria', 'err');
+      if (!$g('ga-pag').value) return toast('Elegí quién pagó el gasto', 'err');
       if (!$g('ga-con').value) return toast('Elegí la contratación del gasto', 'err');   // obligatoria (12/11/2026)
       var L = A.gl.leido, d = L && L.datos, link = '';
       if (L && L.cargada) return toast('Este comprobante ya está cargado', 'err');
@@ -796,7 +792,7 @@
         }
         var r = await db().rpc('guardar_gasto', { p: { id: id && !dup ? id : null, fecha: $g('ga-fecha').value, categoria: $g('ga-cat').value,
           descripcion: $g('ga-desc').value.trim(), moneda: $g('ga-mon').value, monto: Number($g('ga-monto').value) || 0, pagador: $g('ga-pag').value,
-          frecuencia: $g('ga-frec').value, prorratear: $g('ga-pro').value === 'si', contratacion: $g('ga-con').value, proyecto: $g('ga-proy').value || null,
+          frecuencia: $g('ga-frec').value, contratacion: $g('ga-con').value, proyecto: $g('ga-proy').value || null,
           proveedor: !d ? null : /^\d{11}$/.test(d.emisor_cuit || '') ? { cuit: d.emisor_cuit, razon_social: d.emisor_razon_social, condicion_iva: d.emisor_condicion_iva }
             : d.exterior && d.emisor_razon_social ? { razon_social: d.emisor_razon_social } : null,
           medio_pago: d ? $g('ga-medio').value : null, vence: d && $g('ga-medio').value === 'Transferencia' ? $g('ga-vence').value || null : null,
@@ -935,10 +931,6 @@
       if (ev.target.id === 'imp-sim') {
         A.impSim = Number(ev.target.value) || 0; var z = document.getElementById('imp-zona'); if (z) z.innerHTML = impZona(); return;
       }
-      if (ev.target.id === 'gf-q') {
-        A.gf.q = ev.target.value; var p0 = ev.target.selectionStart; pintar(el);
-        var q0 = document.getElementById('gf-q'); q0.focus(); q0.setSelectionRange(p0, p0); return;
-      }
       if (ev.target.id !== 'fa-q') return;
       A.ff.q = ev.target.value.toLowerCase().trim();
       var pos = ev.target.selectionStart; pintar(el);
@@ -947,7 +939,6 @@
     el.onchange = function (ev) {
       var t = ev.target;
       if (t.id === 'adm-gmes') { A.gastosMes = t.value; return pintar(el); }
-      if (t.id === 'gf-cat' || t.id === 'gf-pag' || t.id === 'gf-rec') { A.gf[t.id.slice(3)] = t.value; return pintar(el); }
       if (t.id === 'fa-emp' || t.id === 'fa-dep' || t.id === 'fa-own') { A.ff[t.id.slice(3)] = t.value; return pintar(el); }
       if (t.matches('[data-fg]')) {   // una factura es de un solo cliente
         if (t.checked && fgElegidas().some(function (x) { return x.getAttribute('data-fg') !== t.getAttribute('data-fg'); })) { t.checked = false; toast('Elegí líneas de un solo cliente', 'err'); }
