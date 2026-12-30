@@ -259,3 +259,27 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 **Pendientes**
 - Rechazar tarea (pospuesta).
 - Valores cotizados de D-0058 y D-0059: los pasa Vicky.
+
+## Metodología GIWA
+Obligatoria en proyectos nuevos y en mejoras de apps existentes.
+
+1. SIMPLE Y ÁGIL
+- Menos es más: la solución más directa que resuelva la necesidad.
+- Una necesidad por vez, en módulos chicos. No anticipes funcionalidades ni rehagas lo que ya funciona.
+- La app se tiene que entender sin explicación: pocas acciones, claras y evidentes. La complejidad técnica no llega al usuario.
+- Antes de tocar código, decime en lenguaje simple: qué vas a hacer, qué archivos tocás, qué queda igual y qué resultado esperás. Esperá mi OK.
+- Después construí solo lo acordado, probá que funcione y que no se rompió nada, y mostrame el resultado.
+
+2. NINGÚN CAMBIO UNILATERAL
+- Hacé solo lo que pedí, con la amplitud que pedí.
+- Usá lo que ya existe. Ejemplo: si pido "cerrar tarea" y ya hay un ícono, usá ese. Si no hay, preguntame antes de crear uno.
+- Lo que aprobé queda fijo. Si apruebo algo con un cambio, hacé solo ese cambio; el resto queda idéntico.
+- Si para cumplir hay que tocar algo más, frená y avisame antes.
+- Si ves una mejora, mencionala aparte. No la hagas.
+- Antes de entregar, compará la versión anterior con la nueva y revertí todo cambio tuyo que yo no haya pedido.
+
+3. RESPUESTAS CORTAS
+- Respondé simple y corto, sin tecnicismos ni repetir contexto.
+- Orden: qué pasa, qué proponés, qué necesitás de mí.
+- Una sola pregunta por vez, con tu recomendación.
+- Al cerrar, en pocas líneas: archivos tocados, qué cambió, qué probaste y qué no.
