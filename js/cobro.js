@@ -841,8 +841,18 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       var f = fila(x); return { id: x.id, monto: dos(f.monto), vh: dos(f.vh), pct: Math.round(f.pct * 100) / 100, desde: $('aj-desde').value || x.desde || '' };
     });
     if (!filas.length) return toast('Tildá al menos un desarrollo', 'err');
-    if (!(await ask('Se ' + (filas.length === 1 ? 'ajusta 1 desarrollo' : 'ajustan ' + filas.length + ' desarrollos') + ' hasta ' + mes(hasta) + '.', 'Actualizar IPC', { ok: 'Actualizar IPC' }))) return;
+    // Antes de guardar (30/12/2026): la cuota nueva y desde qué factura se usa, que puede ser una del mes anterior sin emitir
     var b = $('aj-ok'); b.disabled = true;
+    var pf = await db().from('v_facturar_mensuales').select('item_id,periodo').in('item_id', filas.map(function (f) { return f.id; }));
+    b.disabled = false;
+    if (pf.error) return toast(pf.error.message, 'err');
+    var plata = function (n) { return '$ ' + n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var det = filas.map(function (f) {
+      var x = A.r.items.find(function (y) { return y.id === f.id; }), p = pf.data.find(function (y) { return y.item_id === f.id; });
+      return (filas.length > 1 ? x.empresa + ' · ' + x.titulo + '\n' : '') + [f.monto > 0 ? (x.es_mant ? 'Nueva cuota: ' : 'Nuevo monto: ') + plata(f.monto) : '', f.vh > 0 ? (x.es_mant ? 'Nueva hora extra: ' : 'Nuevo valor hora: ') + plata(f.vh) : ''].filter(Boolean).join('\n') +
+        '\nSe usa desde la próxima factura que emitas' + (p ? ': ' + p.periodo : '') + '.'; }).join('\n\n');
+    if (!(await ask('Vas a guardar el nuevo valor. No se emite ninguna factura ahora.\n\n' + det, 'Guardar el ajuste por IPC', { ok: 'Guardar' }))) return;
+    b.disabled = true;
     var r = await db().rpc('ipc_aplicar', { p: { filas: filas, hasta: hasta, alerta_id: A.o.alerta_id || '' } });
     if (r.error) { b.disabled = false; return toast(r.error.message, 'err'); }
     toast(r.data.ajustados === 1 ? 'Desarrollo ajustado' : r.data.ajustados + ' desarrollos ajustados', 'ok');

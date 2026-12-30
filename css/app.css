@@ -231,7 +231,7 @@ span.riel-paso { cursor: default; }
 .ft-pill .ico { width: 13px; height: 13px; }
 
 /* Hoy: las acciones rápidas de cada tarea, juntas a la derecha */
-.hoy-acc { display: inline-flex; gap: 2px; flex-shrink: 0; }
+.hoy-acc { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .hoy-acc .btn-ico .ico { width: 15px; height: 15px; stroke-width: 2.2; }
 
 /* Nueva factura / Registrar pago (cobro.js) */

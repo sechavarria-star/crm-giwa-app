@@ -106,6 +106,7 @@
       if (a === 'volver') { cerrarCajas(); if (!v('ftv-txt')) delete $('m-ftv').dataset.sucio; }
       if (a === 'posponer') posponer();
       if (a === 'comentar') comentar();
+      if (a === 'com-bor') borrarComentario(b.getAttribute('data-c')).then(function (ok) { if (ok) { comentarios(T.t.id); avisar(T.onSave); } });
       if (a === 'rep') { T.rep = T.arch[+b.getAttribute('data-i')]; $('ftv-rep').value = ''; $('ftv-rep').click(); }
       if (a === 'reemplazar') reemplazar();
       if (a === 'aj-ipc') { closeM('m-ftv'); abrirAjusteIPC({ item_ids: [b.getAttribute('data-id')], alerta_id: T.t.id, onSave: T.onSave }); }
@@ -295,7 +296,7 @@
   };
 
   async function comentarios(id) {
-    var r = await db().from('comentarios').select('id,texto,fecha,estado,creador,creado').eq('tarea_id', id).order('creado', { ascending: false });
+    var r = await db().from('comentarios').select('id,texto,fecha,estado,creador,creado,borrable').eq('tarea_id', id).order('creado', { ascending: false });
     if (r.error) { $('ftv-coms').innerHTML = '<div class="ft-err">' + esc(r.error.message) + '</div>'; return; }
     if (!T.t || T.t.id !== id) return;
     archivos(r.data);
@@ -305,10 +306,19 @@
       var cuando = c.creado ? new Date(c.creado) : null;
       var f = cuando ? ff(cuando) + ' ' + String(cuando.getHours()).padStart(2, '0') + ':' + String(cuando.getMinutes()).padStart(2, '0') : ff(c.fecha);
       return '<div class="ft-note' + (seg ? ' follow' : '') + '"><div class="ft-note-h"><span>' + ico('personas') + ' ' + esc(nombre(c.creador)) +
-        (seg ? ' · ' + ico('bandera') + ' ' + esc(c.estado) : '') + '</span><span class="m">' + esc(f) + '</span></div>' +
+        (seg ? ' · ' + ico('bandera') + ' ' + esc(c.estado) : '') + '</span><span><span class="m">' + esc(f) + '</span>' +
+          (c.borrable ? ' <button class="btn bg xs btn-ico" data-fta="com-bor" data-c="' + esc(c.id) + '" data-tip="Borrar comentario" aria-label="Borrar comentario">' + ico('borrar') + '</button>' : '') + '</span></div>' +
         '<div class="ft-note-t">' + resaltarMenciones(links(esc(c.texto))) + '</div></div>';
     }).join('') : '<div class="ft-info">Sin comentarios todavía.</div>';
   }
+
+  // Borrar un comentario propio (30/12/2026), en Hoy y en la ventana. Cuál se puede lo dice la base (columna «borrable»)
+  window.borrarComentario = async function (cid) {
+    if (!(await ask('El comentario se borra y no se puede recuperar.', 'Borrar comentario', { ok: 'Borrar' }))) return false;
+    var r = await db().rpc('borrar_comentario', { cid: cid });
+    if (r.error) { toast(r.error.message, 'err'); return false; }
+    toast('Comentario borrado', 'ok'); return true;
+  };
 
   // ── llamadas a la base: error → aviso; bien → aviso, cierra y avisa ──
   async function rpc(fn, args) {

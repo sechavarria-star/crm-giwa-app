@@ -30,6 +30,9 @@
    flecha y el resto de la fila despliegan. Una tarea común abre su ventana (10/12). Las reuniones mensuales las ven los
    tres. Menciones: sólo las no leídas.
 
+   30/12/2026: botones directos en la fila (directas): la acción que resuelve cada tarea repetitiva, sin salir de Hoy cuando
+   se puede. Con botón directo, «Finalizar» queda sólo en la fila abierta. Las reuniones mensuales las cierran Diego o Sebastián.
+
    PENDIENTE: la agenda (Google Calendar) vuelve a la pantalla cuando esté el puente de Google.
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
@@ -91,6 +94,24 @@
     if (t.client_id) return verFichaEmpresa(t.client_id, alGuardar);
     return verTarea(t.id, alGuardar);
   }
+  // Botones directos: [acción, ícono, texto (vacío = sólo ícono), nombre, clase]
+  function directas(t) {
+    if (t.closed) return [];
+    if (esReunionMensual(t)) return [['agendar', 'calendario', '', 'Agendar']].concat(esMia(t) ? [['realizada', 'check', '', 'Realizada', ' h-ok']] : []);
+    if (!t.is_alert) return [];
+    if (t.alert_type === 'Pago a proveedor') return [['ir', 'cobro', 'Registrar pago', 'Registrar pago']];
+    if (t.cat === 'ipc') return [['ipc', 'editar', 'IPC', 'Ajustar por IPC']];
+    if (t.cat === 'factur') return [['facturar', 'factura', '', 'Facturar']];
+    if (t.cat === 'gasto') return [['ir', 'cobro', 'Cargar gasto', 'Cargar gasto']];
+    return [];
+  }
+  // Google Calendar con los datos puestos: en su fecha o, si ya pasó, el próximo día hábil, a las 10. Los invitados se eligen allá
+  function agendar(t) {
+    var d = _pd(t.due && t.due > isoMas(0) ? t.due : isoMas(1)); while (d.getDay() % 6 === 0) d.setDate(d.getDate() + 1);
+    var dia = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+    window.open('https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(t.title) + '&dates=' + dia + 'T100000/' + dia + 'T110000' +
+      '&ctz=America/Argentina/Buenos_Aires&details=' + encodeURIComponent(t.detail || ''), '_blank', 'noopener');
+  }
   function esMia(t) { return String(t.assignees || '').toLowerCase().split(',').map(function (x) { return x.trim(); }).indexOf(yo()) >= 0; }
   function nombreDe(m) { var u = H.users.find(function (x) { return x.mail === String(m || '').trim().toLowerCase(); }); return u ? u.name : String(m || '').split('@')[0]; }
   function fila(t, hoy) {
@@ -99,9 +120,10 @@
     var barra = t.overdue ? 'rd' : t.is_alert ? 'wa' : t.due === hoy ? 'bl' : '';
     var id = esc(t.id), ab = !!H.ab[t.id], fin = 'Finalizar';   // un solo nombre en tareas y alertas (14/12/2026)
     var acc = function (a, icon, tip, cls) { return '<button class="btn bg xs btn-ico' + (cls || '') + '" data-hoy="' + a + '" data-id="' + id + '" data-tip="' + tip + '" aria-label="' + tip + '">' + ico(icon) + '</button>'; };
-    // Tarea común: se finaliza con la casilla de la fila, sólo las propias (30/12/2026). Las alertas, con su botón
-    var hecho = t.is_alert && esMia(t) ? acc('hecho', 'check', fin, ' h-ok') : '';
-    var casilla = t.is_alert || t.closed ? '' : '<span class="hoy-tilde">' + (esMia(t) ? '<input type="checkbox" data-hoyfin="' + id + '" title="' + fin + '" aria-label="' + fin + ' «' + esc(t.title) + '»">' : '') + '</span>';
+    var dir = directas(t).map(function (d) { return '<button class="btn bg xs' + (d[2] ? ' u-nw' : ' btn-ico') + (d[4] || '') + '" data-hoy="' + d[0] + '" data-id="' + id + '" data-tip="' + d[3] + '" aria-label="' + d[3] + '">' + ico(d[1]) + (d[2] ? ' ' + d[2] : '') + '</button>'; }).join('');
+    // Tarea común: se finaliza con la casilla de la fila, sólo las propias (30/12/2026). Las alertas, con su botón; la reunión mensual, con Realizada
+    var hecho = t.is_alert && esMia(t) && (ab || !dir) ? acc('hecho', 'check', fin, ' h-ok') : '';
+    var casilla = t.is_alert || t.closed ? '' : '<span class="hoy-tilde">' + (esMia(t) && !esReunionMensual(t) ? '<input type="checkbox" data-hoyfin="' + id + '" title="' + fin + '" aria-label="' + fin + ' «' + esc(t.title) + '»">' : '') + '</span>';
     var acciones = t.closed ? '' : ab
       ? hecho + (esMia(t) ? acc('p-del', 'personas', 'Delegar') : '') + acc('p-pos', 'arena', 'Postergar')
       : acc('manana', 'manana', 'Pasar a mañana') + hecho;
@@ -110,7 +132,7 @@
       '<div class="hoy-main"><div class="hoy-t" data-hoy="ir" data-id="' + id + '" title="' + esc(t.title) + '">' + esc(t.title) + '</div>' +
         (sub ? '<div class="hoy-t2">' + esc(sub) + '</div>' : '') + '</div>' +
       '<span class="hoy-due m' + (t.overdue ? ' late' : t.due === hoy ? ' today' : '') + '">' + esc(due) + '</span>' +
-      '<span class="hoy-acc">' + acciones + '</span></div>';
+      '<span class="hoy-acc">' + dir + acciones + '</span></div>';
     if (ab) h += cuerpo(t);
     return h + '</div>';
   }
@@ -127,13 +149,14 @@
       (t.type ? ' · ' + esc(t.type) : '') + (t.priority ? ' · Prioridad ' + esc(t.priority) : '') + '</div></div>';
     h += '<div class="hoy-coms">' + (cs === undefined ? '<div class="u-s11-mt">Cargando comentarios…</div>' : !cs.length ? '<div class="u-s11-mt">Sin comentarios.</div>' :
       cs.slice(0, H.todos === t.id ? 50 : 3).map(function (c) {
-        return '<div class="hoy-com"><span class="u-fw6">' + esc(nombreDe(c.creador)) + '</span> <span class="u-s10-mt m">' + esc(corto(c.fecha)) + '</span> ' + resaltarMenciones(esc(c.texto)) + '</div>'; }).join('') +
+        return '<div class="hoy-com"><span class="u-fw6">' + esc(nombreDe(c.creador)) + '</span> <span class="u-s10-mt m">' + esc(corto(c.fecha)) + '</span> ' + resaltarMenciones(esc(c.texto)) +
+          (c.borrable ? ' <button class="btn bg xs btn-ico" data-hoy="com-bor" data-id="' + id + '" data-c="' + esc(c.id) + '" data-tip="Borrar comentario" aria-label="Borrar comentario">' + ico('borrar') + '</button>' : '') + '</div>'; }).join('') +
       (cs.length > 3 && H.todos !== t.id ? '<button class="hoy-go" data-hoy="todos" data-id="' + id + '">ver todos (' + cs.length + ')</button>' : '')) + '</div>';
     if (!t.closed) h += '<input class="fc hoy-nota" data-nota="' + id + '" placeholder="Comentario rápido y Enter… (@ para mencionar)" aria-label="Comentario rápido">';
     return h + '</div>';
   }
   async function comentarios(el, id) {
-    var r = await db().from('comentarios').select('id,texto,fecha,creador,creado').eq('tarea_id', id).order('fecha', { ascending: false }).order('creado', { ascending: false });
+    var r = await db().from('comentarios').select('id,texto,fecha,creador,creado,borrable').eq('tarea_id', id).order('fecha', { ascending: false }).order('creado', { ascending: false });
     H.coms[id] = r.error ? [] : r.data; pintar(el);
   }
 
@@ -332,6 +355,20 @@
       }
       if (!t) return;
       if (a === 'ir') return irADonde(t, alGuardar);
+      if (a === 'agendar') return agendar(t);
+      var item = (t.item_ids || [])[0] || '';
+      if (a === 'ipc') return item ? abrirAjusteIPC({ item_ids: [item], alerta_id: t.id, onSave: refrescar }) : irADonde(t, alGuardar);
+      if (a === 'facturar') return abrirFactura({ item_id: item, empresa: item ? '' : t.client_name }, alGuardar);
+      if (a === 'realizada') {                    // finalizar_tarea la pasa de mes y la deja hecha en Soporte › Mensual
+        if (!(await ask('«' + t.title + '» queda como realizada en Soporte › Mensual. La próxima es el ' + ff(mesDespues(t.due)) + '.', 'Reunión realizada', { ok: 'Realizada' }))) return;
+        var rr = await db().rpc('finalizar_tarea', { tid: t.id, nota: '' });
+        if (rr.error) return toast(rr.error.message, 'err');
+        toast('Reunión realizada · la próxima es el ' + ff(rr.data.next), 'ok'); return refrescar();
+      }
+      if (a === 'com-bor') {
+        if (await borrarComentario(b.getAttribute('data-c'))) { await cargar(); return comentarios(el, t.id); }
+        return;
+      }
       if (a === 'tog') { H.ab[t.id] = !H.ab[t.id]; if (H.ab[t.id] && H.coms[t.id] === undefined) comentarios(el, t.id); return pintar(el); }
       if (a === 'hecho') return tareaHecha(t, alGuardar);
       if (a === 'manana') return mover(el, t, { f: isoMas(1) }, 'Pasar a mañana');
