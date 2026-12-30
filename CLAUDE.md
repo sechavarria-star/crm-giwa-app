@@ -170,6 +170,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - `desarrollos.monto_cotizado` guarda lo cotizado antes de aprobar.
 - Renovar un mantenimiento: con 2 cuotas o menos por cobrar. Crea uno nuevo con sus alertas y finaliza el anterior con sus cobros.
 - Alertas de facturación: se crean al arrancar el desarrollo, nunca al aprobar. Aparecen recién en su ventana de aviso.
+  Facturada la primera cuota, la siguiente espera sin fecha (en Próximas) y vence el día que el desarrollo pasa a En Garantía o Finalizado.
 - Fecha probable de cierre de negociación: obligatoria al crear, en Nuevo proyecto y en el Cotizador. El Forecast la usa; sin ella, propuesta + 60 días.
 - El Cotizador guarda sólo lo que se cambió en él (`soloCambios`): no pisa lo cargado en Proyectos. Al tocar Guardar, probar «abrir y guardar» con reversión.
 - Cotizador › edición: cliente y proyecto en una cabecera a todo el ancho, siempre a la vista; debajo, tres columnas: Desarrollos · Lo que suma ·

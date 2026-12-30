@@ -232,10 +232,11 @@
     D.saldos.forEach(function (s) { fil.push({ titulo: s.titulo, ctx: [s.empresa, s.proyecto], det: 'Saldo' + (s.facturado > 0 ? ' · ya facturado ' + fmt(s.facturado) : ''), monto: s.saldo, item: s.item_id, cls: 'm-contratado' }); });
     var g = { toca: [], prox: [], sin: [] };
     // Toca facturar si la fecha del aviso ya llegó o el abono es de este mes o anterior; si no, Próximas (17/11/2026).
+    // Sin fecha va en Próximas: es la cuota que espera la entrega (30/12/2026).
     // Antes «Próximas» era «el aviso ya se mandó», y una factura vencida con aviso enviado quedaba fuera de Toca facturar.
     var hoyIso = isoMas(0);
     fil.forEach(function (f) { var a = altPorItem[f.item]; f.vence = a ? a.fecha : ''; f.alerta = a ? a.id : '';
-      (a ? ((String(a.fecha || '').slice(0, 10) <= hoyIso || (f.pk && periodoLlego(f.pk))) ? g.toca : g.prox) : g.sin).push(f); });
+      (a ? (((a.fecha && String(a.fecha).slice(0, 10) <= hoyIso) || (f.pk && periodoLlego(f.pk))) ? g.toca : g.prox) : g.sin).push(f); });
     var porVence = function (x, y) { return String(x.vence).localeCompare(String(y.vence)); };
     g.toca.sort(porVence); g.prox.sort(porVence);
     // Las líneas de una empresa van juntas, en el orden de la primera que vence (15/12/2026)
