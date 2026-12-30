@@ -325,7 +325,7 @@
     var movs = D.saldoSoc.map(function (x) {
       return '<tr><td colspan="4" class="u-c-mt">Ya transferido el <span class="m">' + esc(ff(x.fecha)) + '</span>' + (x.nota ? ' · ' + esc(x.nota) : '') +
         (Number(x.resta) < Number(x.monto) ? ' · queda una parte de <span class="m">' + fmt(x.monto) + '</span>' : '') + '</td>' +
-        '<td class="m u-tr">− ' + fmt(x.resta) + '</td><td class="u-tr">' +
+        '<td class="m u-tr' + (p.length ? '">− ' : ' m-cobrado">') + fmt(x.resta) + '</td><td class="u-tr">' +
         (Number(x.resta) < Number(x.monto) ? '' : '<button class="btn bg xs" data-adm="saldo-anular" data-id="' + esc(x.id) + '">Anular</button>') + '</td></tr>';
     }).join('');
     if (!p.length) return sec('soc', 'Para transferirle a tu socio', 0, sal ? '<span class="u-s11 u-mla">A favor <span class="m">' + fmt(sal) + '</span></span>' : '',
