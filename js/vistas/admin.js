@@ -336,8 +336,11 @@
   }
 
   // ── 7 · gastos del mes: los comunes de GIWA, el mismo total que la pestaña Gastos (30/12/2026) ──
-  // Comunes = costo_giwa (sin impuestos, salvo el monotributo que es costo de GIWA) y sin proyecto.
+  // Comunes = costo_giwa (sin impuestos) y sin proyecto.
   function esComun(g) { return g.costo_giwa && !g.proyecto_id; }
+  // El monotributo no es gasto común: sigue cargado, pero no se muestra ni suma (30/12/2026).
+  // Vuelve con «Su monotributo es costo de GIWA», en Configuración › Usuarios.
+  function esMonoOculto(g) { return g.es_impuesto && !g.costo_giwa && !g.proyecto_id && /monotrib/i.test(g.descripcion || ''); }
   // Mes elegido (uno solo para el Dashboard y la pestaña) y los meses con gastos, más el actual
   function mesGastos(D) {
     var hoyK = isoMas(0).slice(0, 7), ms = {}; ms[hoyK] = 1;
@@ -353,7 +356,7 @@
     var selMes = mesGastos(D);
     var op = D.gastos.filter(function (g) { return esComun(g) && g.mes_key === A.gastosMes; })
       .sort(function (a, b) { return (Number(b.monto_ars) || 0) - (Number(a.monto_ars) || 0); });
-    var imp = suma(D.gastos.filter(function (g) { return !g.costo_giwa && !g.proyecto_id && g.mes_key === A.gastosMes; }), 'monto_ars');
+    var imp = suma(D.gastos.filter(function (g) { return !g.costo_giwa && !g.proyecto_id && !esMonoOculto(g) && g.mes_key === A.gastosMes; }), 'monto_ars');
     var tot = suma(op, 'monto_ars'), totU = suma(op, 'monto_usd');
     var h = '<div class="u-row8 u-mb6"><span class="u-s11-mt">Mes</span>' + selMes + '</div>' +
       '<div class="kpi k-pendiente u-mb12"><div class="kpi-lbl">Gastos del mes</div><div class="kpi-val">' + fmt(tot) +
@@ -657,7 +660,7 @@
     var prov = {}, proy = {};
     D.provs.forEach(function (p) { prov[p.id] = p.razon_social; });
     D.proys.forEach(function (p) { proy[p.id] = [p.empresa, p.nombre].filter(Boolean).join(' · '); });
-    var M = D.gastos.filter(function (g) { return g.mes_key === A.gastosMes; }).sort(function (a, b) { return String(a.fecha || '').localeCompare(String(b.fecha || '')); });
+    var M = D.gastos.filter(function (g) { return g.mes_key === A.gastosMes && !esMonoOculto(g); }).sort(function (a, b) { return String(a.fecha || '').localeCompare(String(b.fecha || '')); });
     var com = M.filter(esComun), pro = M.filter(function (g) { return g.proyecto_id; }), fuera = M.filter(function (g) { return !g.costo_giwa && !g.proyecto_id; });
     var apag = M.filter(function (g) { return g.a_pagar; }), venc = apag.filter(function (g) { return g.vence < hoy; });
     var otros = D.gastos.filter(function (g) { return g.a_pagar && g.mes_key !== A.gastosMes; });
@@ -693,8 +696,6 @@
     var cifra = function (t, v, nota, cls) { return '<div><div class="fl ft-lbl">' + t + '</div><div class="adm-ga-v ui-num ' + (cls || '') + '">' + pesos(v) + '</div><div class="ui-nota-t">' + nota + '</div></div>'; };
     var pagaron = {}; com.forEach(function (g) { var k = nomPag(g); pagaron[k] = (pagaron[k] || 0) + (Number(g.monto_ars) || 0); });
     var notaCom = Object.keys(pagaron).length ? 'Pagaron: ' + Object.keys(pagaron).sort().map(function (k) { return esc(k) + ' ' + num(pesos(pagaron[k])); }).join(' · ') : '';
-    // El monotributo que es costo de GIWA: si ese mes no se cargó, se avisa (16/11/2026)
-    if (!com.some(function (g) { return g.es_impuesto; })) notaCom += (notaCom ? ' · ' : '') + '<span class="ui-p-pendiente">Monotributo sin cargar</span>';
     var notaPag = (venc.length ? '<span class="ui-p-error">' + num(venc.length) + ' vencido' + (venc.length === 1 ? '' : 's') + '</span>' : apag.length ? 'Nada vencido' : 'Nada pendiente este mes') +
       (otros.length ? ' · <span class="ui-p-pendiente">' + num(pesos(suma(otros, 'monto_ars'))) + ' de otros meses</span>' : '');
     return '<div class="adm-ga-bar">' + selMes + '<button class="btn bp sm" data-adm="gas-nuevo">' + ico('mas') + ' Nuevo gasto</button></div>' +

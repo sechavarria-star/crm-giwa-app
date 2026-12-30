@@ -159,6 +159,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - «Cargar gastos del mes»: uno solo abierto; el del mes nuevo le corre la fecha.
 - Gastos: por mes, en dos bloques. Comunes de GIWA (sin proyecto; se reparten entre los socios) y De proyectos (se descuentan de lo cobrado
   en ese proyecto recién con el pago registrado). «Gastos del mes» del Dashboard es el total de los comunes. No hay prorrateo.
+  El monotributo no es gasto común: queda cargado pero no se muestra ni suma (`usuarios.monotributo_giwa` en falso para todos).
 - «Quién pagó» es un socio o la Cuenta GIWA (`gastos_internos.pagador` vacío) y se elige siempre: `guardar_gasto` no lo completa.
 
 **Proyectos**
