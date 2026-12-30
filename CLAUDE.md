@@ -217,6 +217,15 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
   (`autorizar_soporte`), sin reabrir el proyecto. Si se cancela, sigue pendiente. En el proyecto la línea dice «Por autorizar en Administración».
 - Registrar pago es por línea. Recibo cuenta 0 y Nota de crédito resta (`signo_comprobante`).
 - El PDF va a la carpeta de Drive de quien factura. El mail de la factura queda como borrador en Mails por enviar.
+- **Facturar desde ARCA** (`js/vistas/arca.js`, 30/12/2026): Factura C, Nota de crédito C y Nota de débito C con CAE. La pantalla crea el id y llama a la
+  función `arca-facturar`; repetir el mismo id nunca emite dos veces y, si ARCA no contestó, primero se consulta. Lo fiscal va en `facturas`
+  y la plata sigue en `cobros` (`factura_id`). Un cobro con CAE no se edita ni se borra: se corrige con una nota.
+  - Nota por el total: la factura queda Anulada y la cuota vuelve a quedar por facturar. Parcial: sólo baja lo que falta cobrar.
+    Nota de débito: queda por cobrar y no cuenta como cuota. Lo resuelve `cobros.ajuste_nota`, que suman las vistas de «qué falta facturar».
+  - Factura ya cobrada: la nota de crédito se hace en ARCA y se carga con Carga manual.
+  - Quién emite, su punto de venta y si es prueba (`homo`) o real (`prod`): `arca_emisores`. Los datos del emisor no van al repo.
+  - La clave y el certificado son secretos de Supabase (`ARCA_CERT_PROD_<cuit>`, `ARCA_KEY_PROD_<cuit>`; `_HOMO_` para prueba). Nunca en el repo ni en el navegador.
+  - El comprobante es `js/arca-doc.js`: una sola página para la vista previa, la impresión y el PDF. Ubicación de los datos según RG 1415, Anexo II, ap. B.
 - **Mails por enviar** (módulo del menú, `js/vistas/mails.js`): todo mail nace como borrador, agrupado por empresa y desarrollo, y sale
   recién con «Enviar» en la ventana de revisión (`mailAdmin`, `js/cobro.js`). Factura, reclamo y aviso de pago (`via` 'admin') salen
   desde administracion@ por el Puente, con CC, CCO, adjuntos y el PDF; los de Soporte (`via` 'cola') los manda el cartero.

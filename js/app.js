@@ -28,7 +28,7 @@ var MODULOS = [
   { id: 'pweb',     nombre: 'Presupuestos web', ico: 'documento', listo: true },   // pedidos del cotizador de la web (14/12/2026)
   { id: 'demos',    nombre: 'Demos',          ico: 'web',      listo: true },   // registros del portal app.giwa-ia.com (14/12/2026)
   { id: 'admin',    nombre: 'Administración', ico: 'plata',    listo: true,
-    subs: [['fact', 'Facturación'], ['gastos', 'Gastos'], ['prov', 'Proveedores'], ['imp', 'Impuestos']] },   // IPC y TC está en Herramientas
+    subs: [['fact', 'Facturación'], ['arca', 'Facturar desde ARCA'], ['gastos', 'Gastos'], ['prov', 'Proveedores'], ['imp', 'Impuestos']] },   // IPC y TC está en Herramientas
   { id: 'fin',      nombre: 'Estado financiero', ico: 'porcentaje', listo: true },
   { id: 'her',      nombre: 'Herramientas',   ico: 'lamparita', listo: true,
     subs: [['meta', 'Simulador Costos Meta'], ['nda', 'NDA'], ['pol', 'Política económica', ['v.gagey@giwa-ia.com', 's.echavarria@giwa-ia.com']], ['idx', 'IPC y TC'], ['fun', 'Funcionalidades', ['v.gagey@giwa-ia.com', 's.echavarria@giwa-ia.com']]] },   // Funcionalidades: sólo Sebas y Victoria (20/11/2026)

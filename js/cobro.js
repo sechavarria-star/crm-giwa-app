@@ -180,7 +180,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       db().from('v_facturar_mensuales').select('item_id,monto,periodo'),
       db().from('empresas').select('id,nombre').order('nombre'),
       db().from('razones_sociales').select('*').order('por_defecto', { ascending: false }),
-      db().from('cobros').select('desarrollo_id,cuota_nro,concepto_fc,monto_ars,creado'),
+      db().from('cobros').select('desarrollo_id,cuota_nro,concepto_fc,monto_ars,creado,factura_id,ajuste_nota'),
       db().from('proyectos').select('id,nombre,empresa_id').order('nombre'),
       db().from('v_ajustes_ipc').select('item_id,pct,cuota_sugerida'),
       db().from('v_tipo_cambio_hoy').select('valor').maybeSingle(),
@@ -194,6 +194,7 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
     C.emp = {}; r[2].data.forEach(function (e) { if (!/^giwa/i.test(e.nombre || '')) C.emp[e.nombre] = e.id; });
     C.rs = r[3].data; C.proys = r[5].data; C.tc = Number((r[7].data || {}).valor) || 0;
     C.cob = {}; r[4].data.forEach(function (c) {
+      if (c.factura_id && Number(c.monto_ars) + Number(c.ajuste_nota) <= 0) return;   // de ARCA: anulada, o una nota; no ocupa cuota
       if (!c.desarrollo_id) return; var x = C.cob[c.desarrollo_id] = C.cob[c.desarrollo_id] || { max: 0, ultimo: 0, f: '' };
       x.max = Math.max(x.max, Number(c.cuota_nro) || 0);
       if (String(c.creado) > x.f && Number(c.monto_ars) > 0) { x.f = String(c.creado); x.ultimo = Number(c.monto_ars); }
@@ -511,8 +512,9 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
   async function proxNro() {
     var yo = (CRM_USUARIO && CRM_USUARIO.mail) || ''; if (!yo) return;
     var r = await db().from('v_cobros').select('nro_factura,fecha_comp').eq('factura_owner', yo).ilike('tipo_comp', 'Factura%').order('fecha_comp', { ascending: false }).limit(60);
+    var ar = await db().from('arca_emisores').select('punto_venta').eq('mail', yo).maybeSingle(), pvArca = Number((ar.data || {}).punto_venta) || 0;   // el de Facturar desde ARCA lo numera ARCA
     var pv = '', max = 0;
-    (r.data || []).forEach(function (c) { var m = String(c.nro_factura || '').match(/^(\d+)-(\d+)$/); if (!m) return; if (!pv) pv = m[1]; if (Number(m[1]) === Number(pv)) max = Math.max(max, Number(m[2])); });
+    (r.data || []).forEach(function (c) { var m = String(c.nro_factura || '').match(/^(\d+)-(\d+)$/); if (!m || Number(m[1]) === pvArca) return; if (!pv) pv = m[1]; if (Number(m[1]) === Number(pv)) max = Math.max(max, Number(m[2])); });
     var inp = $('cb-nro'); if (!pv || !inp || inp.value) return;
     inp.value = String(Number(pv)).padStart(4, '0') + '-' + String(max + 1).padStart(8, '0');
   }
@@ -641,10 +643,12 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
   }
   // Recién guardada: el mail con la factura, con su plantilla y el PDF, queda como borrador en Mails por enviar (11/12/2026);
   // ahí se revisa y sale desde administracion@ recién con «Enviar».
-  async function ofrecerMail(P, total, rs, pdfId) {
+  // x: { emp, empresa_id, nro, fecha } si no viene de esta ventana (Facturar desde ARCA)
+  async function ofrecerMail(P, total, rs, pdfId, x) {
+    var usd = !x && v('cb-mon') === 'USD'; x = x || { emp: v('cb-emp'), empresa_id: C.emp[v('cb-emp')] || '', nro: v('cb-nro'), fecha: v('cb-fecha') };
     var para = rs && String(rs.mail_facturacion || '').trim();
     if (!para) return toast('No hay Mail de facturación en la razón social: el mail no se preparó', 'inf');
-    var dos = function (n) { return (v('cb-mon') === 'USD' ? 'USD ' : '$ ') + Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var dos = function (n) { return (usd ? 'USD ' : '$ ') + Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
     try {
       // Los datos para el pago son los de quien emite la factura (Configuración › Usuarios · 24/11/2026): si falta alguno, no se arma
       var u = await db().from('usuarios').select('titular,cuit,banco,cbu,alias').eq('mail', (CRM_USUARIO && CRM_USUARIO.mail) || '').maybeSingle();
@@ -652,12 +656,23 @@ window.leerFactura = leerFactura; window.htmlLeido = htmlLeido;
       var B = u.data || {}, falta = [['titular', 'Titular'], ['cuit', 'CUIT'], ['banco', 'Banco'], ['cbu', 'CBU'], ['alias', 'Alias']].filter(function (x) { return !B[x[0]]; }).map(function (x) { return x[1]; });
       if (falta.length) return toast('El mail no se preparó: cargá ' + falta.join(', ') + ' en Configuración › Usuarios', 'err');
       toast('Preparando el mail…', 'inf');
-      var r = await puente('mailFacturaVer', { para: para, cliente: v('cb-emp'), numero: v('cb-nro'), fecha_emision: ff(v('cb-fecha')), concepto: P[0].concepto,
-        monto: dos(total), pdf_id: pdfId, banco: B, detalle: P.map(function (x) { return { concepto: x.concepto, monto: dos(x.monto) }; }) });
-      await mailPorEnviar({ tipo: 'factura', para: r.para, asunto: r.asunto, html: r.html, pdf_id: pdfId, pdf_nombre: 'Factura ' + v('cb-nro') + '.pdf',
-        empresa_id: C.emp[v('cb-emp')] || '', desarrollo_id: P[0].item_id || '' }, 'El mail de la factura quedó en Mails por enviar');
+      var r = await puente('mailFacturaVer', { para: para, cliente: x.emp, numero: x.nro, fecha_emision: ff(x.fecha), concepto: P[0].concepto,
+        monto: dos(total), pdf_id: pdfId, banco: B, detalle: P.map(function (l) { return { concepto: l.concepto, monto: dos(l.monto) }; }) });
+      await mailPorEnviar({ tipo: 'factura', para: r.para, asunto: r.asunto, html: r.html, pdf_id: pdfId, pdf_nombre: 'Factura ' + x.nro + '.pdf',
+        empresa_id: x.empresa_id, desarrollo_id: P[0].item_id || '' }, 'El mail de la factura quedó en Mails por enviar');
     } catch (e) { toast(e.message, 'err'); }
   }
+
+  window.mailFactura = ofrecerMail;
+  // Lo que hay para facturar, con la misma lista y las mismas propuestas de Nueva factura (lo usa Facturar desde ARCA)
+  window.cobroFacturables = async function () {
+    C.modo = 'factura'; C.lin = []; C.fijo = []; $('cb-tipo').value = 'Factura C';
+    await cargar();
+    var L = []; Object.keys(C.emp).forEach(function (e) { proyectosDe(C.emp[e]).forEach(function (p) { desarrollosDe(p.id).forEach(function (d) {
+      var l = linea(d.id); L.push({ empresa: e, item_id: d.id, titulo: d.titulo || d.id, proyecto: p.nombre || '', concepto: l.concepto, cuota: l.cuota, monto: l.monto, ipc: Number((C.ipc[d.id] || {}).cuota_sugerida) || 0 });
+    }); }); });
+    return { items: L, empresas: C.emp, razones: C.rs };
+  };
 
   // ── Mails por enviar (11/12/2026): todo mail nace como borrador y se revisa en una sola bandeja ──
   // mailPorEnviar guarda un borrador de Administración (sale desde administracion@). p = { tipo, para, asunto, html, pdf_id, pdf_nombre, empresa_id, desarrollo_id }

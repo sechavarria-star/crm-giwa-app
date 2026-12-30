@@ -19,7 +19,7 @@
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
   var A = { d: null, sub: 'dash', gastosMes: null, abiertos: {}, f: null, ff: { q: '', emp: '', dep: '', own: '' }, recAbierto: false };
-  var SUBS = [['dash', 'Dashboard'], ['fact', 'Facturación'], ['gastos', 'Gastos'], ['prov', 'Proveedores'], ['imp', 'Impuestos']];
+  var SUBS = [['dash', 'Dashboard'], ['fact', 'Facturación'], ['arca', 'Facturar desde ARCA'], ['gastos', 'Gastos'], ['prov', 'Proveedores'], ['imp', 'Impuestos']];
   var NOTAS = {   // C2: una nota propia por pantalla
     dash: 'Lo que toca facturar, cobrar y revisar.',
     fact: 'Facturas emitidas y cobros, por empresa.',
@@ -949,7 +949,7 @@
   // ── pintar ───────────────────────────────────────────────────
   // Las subpantallas están en el menú lateral (marcarSub lo mantiene al día)
   function pintar(el) {
-    if (_montado !== 'admin') return;             // se terminó de leer con otro módulo en pantalla
+    if (_montado !== 'admin' || A.sub === 'arca') return;   // se terminó de leer con otro módulo en pantalla
     marcarSub(A.sub);
     var cab = uiHd((SUBS.find(function (s) { return s[0] === A.sub; }) || ['', 'Administración'])[1], NOTAS[A.sub] || NOTAS.dash);
     // Carga manual (ventana vacía) o Carga con IA (se lee el archivo y se corrige), en el encabezado (09/12/2026)
@@ -961,7 +961,10 @@
     el.innerHTML = cab + tablero(D) + faltan(D) + pendiente(D) + socio(D) + ajustes(D) + facturacion(D) + otros(D) + gastos(D);
   }
 
+  // Facturar desde ARCA tiene su propia vista (js/vistas/arca.js); al emitir, lo leído acá queda viejo
+  window.adminVencer = function () { A.d = null; A.f = null; A.imp = null; };
   VISTAS.admin = async function (el, op) {
+    if (subPedida() === 'arca') { A.sub = 'arca'; return arcaEntrar(el); }
     var pedido = A.pedido; A.pedido = null;
     var leer = async function () { await cargar(); if (A.sub === 'fact') await cargarFact(); if (A.sub === 'imp') await cargarImp(); };
     var refrescar = async function () { await leer(); pintar(el); };
@@ -1098,6 +1101,8 @@
     if (!SUBS.some(function (x) { return x[0] === s; })) return;
     var el = document.getElementById('vista');
     A.sub = s;
+    if (s === 'arca') return arcaEntrar(el);
+    if (!A.d || !el._admToggle) return VISTAS.admin(el);   // se entró directo a Facturar desde ARCA: falta leer lo demás
     if (s === 'fact' && !A.f) { el.innerHTML = '<div class="loading"><div class="spin"></div> Cargando Facturación…</div>'; await cargarFact(); }
     if (s === 'imp' && !A.imp) { el.innerHTML = '<div class="loading"><div class="spin"></div></div>'; await cargarImp(); }
     pintar(el); window.scrollTo(0, 0);

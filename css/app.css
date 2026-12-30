@@ -771,3 +771,25 @@ a[href^="mailto:"].btn-ico, a[href^="mailto:"] .ico { color: var(--principal); }
   body .pm-emp-h { flex-wrap: wrap; }
   body .ui-g3, body .ui-g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* body: componentes.css carga después */
 }
+
+/* ── Facturar desde ARCA (30/12/2026) · js/vistas/arca.js ── */
+.ar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 40px; align-items: start; max-width: 1180px; }
+.ar .fc { border-color: var(--marco); }
+.ar-b { margin: 20px 0 24px; } .ar-b0 { margin-top: 0; } .ar-b .ui-linea { padding: 8px 0; } .ar-b .ui-linea .ui-f1 { white-space: normal; overflow: visible; }
+.ar-l { flex: none; width: 132px; color: var(--texto2); } .ar-gris { color: var(--texto2); } .ar-add { margin-top: 12px; }
+.ar-fechas { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 20px; margin-top: 20px; }
+.ar-ed { display: grid; grid-template-columns: minmax(0, 1fr) 70px 130px auto; gap: 12px; align-items: end; padding: 8px 0 14px; }
+.ar-hoja { position: relative; aspect-ratio: 210 / 297; overflow: hidden; background: #fff; border-radius: 6px; }
+.ar-hoja iframe { position: absolute; left: 0; top: 0; width: 794px; height: 1123px; border: 0; transform-origin: 0 0; pointer-events: none; }
+.ar-amp { position: absolute; inset: 0; width: 100%; background: none; border: 0; cursor: zoom-in; }
+.ar-ov { position: fixed; inset: 0; z-index: 8000; background: rgba(0, 0, 0, .65); display: flex; justify-content: center; padding: 20px; }
+.ar-ov-c { background: var(--modal); border: 1px solid var(--marco); border-radius: var(--r-l); max-width: 100%; height: 100%; display: flex; flex-direction: column; }
+.ar-ov-h { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 16px; } .ar-ov-h select { width: 170px; } .ar-ov-b { display: flex; gap: 10px; align-items: center; }
+.ar-ov-s { overflow: auto; flex: 1; min-height: 0; } .ar-ov-s iframe { width: 794px; height: 1123px; border: 0; background: #fff; display: block; }
+.ar-nota { background: none; border: 0; padding: 4px 8px; font: inherit; color: var(--texto2); cursor: pointer; } .ar-nota:hover, .ar-nota:focus-visible { color: var(--brillo); }
+.ar-msg { display: flex; gap: 10px; align-items: flex-start; margin-top: 16px; font-size: var(--t-m); line-height: 1.5; } .ar-msg svg { flex: none; } .ar-msg0 { margin: 0 0 24px; }
+.ar-bts { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.ar-hist { margin-top: 44px; max-width: 1180px; } .ar-hist .ui-tbl { margin-top: 8px; }
+#arca .ui-p-pendiente { color: var(--p-pendiente); } #arca .ui-p-error { color: var(--p-error); } #arca .ui-p-cobrado { color: var(--p-cobrado); }
+@media (max-width: 1000px) { .ar { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .ar-fechas, .ar-ed { grid-template-columns: 1fr; } }
