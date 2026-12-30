@@ -92,7 +92,7 @@ async function arrancarPortal() {
   try { await cargar(); }
   catch (e) {
     var eq = await db().rpc('es_equipo');
-    if (eq.data === true && !P.como) return pantalla('Sos del equipo de GIWA', 'Los pedidos se atienden desde el CRM › Soporte. Para ver el portal de un cliente, usá «Ver como» en Accesos al portal.', false);
+    if (eq.data === true && !P.como) return pantalla('Sos del equipo de GIWA', 'Los pedidos se atienden desde el CRM › Soporte. Para ver el portal de un cliente, usá «Ver como cliente» en Invitaciones.', false);
     return pantalla('Sin acceso', (e.message || String(e)) + ' (' + s.user.email + ')', false);
   }
   $('acceso').hidden = true; $('app').hidden = false;

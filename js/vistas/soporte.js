@@ -17,8 +17,8 @@
    La línea a facturar se crea sola al cerrar un ticket Facturable (trigger linea_al_cerrar).
    «Subir reporte» (soporte_guardar_reporte + soporte_publicar_reporte): cierra los tickets elegidos y deja su mail
    en Mails por enviar; el cliente lo ve recién cuando ese mail se aprueba.
-   Accesos y Ayuda son botones de la cabecera.
-   Etapa 3d: Accesos al portal: empresas habilitadas (soporte_guardar_empresa) y qué mails
+   Invitaciones y Ayuda son botones de la cabecera.
+   Etapa 3d: Invitaciones (link #/soporte/accesos): empresas habilitadas (soporte_guardar_empresa) y qué mails
    entran (soporte_acceso). Entra sólo quien se habilita a mano.
    Etapa 5: «Crear usuario» llama a la Edge Function soporte-invitar (crea el usuario de
    Supabase Auth con la service_role, que vive sólo allá) y copia el link del portal.
@@ -137,7 +137,7 @@
     el.querySelector('#sop-cuerpo').innerHTML = S.sub === 'mensual' ? htmlMensual() : S.sub === 'accesos' ? htmlAccesos() : htmlLista();
     el.querySelector('#sop-nuevo').innerHTML = S.sub === 'mensual' ? uiIco('subir') + 'Subir reporte' : uiIco('mas') + 'Nuevo ticket';
     el.querySelector('#sop-nuevo').hidden = S.sub === 'accesos';
-    el.querySelector('#sop-acc').innerHTML = S.sub === 'accesos' ? uiIco('izquierda') + 'Volver a Tickets' : uiIco('candado') + 'Accesos al portal';
+    el.querySelector('#sop-acc').innerHTML = S.sub === 'accesos' ? uiIco('izquierda') + 'Volver a Tickets' : uiIco('candado') + 'Invitaciones';
   }
 
 
@@ -385,56 +385,64 @@
     });
   }
 
-  // ── Accesos al portal: empresas habilitadas y qué mails entran ──
-  // Por empresa: sus contactos con mail (y los mails sueltos que ya tenían acceso). Entra sólo quien está tildado.
+  // ── Invitaciones (30/12/2026; antes «Accesos al portal»): quién puede entrar al portal de cada cliente ──
+  // Por empresa: sus contactos con mail (y los mails sueltos que ya tenían acceso). Una acción por persona: Invitar.
+  // Lo que se usa poco (quitar acceso, pausar, horas, avisar a otros) va en «Más opciones».
   function htmlAccesos() {
     var hab = {}; S.d.se.forEach(function (x) { hab[x.empresa_id] = x; });
     var resto = S.d.emps.filter(function (e) { return !hab[e.id]; });
-    var h = '<div class="u-row8 u-mb8"><select class="fc u-wauto" id="sopa-emp" aria-label="Empresa a habilitar">' + opts(resto.map(function (e) { return [e.id, e.nombre]; }), '', 'Habilitar otra empresa…') + '</select>' +
-      uiBtn('Habilitar en el portal', 'mas', 's', 'data-sahab="1"') +
-      '<span class="u-s11-mt">El cliente ve sólo lo de su empresa. Tildá «Puede entrar» y le llega un mail con «Activar portal»: crea su contraseña y queda adentro. Después entra con su mail y contraseña, o con Google.</span></div>';
-    h += '<div id="sop-mails" class="u-mb12"></div>';
+    var abierto = function (k, def) { return S.abre[k] != null ? S.abre[k] : !!def; };
     setTimeout(pintarMails, 0);
-    if (!S.d.se.length) return h + '<div class="empty">Ninguna empresa habilitada todavía.</div>';
-    return h + '<div class="ui-tarjetas">' + S.d.se.slice().sort(function (a, b) { return empNom(a.empresa_id).localeCompare(empNom(b.empresa_id)); }).map(function (x) {
-      var e = x.empresa_id, eid = esc(e);
+    return '<div class="sec">Invitaciones</div><div class="ui-nota-t u-mb12">Quién puede entrar al portal de cada cliente.</div><div id="sop-mails-err"></div>' +
+      (S.d.se.length ? '' : '<div class="empty">Ninguna empresa en el portal todavía.</div>') +
+      S.d.se.slice().sort(function (a, b) { return empNom(a.empresa_id).localeCompare(empNom(b.empresa_id)); }).map(function (x) {
+      var e = x.empresa_id, eid = esc(e), em = S.d.emps.find(function (y) { return y.id === e; }) || {};
       var cons = S.d.cons.filter(function (c) { return c.empresa_id === e && c.email; }).map(function (c) { return { mail: String(c.email).trim().toLowerCase(), nombre: ((c.nombre || '') + ' ' + (c.apellido || '')).trim() }; });
       S.d.acc.filter(function (a) { return a.empresa_id === e && !cons.some(function (c) { return c.mail === a.mail; }); }).forEach(function (a) { cons.push({ mail: a.mail, nombre: '' }); });
+      cons.forEach(function (c) { c.a = S.d.acc.find(function (y) { return y.mail === c.mail; }) || {}; c.otra = c.a.empresa_id && c.a.empresa_id !== e; });
       var filas = cons.map(function (c) {
-        var a = S.d.acc.find(function (y) { return y.mail === c.mail; }) || {}, otra = a.empresa_id && a.empresa_id !== e;
-        return '<tr><td>' + esc(c.nombre || '—') + (c.nombre ? '' : ' <span class="u-s11-mt">(no es contacto)</span>') + '</td><td>' + esc(c.mail) + '</td>' +
-          '<td class="u-tc">' + (otra ? '<span class="u-s11-mt">en ' + esc(empNom(a.empresa_id)) + '</span>' : '<input type="checkbox" data-saacc="' + esc(JSON.stringify({ m: c.mail, e: e })) + '"' + (a.habilitado ? ' checked' : '') + ' aria-label="Puede entrar">') + '</td>' +
-          '<td>' + (otra || !a.habilitado ? '' : a.auth_user_id
-            ? '<span class="u-s11-mt">Invitado ' + esc(a.invitado ? ff(a.invitado) : '') + '</span> ' + uiIb('mail', 'Reenviar la invitación por mail', '', 'data-sareenv="' + esc(c.mail) + '"') + uiIb('link', 'Copiar el link del portal', '', 'data-sacopia="1"')
-            : uiBtn('Invitar', 'mail', 's', 'data-sainv="' + esc(c.mail) + '" data-tip="Le crea el usuario y le manda el mail de invitación"')) + '</td>' +
-          '<td class="m u-tr">' + esc(a.ultimo_ingreso ? ff(a.ultimo_ingreso) : '') + '</td></tr>';
+        var a = c.a, entro = a.habilitado && a.ultimo_ingreso, inv = a.habilitado && a.auth_user_id;
+        return '<tr><td><div>' + esc(c.nombre || c.mail) + '</div>' + (c.nombre ? '<div class="sop-des">' + esc(c.mail) + '</div>' : '') + '</td><td>' +
+          (c.otra ? '<span class="u-c-mt">Entra por ' + esc(empNom(a.empresa_id)) + '</span>'
+            : entro ? '<span class="ui-e-finalizado">Ya entró</span> <span class="m u-c-mt">' + esc(ff(a.ultimo_ingreso)) + '</span>'
+            : inv ? 'Invitado <span class="m u-c-mt">' + esc(a.invitado ? ff(a.invitado) : '') + '</span>' : '<span class="u-c-mt">Sin invitar</span>') + '</td><td class="u-tr">' +
+          (c.otra || entro ? '' : inv ? uiBtn('Reenviar', 'mail', 's', 'data-sareenv="' + esc(c.mail) + '"')
+            : uiBtn('Invitar', 'mail', 'p', 'data-sainv="' + esc(c.mail) + '" data-e="' + eid + '"')) + '</td></tr>';
       }).join('');
-      return '<div class="ui-tarjeta"><span class="ui-tarjeta-barra ' + (x.activo ? 'ui-e-curso' : 'ui-p-neutro') + '"></span>' +
-        '<div class="ui-tarjeta-hd"><div class="ui-pro">' + esc(empNom(e)) + '</div><div class="u-row6"><span class="ui-st ' + (x.activo ? 'ui-e-curso' : 'ui-p-neutro') + '">' + (x.activo ? 'Activa' : 'Pausada') + '</span>' +
-          '<a class="ui-ib" href="soporte/?como=' + encodeURIComponent(e) + '" target="_blank" rel="noopener" data-tip="Ver el portal como lo ve esta empresa" aria-label="Ver como">' + uiIco('ojo') + '</a></div></div>' +
-        '<div class="u-row8 u-mt6"><label class="u-row6 u-s12"><input type="checkbox" data-saemp="activo" data-e="' + eid + '"' + (x.activo ? ' checked' : '') + '> Activa en el portal</label>' +
-          '<label class="u-row6 u-s12"><input type="checkbox" data-saemp="mostrar_horas" data-e="' + eid + '"' + (x.mostrar_horas ? ' checked' : '') + '> Ve horas y consumo del mantenimiento</label></div>' +
-        '<div class="fg u-mt6"><label class="fl" for="sopa-av-' + eid + '">Avisar también a</label><div class="u-row6"><input class="fc" id="sopa-av-' + eid + '" value="' + esc(x.avisar_a || '') + '" placeholder="mails separados por coma">' +
-          uiIb('guardar', 'Guardar', 'edi', 'data-saav="' + eid + '"') + '</div></div>' +
-        '<table class="tbl u-mt6"><thead><tr><th>Contacto</th><th>Mail</th><th class="u-tc">Puede entrar</th><th>Usuario</th><th class="u-tr">Último ingreso</th></tr></thead><tbody>' +
-          (filas || '<tr><td colspan="5" class="u-c-mt">La empresa no tiene contactos con mail.</td></tr>') + '</tbody></table>' +
-        '<div class="u-row6 u-mt6"><input class="fc" id="sopa-nm-' + eid + '" placeholder="Otro mail (no es contacto del CRM)">' +
-          '<label class="u-row6 u-s12 u-nowrap"><input type="checkbox" id="sopa-ni-' + eid + '" checked> y mandarle la invitación</label>' + uiBtn('Agregar', 'mas', 's', 'data-saotro="' + eid + '"') + '</div></div>';
-    }).join('') + '</div>';
+      var conAcc = cons.filter(function (c) { return !c.otra && c.a.habilitado; });
+      var mas = '<div class="sec">Quién tiene acceso</div>' + (conAcc.length ? conAcc.map(function (c) {
+          return '<div class="ui-linea"><label class="u-row6 ui-f1"><input type="checkbox" checked data-saacc="' + esc(JSON.stringify({ m: c.mail, e: e })) + '"> ' + esc(c.nombre || c.mail) + '</label>' +
+            (c.a.ultimo_ingreso ? uiIb('mail', 'Reenviar la invitación por mail', '', 'data-sareenv="' + esc(c.mail) + '"') : '') + '</div>'; }).join('') +
+          '<div class="ui-nota-t u-mb12">Destildalo para quitarle el acceso.</div>' : '<div class="ui-nota-t u-mb12">Nadie todavía.</div>') +
+        '<div class="sec">La empresa</div><label class="u-row6 u-mb8"><input type="checkbox" data-saemp="activo" data-e="' + eid + '"' + (x.activo ? ' checked' : '') + '> Activa en el portal</label>' +
+        '<label class="u-row6 u-mb8"><input type="checkbox" data-saemp="mostrar_horas" data-e="' + eid + '"' + (x.mostrar_horas ? ' checked' : '') + '> Ve las horas de su mantenimiento</label>' +
+        '<div class="fg"><label class="fl" for="sopa-av-' + eid + '">Avisar también a</label><div class="u-row6"><input class="fc" id="sopa-av-' + eid + '" value="' + esc(x.avisar_a || '') + '" placeholder="mails separados por coma">' +
+          uiIb('guardar', 'Guardar', 'edi', 'data-saav="' + eid + '"') + '</div></div>' + uiBtn('Copiar el link del portal', 'link', 's', 'data-sacopia="1"');
+      return uiDesp({ logo: uiLogo(empNom(e), em.logo), th: esc(empNom(e)) + (x.activo ? '' : '<span class="u-c-mt sop-cta">Pausada</span>'), open: abierto('acc|' + e, S.d.se.length === 1), attrs: 'data-sgr="acc|' + eid + '"' },
+        '<div class="u-row8"><span class="u-f1"></span><a class="ui-btn ui-s" href="soporte/?como=' + encodeURIComponent(e) + '" target="_blank" rel="noopener">' + uiIco('ojo') + 'Ver como cliente</a></div>' +
+        (filas ? '<table class="tbl sop-tbl"><tbody>' + filas + '</tbody></table>' : '<div class="ui-nota-t">La empresa no tiene contactos con mail.</div>') +
+        '<div class="fg u-mt10"><label class="fl" for="sopa-nm-' + eid + '">Agregar persona</label><div class="u-row8"><input class="fc" type="email" id="sopa-nm-' + eid + '" placeholder="Su mail">' +
+          '<label class="u-row6 u-s12 u-nowrap"><input type="checkbox" id="sopa-ni-' + eid + '" checked> y mandarle la invitación</label>' + uiBtn('Agregar', 'mas', 's', 'data-saotro="' + eid + '"') + '</div></div>' +
+        uiDesp({ n2: true, t: 'Más opciones', open: abierto('accm|' + e), attrs: 'data-sgr="accm|' + eid + '"' }, mas));
+    }).join('') +
+      '<div class="fg u-mt10"><label class="fl" for="sopa-emp">Agregar empresa</label><div class="u-row8"><select class="fc u-wauto" id="sopa-emp">' + opts(resto.map(function (e) { return [e.id, e.nombre]; }), '', 'Elegí la empresa') + '</select>' +
+        uiBtn('Agregar', 'mas', 's', 'data-sahab="1"') + '</div></div>' +
+      uiDesp({ n2: true, th: 'Envío de mails <span id="sop-mails-st" class="sop-cta"></span>', open: abierto('accmails'), attrs: 'data-sgr="accmails"' }, '<div id="sop-mails"></div>');
   }
-  // El cartero: si está activo, desde qué cuenta, cuántos mails esperan y los que fallaron
+  // El cartero: si está activo, desde qué cuenta y cuántos mails esperan (cerrado, al pie). Los que fallaron, arriba de todo.
   async function pintarMails() {
     var c = $('sop-mails'); if (!c) return;
     var r = await db().rpc('cartero_estado');
+    if (!(c = $('sop-mails'))) return;
     if (r.error) { c.innerHTML = '<div class="u-c-rd u-s11">' + esc(r.error.message) + '</div>'; return; }
-    var e = r.data || {}, st = !e.configurado ? ['ui-p-neutro', 'Sin configurar'] : e.activo ? ['ui-e-curso', 'Cartero activo'] : ['ui-p-pendiente', e.visto_en ? 'Sin conexión' : 'Sin instalar'];
-    c.innerHTML = '<div class="ui-tarjeta"><div class="ui-tarjeta-hd"><div class="ui-pro">Mails</div><span class="ui-st ' + st[0] + '">' + st[1] + '</span></div>' +
-      '<div class="u-s11-mt u-mt6">' + (e.cuenta ? 'Salen desde <b>' + esc(e.cuenta) + '</b>' : 'Todavía no se conectó ninguna cuenta') + (e.visto_en ? ' · último contacto ' + esc(fh(e.visto_en)) : '') +
+    var e = r.data || {}, st = !e.configurado ? ['ui-p-neutro', 'Sin configurar'] : e.activo ? ['ui-e-finalizado', 'Funcionando'] : ['ui-p-pendiente', e.visto_en ? 'Sin conexión' : 'Sin instalar'];
+    $('sop-mails-st').innerHTML = '<span class="' + st[0] + '">' + st[1] + '</span>';
+    $('sop-mails-err').innerHTML = (e.errores || []).length ? '<div class="sec">No se pudieron mandar</div><div class="u-mb12">' + e.errores.map(function (x) {
+        return '<div class="ui-linea"><span class="ui-f1"><span class="u-c-rd">' + esc(x.para) + '</span> · ' + esc(x.asunto) + ' <span class="u-c-mt">(' + esc(x.error || '') + ')</span></span>' + uiBtn('Reintentar', 'recargar', 's', 'data-sareint="' + x.id + '"') + '</div>'; }).join('') + '</div>' : '';
+    c.innerHTML = '<div class="ui-nota-t u-mb12">' + (e.cuenta ? 'Salen desde <b>' + esc(e.cuenta) + '</b>' : 'Todavía no se conectó ninguna cuenta') + (e.visto_en ? ' · último contacto ' + esc(fh(e.visto_en)) : '') +
         (e.cuota != null ? ' · le quedan ' + e.cuota + ' mails hoy' : '') + ' · ' + N(e.pendientes) + ' en la cola · ' + N(e.enviados_hoy) + ' enviados hoy.</div>' +
-      ((e.errores || []).length ? '<div class="sec u-mt10">No se pudieron mandar</div>' + e.errores.map(function (x) {
-        return '<div class="u-row6 u-s11"><span class="u-c-rd">' + esc(x.para) + '</span> · ' + esc(x.asunto) + ' <span class="u-c-mt">(' + esc(x.error || '') + ')</span>' + uiIb('recargar', 'Reintentar', '', 'data-sareint="' + x.id + '"') + '</div>'; }).join('') : '') +
-      '<div class="u-row8 u-mt6">' + uiBtn(e.configurado ? 'Generar otra clave' : 'Generar clave', 'candado', 's', 'data-saclave="1"') +
-        '<span class="u-s11-mt">El cartero es un Apps Script en la cuenta que manda (tools/cartero en el repo). Mientras no esté, los mails esperan en la cola.</span></div></div>';
+      '<div class="u-row8">' + uiBtn(e.configurado ? 'Generar otra clave' : 'Generar clave', 'candado', 's', 'data-saclave="1"') +
+        '<span class="u-s11-mt">El cartero es un Apps Script en la cuenta que manda (tools/cartero en el repo). Mientras no esté, los mails esperan en la cola.</span></div>';
   }
   // Invitar: crea el usuario de Auth (Edge Function soporte-invitar) y encola el mail de invitación
   async function invitar(m) {
@@ -448,13 +456,15 @@
     try {
       if (b.hasAttribute('data-sahab')) {
         var e = v('sopa-emp'); if (!e) return toast('Elegí la empresa', 'err');
-        await rpc('soporte_guardar_empresa', { p: { empresa_id: e, activo: true } }); toast(empNom(e) + ' habilitada en el portal', 'ok');
+        await rpc('soporte_guardar_empresa', { p: { empresa_id: e, activo: true } }); S.abre['acc|' + e] = true; toast(empNom(e) + ' agregada al portal', 'ok');
       } else if (b.hasAttribute('data-saav')) {
         var e2 = b.getAttribute('data-saav');
         await rpc('soporte_guardar_empresa', { p: { empresa_id: e2, avisar_a: v('sopa-av-' + e2) } }); toast('Guardado', 'ok');
       } else if (b.hasAttribute('data-sainv')) {
         b.disabled = true;
-        if (!(await invitar(b.getAttribute('data-sainv')))) { b.disabled = false; return; }
+        var mi = b.getAttribute('data-sainv'), ac = S.d.acc.find(function (a) { return a.mail === mi; });   // invitar también le da el acceso
+        if (!(ac && ac.habilitado)) await rpc('soporte_acceso', { p: { mail: mi, empresa_id: b.getAttribute('data-e'), habilitado: true } });
+        if (!(await invitar(mi))) { await cargar(); return pintar(el); }
       } else if (b.hasAttribute('data-sareenv')) {
         var mr = b.getAttribute('data-sareenv');
         if (!(await ask('Se arma de nuevo el mail con «Activar portal» (sirve 7 días) y queda en Mails por enviar para que lo apruebes.', '¿Reenviar la invitación a ' + mr + '?', { ok: 'Reenviar' }))) return;
@@ -484,9 +494,6 @@
       else if (t.hasAttribute('data-saacc')) {
         var k = JSON.parse(t.getAttribute('data-saacc'));
         await rpc('soporte_acceso', { p: { mail: k.m, empresa_id: k.e, habilitado: t.checked } });
-        // tildar «Puede entrar» ya invita: se le crea el usuario y le llega el mail con «Activar portal»
-        var ya = S.d.acc.find(function (a) { return a.mail === k.m; });
-        if (t.checked && !(ya && ya.auth_user_id && ya.invitado)) { await invitar(k.m); await cargar(); return pintar(el); }
       }
       else return;
       toast('Guardado', 'ok'); await cargar(); pintar(el);
@@ -698,10 +705,10 @@
   var AYUDA_EQUIPO = {
     guias: [
       { t: 'Dar acceso a un cliente', p: [
-        'Entrá a «Accesos al portal» y habilitá la empresa, si no está en la lista.',
-        'Tildá «Puede entrar» en el contacto. Si no es contacto del CRM, escribí su mail abajo y tocá «Agregar».',
+        'Entrá a «Invitaciones» y abrí la empresa. Si no está en la lista, sumala con «Agregar empresa».',
+        'Tocá «Invitar» en la persona. Si no aparece, escribí su mail en «Agregar persona».',
         'Abrí Mails por enviar, revisá la invitación y enviala. Sin este paso no le llega.',
-        'Cuando entra, ves la fecha en «Último ingreso».'] },
+        'Cuando entra, dice «Ya entró» con la fecha.'] },
       { t: 'Atender un ticket', p: [
         'Abrilo y elegí un responsable.',
         'Respondé «Al cliente» o dejá una nota «Interna», que el cliente no ve. Cargá ahí las horas trabajadas.',
@@ -714,14 +721,14 @@
     ],
     faq: [
       ['¿Dónde está lo que tengo que aprobar?', 'Arriba de Tickets, en «Para aprobar»: las horas de soporte por autorizar y los mails de Soporte sin enviar.'],
-      ['El cliente dice que no le llegó la invitación', 'Fijate si sigue en Mails por enviar. Si ya salió, pedile que mire en correo no deseado o reenviásela desde Accesos al portal.'],
+      ['El cliente dice que no le llegó la invitación', 'Fijate si sigue en Mails por enviar. Si ya salió, pedile que mire en correo no deseado o reenviásela desde Invitaciones.'],
       ['El botón «Activar portal» venció', 'Dura 7 días desde que se arma el mail. Que toque «Olvidé mi contraseña» en el portal, o reenviale la invitación.'],
-      ['¿Cómo veo lo que ve el cliente?', 'En Accesos al portal, tocá el ojo de la empresa. Es sólo para mirar.'],
-      ['¿El cliente ve los montos?', 'No. Ve si un pedido se factura aparte, pero no cuánto. Las horas del mantenimiento las ve sólo si tildás «Ve horas y consumo».'],
+      ['¿Cómo veo lo que ve el cliente?', 'En Invitaciones, abrí la empresa y tocá «Ver como cliente». Es sólo para mirar.'],
+      ['¿El cliente ve los montos?', 'No. Ve si un pedido se factura aparte, pero no cuánto. Las horas del mantenimiento las ve sólo si tildás «Ve las horas de su mantenimiento», en Invitaciones › Más opciones.'],
       ['¿Qué pasa al cerrar un ticket facturable?', 'Si tiene horas, se crea sola la línea a facturar y aparece en «Para aprobar».'],
       ['Un reporte sin ser el del mes, ¿cómo lo subo?', '«Subir reporte», tipo «De gestión: cierra tickets». También podés elegir tickets ya cerrados.'],
       ['¿Puedo reabrir un ticket cerrado?', 'No. Tocá «Abrir uno vinculado»: queda la relación con el anterior.'],
-      ['¿Cómo le saco el acceso a alguien?', 'Destildá «Puede entrar». Para toda la empresa, destildá «Activa en el portal».']
+      ['¿Cómo le saco el acceso a alguien?', 'En Invitaciones, abrí la empresa › Más opciones y destildá a la persona. Para toda la empresa, destildá «Activa en el portal».']
     ]
   };
   function abrirAyuda() {
@@ -737,7 +744,7 @@
   VISTAS.soporte = async function (el, op) {
     el.innerHTML = uiHd('Soporte', 'Los pedidos de los clientes: responder, clasificar y resolver.',
         '<input class="fc" id="sop-q" placeholder="Buscar ticket, empresa o pedido…" aria-label="Buscar">' + uiBtn('Ayuda', 'info', 's', 'id="sop-ayuda"') +
-        uiBtn('Accesos al portal', 'candado', 's', 'id="sop-acc"') + uiBtn('Nuevo ticket', 'mas', 'p', 'id="sop-nuevo"')) +
+        uiBtn('Invitaciones', 'candado', 's', 'id="sop-acc"') + uiBtn('Nuevo ticket', 'mas', 'p', 'id="sop-nuevo"')) +
       '<div id="sop-cuerpo"><div class="loading"><div class="spin"></div> Cargando los tickets…</div></div>';
     el.querySelector('#sop-q').value = S.busca;
     var sp = subPedida(); sp = VIEJAS[sp] || sp; if (SUBS.indexOf(sp) >= 0) S.sub = sp;

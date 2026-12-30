@@ -13,8 +13,8 @@
  * publicarlo como app web: el cartero llama a Supabase, nunca al revés.
  *
  * Script Properties:
- *   CLAVE_CARTERO  la genera alguien del equipo en el CRM (Soporte › Accesos al portal ›
- *                  Mails › «Generar clave»; se ve una sola vez).
+ *   CLAVE_CARTERO  la genera alguien del equipo en el CRM (Soporte › Invitaciones ›
+ *                  Envío de mails › «Generar clave»; se ve una sola vez).
  *   REMITENTE      opcional. Si los mails tienen que salir de otra dirección que la de la
  *                  cuenta (p. ej. soporte@giwa-ia.com como alias de esta cuenta), ponela acá.
  *                  Tiene que estar agregada en Gmail › Configuración › Cuentas › «Enviar como».
