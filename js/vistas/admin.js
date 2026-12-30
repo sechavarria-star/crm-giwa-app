@@ -42,16 +42,17 @@
       db().rpc('umbral', { clave: 'alerta_cobro_vencido_dias', por_defecto: 30 }),
       db().from('v_recordatorios_faltan').select('*').order('o').order('ord'),
       db().from('v_proy_mapa').select('id,nombre,empresa'),
-      db().from('usuarios').select('mail,nombre').eq('es_giwa', true).eq('activo', true).order('orden'),
+      db().from('usuarios').select('id,mail,nombre').eq('es_giwa', true).eq('activo', true).order('orden'),
       db().from('v_soporte_por_autorizar').select('*').order('orden'),
-      db().from('proveedores').select('id,razon_social')
+      db().from('proveedores').select('id,razon_social'),
+      db().from('v_socio_saldos').select('*').order('fecha').order('id')
     ];
     var r = await Promise.all(q);
     var err = r.find(function (x) { return x.error; }); if (err) throw new Error(err.error.message);
     A.d = { cobros: r[0].data, mens: r[1].data, saldos: r[2].data, sinDes: r[3].data, aj: r[4].data,
             rep: r[5].data, alertas: r[6].data, gastos: r[7].data,
             ultimoIpc: (r[8].data[0] || {}).mes || '', diasVenc: Number(r[9].data) || 30, faltan: r[10].data,
-            proys: r[11].data || [], users: r[12].data, sop: r[13].data, provs: r[14].data || [] };
+            proys: r[11].data || [], users: r[12].data, sop: r[13].data, provs: r[14].data || [], saldoSoc: r[15].data || [] };
   }
 
   // ── ayudas ───────────────────────────────────────────────────
@@ -278,15 +279,49 @@
     return sec('fact', 'Facturación', g.toca.length + g.sin.length + sop.length, '<span class="m m-abono u-s11 u-mla">' + fmt(suma(g.toca.concat(g.sin, sop), 'monto')) + '</span>', h);
   }
 
+  // Transferí de más: monto, fecha y nota
+  function abrirSaldo(alGuardar) {
+    armarModal('m-saldo', 'Transferí de más',
+      '<div class="fg"><label class="fl" for="sa-monto">Cuánto le transferiste de más <span class="req">*</span></label><input class="fc u-tr" type="number" min="0" step="0.01" id="sa-monto"></div>' +
+      '<div class="fg"><label class="fl" for="sa-fecha">Fecha de la transferencia <span class="req">*</span></label><input class="fc" type="date" id="sa-fecha" value="' + isoMas(0) + '"></div>' +
+      '<div class="fg"><label class="fl" for="sa-nota">Nota (opcional)</label><input class="fc" id="sa-nota" maxlength="200"></div>' +
+      '<div class="ft-info">Cargá sólo la diferencia. Se descuenta sola de la próxima transferencia.</div>',
+      '<button class="btn bg" data-cerrar="m-saldo">Cancelar</button><button class="btn bp" id="sa-ok">' + ico('check') + ' Guardar</button>');
+    var ok = document.getElementById('sa-ok');
+    ok.onclick = async function () {
+      var m = Number(document.getElementById('sa-monto').value) || 0, f = document.getElementById('sa-fecha').value;
+      if (m <= 0) return toast('Falta el monto', 'err');
+      if (!f) return toast('Falta la fecha', 'err');
+      ok.disabled = true;                          // un clic = un registro
+      var r = await db().rpc('registrar_saldo_socio', { p_monto: m, p_fecha: f, p_nota: document.getElementById('sa-nota').value });
+      if (r.error) { ok.disabled = false; return toast(r.error.message, 'err'); }
+      closeM('m-saldo'); toast('Saldo a favor de ' + fmt(m) + ' guardado', 'ok'); alGuardar();
+    };
+    openM('m-saldo');
+  }
+
   // ── 5 · para transferirle al socio ───────────────────────────
+  // 30/12/2026: lo transferido de más queda como saldo a favor (v_socio_saldos) y se descuenta solo al transferir
+  function saldoSocio() { return suma(A.d.saldoSoc, 'resta'); }
   function socio(D) {
-    var p = D.rep.filter(function (c) { return !c.hecho; });
-    if (!p.length) return '';
+    var p = D.rep.filter(function (c) { return !c.hecho; }), sal = saldoSocio();
+    // El saldo es de lo que se le transfiere a Diego (D1): a él no se le ofrece
+    var soyDiego = D.users.some(function (u) { return u.id === 'D1' && u.mail === (CRM_USUARIO || {}).mail; });
+    var deMas = soyDiego ? '' : '<button class="btn bg xs" data-adm="saldo-nuevo">' + ico('mas') + ' Transferí de más</button>';
+    var movs = D.saldoSoc.map(function (x) {
+      return '<tr><td colspan="4" class="u-c-mt">Transferido de más el <span class="m">' + esc(ff(x.fecha)) + '</span>' + (x.nota ? ' · ' + esc(x.nota) : '') +
+        (Number(x.resta) < Number(x.monto) ? ' · queda una parte de <span class="m">' + fmt(x.monto) + '</span>' : '') + '</td>' +
+        '<td class="m u-tr">− ' + fmt(x.resta) + '</td><td class="u-tr">' +
+        (Number(x.resta) < Number(x.monto) ? '' : '<button class="btn bg xs" data-adm="saldo-anular" data-id="' + esc(x.id) + '">Anular</button>') + '</td></tr>';
+    }).join('');
+    if (!p.length) return sec('soc', 'Para transferirle a tu socio', 0, sal ? '<span class="u-s11 u-mla">A favor <span class="m">' + fmt(sal) + '</span></span>' : '',
+      '<div class="card card-tabla u-p0 u-ovx"><div class="u-row8 u-p10 u-s11-mt">Nada para transferir.<span class="u-mla">' + deMas + '</span></div>' +
+      (movs ? '<table class="tbl"><tbody>' + movs + '</tbody></table>' : '') + '</div>');
     var pct = Number(p[0].pct) || 50, tot = suma(p, 'monto'), soc = suma(p, 'socio'), des = suma(p, 'descuento');
     // 04/12/2026: el % es de lo cobrado menos lo pagado a proveedores del proyecto
     var h = '<div class="card card-tabla u-p0 u-ovx"><div class="u-row8 u-p10 u-s11-mt">Depositado sin repartir ' + fmt(tot) + ' · le corresponde el ' + pct + '%' +
       (des > 0 ? ' de lo que queda después de pagar a proveedores (' + fmt(des) + ')' : '') +
-      '<button class="btn bg xs u-mla" data-adm="socio-todo">' + ico('check') + ' Transferir todo a socio</button></div><table class="tbl"><tbody>' +
+      '<span class="u-row8 u-mla">' + deMas + '<button class="btn bg xs" data-adm="socio-todo">' + ico('check') + ' Transferir todo a socio</button></span></div><table class="tbl"><tbody>' +
       p.map(function (c) {
         return '<tr><td class="u-nw u-fw6">' + (c.nro ? 'FC ' + esc(c.nro) : '—') + '</td>' +
           '<td class="u-c-mt pc-concepto">' + esc([c.empresa, c.concepto].filter(Boolean).join(' · ')) + '</td>' +
@@ -296,8 +331,9 @@
           '<td class="u-tr"><button class="btn bg xs" data-adm="socio" data-id="' + esc(c.id) + '" data-tip="Registrar que ya se lo transferiste">' + ico('check') + ' Transferir a socio</button></td></tr>';
       }).join('') +
       '<tr><td colspan="3" class="u-fw6">Total a transferir</td><td class="m u-tr u-fw6">' + fmt(tot) + '</td><td class="m m-pendiente u-tr">' + fmt(soc) + '</td><td></td></tr>' +
+      (sal ? movs + '<tr><td colspan="4" class="u-fw6">Te queda por transferirle</td><td class="m m-pendiente u-tr u-fw6">' + fmt(Math.max(0, soc - sal)) + '</td><td></td></tr>' : '') +
       '</tbody></table></div>';
-    return sec('soc', 'Para transferirle a tu socio', p.length, '<span class="m m-pendiente u-s11 u-mla">' + fmt(soc) + '</span>', h);
+    return sec('soc', 'Para transferirle a tu socio', p.length, '<span class="m m-pendiente u-s11 u-mla">' + fmt(Math.max(0, soc - sal)) + '</span>', h);
   }
 
   // ── 6 · otros recordatorios (menos facturación e IPC, que tienen sección) ──
@@ -992,11 +1028,22 @@
       }
       if (a === 'pc-reg') return abrirDeposito(refrescar);
       if (a === 'pc-uno') return abrirDeposito(refrescar, A.d.cobros.filter(function (c) { return String(c.id) === id; }));
+      if (a === 'saldo-nuevo') return abrirSaldo(refrescar);
+      if (a === 'saldo-anular') {
+        var sx = A.d.saldoSoc.find(function (x) { return String(x.id) === id; }); if (!sx) return;
+        if (!(await ask('¿Anular el saldo a favor de ' + fmt(sx.monto) + ' del ' + ff(sx.fecha) + '?\n\nDeja de descontarse de lo que le tenés que transferir.', 'Anular saldo', { ok: 'Anular' }))) return;
+        var rs = await db().rpc('anular_saldo_socio', { p_id: sx.id });
+        if (rs.error) return toast(rs.error.message, 'err');
+        toast('Saldo anulado', 'ok'); return refrescar();
+      }
       if (a === 'socio' || a === 'socio-todo') {
         var p = A.d.rep.filter(function (c) { return !c.hecho; });
         var lista = a === 'socio' ? [id] : p.map(function (c) { return c.id; });
-        if (a === 'socio-todo' && !(await ask('¿Marcar las ' + lista.length + ' como transferidas por ' + fmt(suma(p, 'socio')) + '?', 'Transferir a socio', { ok: 'Transferir a socio' }))) return;
-        var fe = await pedir('¿Qué día le transferiste?', isoMas(0), 'Transferir a socio'); if (!fe) return;
+        // Con saldo a favor, lo que se transfiere es la diferencia; el descuento lo aplica la base
+        var toca = suma(p.filter(function (c) { return lista.indexOf(c.id) >= 0; }), 'socio'), usa = Math.max(0, Math.min(saldoSocio(), toca));
+        var det = usa ? '\n\nLe corresponden ' + fmt(toca) + ' y se descuentan ' + fmt(usa) + ' que le transferiste de más.' : '';
+        if (a === 'socio-todo' && !(await ask('¿Marcar las ' + lista.length + ' como transferidas por ' + fmt(toca - usa) + '?' + det, 'Transferir a socio', { ok: 'Transferir a socio' }))) return;
+        var fe = await pedir('¿Qué día le transferiste' + (usa ? ' ' + fmt(toca - usa) : '') + '?' + (a === 'socio' ? det : ''), isoMas(0), 'Transferir a socio'); if (!fe) return;
         var r2 = await db().rpc('marcar_transferido_socio', { ids: lista, fecha: fe });
         if (r2.error) return toast(r2.error.message, 'err');
         toast(n(r2.data.marcados, 'marcada') + (r2.data.aviso === false ? ' · no se pudo comentar el aviso' : ''), r2.data.aviso === false ? 'inf' : 'ok'); return refrescar();
