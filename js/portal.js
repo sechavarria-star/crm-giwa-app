@@ -111,13 +111,14 @@ async function cargar() {
   P.ini = r[0]; P.tk = r[1] || []; P.rep = r[2] || []; P.hm = r[3];   // horas del mes: sólo con mostrar_horas
 }
 
+var MANUAL_URL = 'https://crm.giwa-ia.com/soporte/manual-portal-soporte-giwa.pdf';
 // ── pintar ─────────────────────────────────────────────────────
 function pintar() {
   var tabs = '<div class="filtros u-mb12" role="group" aria-label="Secciones">' + [['pedidos', 'Mis tickets'], ['reportes', 'Reportes'], ['ayuda', 'Ayuda']].map(function (t) {
     return '<button class="ptab' + (P.tab === t[0] ? ' on' : '') + '" data-ptab="' + t[0] + '">' + t[1] + (t[0] === 'reportes' && P.rep.length ? ' <span class="m u-c-mt">' + P.rep.length + '</span>' : '') + '</button>'; }).join('') + '</div>';
   $('vista').innerHTML = uiHd(P.tab === 'reportes' ? 'Reportes' : P.tab === 'ayuda' ? 'Ayuda' : 'Mis tickets',
       P.tab === 'reportes' ? 'Lo que hicimos en tu mantenimiento, mes a mes.' : P.tab === 'ayuda' ? 'Cómo usar el portal, paso a paso.' : 'Sus tickets de soporte y el estado de cada uno.',
-      P.tab === 'pedidos' && !P.como ? uiBtn('Nuevo ticket', 'mas', 'p', 'data-pnuevo="1"') : '') +
+      P.tab === 'ayuda' ? '<a class="ui-btn ui-s" href="' + MANUAL_URL + '" target="_blank" rel="noopener">' + uiIco('documento') + 'Descargar manual</a>' : P.tab === 'pedidos' && !P.como ? uiBtn('Nuevo ticket', 'mas', 'p', 'data-pnuevo="1"') : '') +
     tabs + (P.tab === 'reportes' ? htmlReportes() : P.tab === 'ayuda' ? ayudaHtml(AYUDA_CLIENTE) : htmlPedidos());
 }
 // Mis tickets (pantalla 1 aprobada el 06/11/2026): filtros por estado y desarrollo, clasificación y tiempo de respuesta

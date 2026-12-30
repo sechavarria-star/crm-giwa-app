@@ -41,6 +41,7 @@ function revisarCola() {
       try {
         var op = { htmlBody: m.html, name: m.nombre || 'Soporte GIWA' };
         if (m.responder_a) op.replyTo = m.responder_a;
+        if (m.adjunto) op.attachments = [UrlFetchApp.fetch(m.adjunto.url).getBlob().setName(m.adjunto.nombre)];   // la invitación lleva el manual de uso
         var remitente = PropertiesService.getScriptProperties().getProperty('REMITENTE');
         if (remitente) {
           // Desde un alias («Enviar como»): sólo GmailApp deja elegir el remitente

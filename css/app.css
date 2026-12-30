@@ -307,6 +307,7 @@ span.riel-paso { cursor: default; }
 /* página pública simulador.html: sin barra ni menú del CRM */
 .sim-pagina { max-width: 1100px; margin: 0 auto; padding: 24px; }
 body.sim-publica .mo { top: 0; left: 0; }
+body:has(#por-emp) .mo { top: 0; left: 0; }   /* el portal de soporte no tiene menú lateral */
 @media (max-width: 720px) { .sim-pagina { padding: 16px; } }
 @media (max-width: 900px) { .sim .ui-hd { flex-direction: column; align-items: stretch; gap: 10px; } .sim .ui-acc { flex-wrap: wrap; justify-content: flex-start; } .sim .ui-tabs { flex-wrap: wrap; } }
 @media print {

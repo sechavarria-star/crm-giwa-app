@@ -163,6 +163,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Soporte son dos pantallas: **Tickets** («Para aprobar» arriba; tickets por empresa) y **Mensual** (por MMR: horas, reunión tildada por
   empresa en `soporte_reuniones`, y reporte). «Subir reporte» cierra los tickets elegidos y deja su mail en Mails por enviar; el cliente
   ve el reporte recién al aprobar ese mail (trigger `reporte_aprobado`). Ayuda: la del cliente en `js/ayuda-soporte.js`, la del equipo en `soporte.js`.
+  Manual del cliente: `soporte/manual-portal-soporte-giwa.pdf` (se baja desde Ayuda; fuente en Drive, `GIWA - Soporte/Manual cliente`). Si cambia el portal, se rehace.
 - «Cargar gastos del mes»: uno solo abierto; el del mes nuevo le corre la fecha.
 - Gastos: por mes, en dos bloques. Comunes de GIWA (sin proyecto; se reparten entre los socios) y De proyectos (se descuentan de lo cobrado
   en ese proyecto recién con el pago registrado). «Gastos del mes» del Dashboard es el total de los comunes. No hay prorrateo.
