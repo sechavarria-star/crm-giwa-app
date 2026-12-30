@@ -62,13 +62,15 @@
         // Igual que _FichaTarea (26/10): Qué · Proyecto (o «Sólo cliente») · Para quién · Vence · Prioridad · detalle opcional
         // Formato de la ficha original (27/10): rótulos en mayúsculas, prioridad con banderitas, personas y tareas rápidas en botones
         '<div class="fg"><label class="fl ft-lbl" for="ftn-tit">Qué hay que hacer <span class="req">*</span></label><div class="ft-pills u-mb6" id="ftn-rap"></div><input class="fc" id="ftn-tit"></div>' +
-        '<div class="g2"><div class="fg"><label class="fl ft-lbl" for="ftn-cli">Cliente</label><select class="fc" id="ftn-cli"></select></div>' +
-          '<div class="fg"><label class="fl ft-lbl" for="ftn-proy">Proyecto</label><select class="fc" id="ftn-proy"></select></div></div>' +
         '<div class="g2"><div class="fg"><span class="fl ft-lbl">Para quién</span><div class="ft-pills" id="ftn-who" role="radiogroup" aria-label="Para quién"></div></div>' +
           '<div class="fg"><label class="fl ft-lbl" for="ftn-vence">Vence</label><input class="fc" type="date" id="ftn-vence"></div></div>' +
+        // Carga rápida (30/12/2026): alcanza con el título y Enter; lo demás, plegado
+        '<details class="ft-mas" id="ftn-mas"><summary class="fl ft-lbl"><span class="chev">' + ico('derecha') + '</span>Más datos</summary>' +
+        '<div class="g2"><div class="fg"><label class="fl ft-lbl" for="ftn-cli">Cliente</label><select class="fc" id="ftn-cli"></select></div>' +
+          '<div class="fg"><label class="fl ft-lbl" for="ftn-proy">Proyecto</label><select class="fc" id="ftn-proy"></select></div></div>' +
         '<div class="fg"><span class="fl ft-lbl">Prioridad</span><div class="ft-pills" id="ftn-prio" role="radiogroup" aria-label="Prioridad"></div></div>' +
         '<div class="fg"><label class="fl ft-lbl" for="ftn-det">Detalle</label><textarea class="fc" id="ftn-det" rows="3" placeholder="Opcional"></textarea></div>' +
-        '<div class="fg"><label class="fl ft-lbl" for="ftn-doc">Documentos</label><input class="fc" type="file" id="ftn-doc" multiple><div class="ft-info">Van a la carpeta de Drive de la empresa.</div></div>' +
+        '<div class="fg"><label class="fl ft-lbl" for="ftn-doc">Documentos</label><input class="fc" type="file" id="ftn-doc" multiple><div class="ft-info">Van a la carpeta de Drive de la empresa.</div></div></details>' +
       '</div>' +
       '<div class="mf"><button class="btn bg" data-cerrar="m-ftn">Cancelar</button><button class="btn bp" id="ftn-ok">Guardar</button></div>' +
     '</div></div>' +
@@ -112,6 +114,7 @@
     // «Sin fecha» apaga la fecha y el aviso, en la ventana y en las listas
     document.body.addEventListener('change', function (ev) { var id = ev.target.getAttribute && ev.target.getAttribute('data-psf'); if (id) sinFecha(id, ev.target.checked); });
     $('ftn-ok').onclick = guardarNueva;
+    $('ftn-tit').onkeydown = function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); guardarNueva(); } };
     $('fta-ok').onclick = guardarRegla;
     $('fta-tipo').onchange = function () { reglaTipo(); };
     $('fta-cli').onchange = function () { reglaCliente(); };
@@ -417,6 +420,39 @@
     }, desdeFicha ? 'm-ftv' : null);
   }
   window.tareaHecha = function (t, opts) { T.onSave = (opts || {}).onSave || null; return hecho(t, false); };
+  // La casilla de la fila en Hoy (30/12/2026): finaliza una tarea común sin preguntar y ofrece «Deshacer»
+  window.tareaTildar = function (t, opts) {
+    T.onSave = (opts || {}).onSave || null;
+    return conDeshacer('Finalizar tarea', 'tareas', [t.id], async function () {
+      return !!(await hacer('finalizar_tarea', { tid: t.id, nota: '' }, function (r) { return r.next ? 'Hecha · la próxima es el ' + ff(r.next) : 'Finalizada'; }));
+    });
+  };
+  // Revisar vencidas (30/12/2026): de a una, Hoy, Postergar o Sin fecha; al elegir pasa a la siguiente
+  window.revisarVencidas = function (L, opts) {
+    var i = 0, onSave = (opts || {}).onSave;
+    function ver(pos) {
+      var t = L[i], sub = [t.client_name, t.project_name, t.item_name].filter(Boolean).join(' · ');
+      var b = function (a, txt, cls) { return '<button class="btn ' + cls + '" data-rv="' + a + '">' + txt + '</button>'; };
+      var m = armarModal('m-rev', 'Revisar vencidas',
+        '<div class="ft-info">Tarea <span class="m">' + (i + 1) + '</span> de <span class="m">' + L.length + '</span></div>' +
+        '<div class="u-mt10">' + esc(t.title) + '</div>' + (sub ? '<div class="ft-info">' + esc(sub) + '</div>' : '') +
+        '<div class="ft-info">Venció el <span class="m">' + ff(t.due) + '</span></div>' + (t.detail ? '<div class="hoy-det u-mt10">' + esc(t.detail) + '</div>' : '') +
+        (pos ? '<div class="hoy-panel u-row8 u-mt10"><span class="fl ft-lbl u-m0">Postergar al</span>' + camposPostergar(t, isoMas(1), 'r-') + '</div>' : ''),
+        pos ? b('volver', 'Volver', 'bg') + b('pos-ok', 'Postergar', 'bp')
+            : (admiteSinFecha(t) ? b('sin', 'Sin fecha', 'bg') : '') + b('pos', 'Postergar', 'bg') + b('hoy', 'Hoy', 'bp'));
+      var s = $('psf-r-' + t.id); if (s) s.closest('label').remove();   // «Sin fecha» ya tiene su botón
+      m.onclick = async function (ev) {
+        var x = ev.target.closest('[data-rv]'); if (!x) return;
+        var a = x.getAttribute('data-rv'); if (a === 'pos' || a === 'volver') return ver(a === 'pos');
+        var p = a === 'hoy' ? { f: isoMas(0) } : a === 'sin' ? { f: null } : leerPostergar(t, 'r-'); if (!p) return;
+        m.querySelectorAll('[data-rv]').forEach(function (y) { y.disabled = true; });
+        try { await postergarTarea(t, p); } catch (e) { toast('Error: ' + e.message, 'err'); return ver(pos); }
+        toast(p.f ? 'Pasa al ' + ff(p.f) : 'Queda sin fecha', 'ok'); delete m.dataset.sucio; avisar(onSave);
+        if (++i < L.length) ver(); else { closeM('m-rev'); toast('No quedan vencidas por revisar', 'ok'); }
+      };
+    }
+    if (L.length) { ver(); openM('m-rev'); }
+  };
 
   // ── nuevo recordatorio (regla de alerta) ─────────────────────
   // Sólo se ofrece lo que tiene algo por facturar; Renovación, además, abonos
@@ -523,7 +559,8 @@
       var tono = function (p) { return /alta/i.test(p) ? 't-rd' : /media/i.test(p) ? 't-yl' : 't-mt'; };
       $('ftn-prio').innerHTML = B.prio.map(function (p) { return '<button type="button" class="ft-pill ' + tono(p) + (p === 'Media' ? ' on' : '') + '" data-v="' + esc(p) + '">' + ico('bandera') + ' ' + esc(p) + '</button>'; }).join('');
       $('ftn-who').innerHTML = B.users.map(function (u) { return '<button type="button" class="ft-pill' + (u.mail === yo() ? ' on' : '') + '" data-v="' + esc(u.mail) + '">' + ico('personas') + ' ' + esc(u.name) + '</button>'; }).join('');
-      $('ftn-vence').value = isoMas(7);
+      $('ftn-vence').value = isoMas(0);
+      $('ftn-mas').open = !!(ctx.clientId || ctx.projectId);   // desde un proyecto se ve a cuál queda asociada
       $('ftn-rap').hidden = !B.rapidas.length;
       $('ftn-rap').innerHTML = B.rapidas.map(function (x) { return '<button type="button" class="ft-pill" data-rap="' + esc(x) + '">' + esc(x) + '</button>'; }).join('');
       $('ftn-tit').value = ''; $('ftn-det').value = ''; $('ftn-doc').value = '';
@@ -532,9 +569,11 @@
     } catch (e) { toast('No se pudo abrir: ' + e.message, 'err'); }
   };
   async function guardarNueva() {
+    if ($('ftn-ok').disabled) return;              // Enter dos veces: una sola tarea
     if (!v('ftn-tit')) return toast('Falta «Qué hay que hacer».', 'err');
     var pv = v('ftn-proy'), pr = elegido('ftn-prio');
     var b = $('ftn-ok'), docs = Array.prototype.slice.call($('ftn-doc').files), emp = v('ftn-cli'), subidos = [];
+    if (docs.length && !emp) $('ftn-mas').open = true;
     if (docs.length && !emp) return toast('Elegí el cliente: los documentos van a la carpeta de su empresa.', 'err');
     b.disabled = true;
     try {   // Primero los archivos: si no suben, no queda la tarea sin ellos

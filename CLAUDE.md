@@ -151,6 +151,10 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
   el archivo. La ventana, Hoy y el proyecto postergan con `camposPostergar` y `postergarTarea`.
 - Hoy: el título de cada alerta abre el módulo y la ventana donde se resuelve (`irADonde`, `abrirEnAdmin`); la flecha despliega. Manda el tipo
   de alerta, no el texto. Menciones: sólo las no leídas; salen con el check, no al abrirlas. Cada uno ve las alertas que tiene asignadas.
+- Hoy (30/12/2026): en las tareas comunes propias, «Finalizar» es la casilla de la fila (`tareaTildar`, sin preguntar y con «Deshacer»); las alertas
+  siguen con su botón. «Revisar vencidas» (`revisarVencidas`) las muestra de a una: Hoy, Postergar o Sin fecha. Con un cliente elegido, arriba van su
+  próxima tarea y su próxima factura, de cualquier responsable. La agenda no se muestra hasta que esté el puente de Google.
+- Nueva tarea: alcanza con el título y Enter; nace para quien la crea y para hoy. Lo demás va en «Más datos», plegado salvo que se abra desde un proyecto.
 - Reunión mensual de mantenimiento: una por cliente, a cargo de Diego y visible para los tres. Si llega la fecha de la siguiente sin hacerse,
   queda un ticket interno cerrado en Soporte (`reuniones_no_hechas`), que el cliente no ve en su portal.
 - Soporte son dos pantallas: **Tickets** («Para aprobar» arriba; tickets por empresa) y **Mensual** (por MMR: horas, reunión tildada por

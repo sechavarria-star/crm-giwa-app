@@ -30,7 +30,7 @@
    flecha y el resto de la fila despliegan. Una tarea común abre su ventana (10/12). Las reuniones mensuales las ven los
    tres. Menciones: sólo las no leídas.
 
-   PENDIENTE: la agenda (Google Calendar) llega con el puente de Google.
+   PENDIENTE: la agenda (Google Calendar) vuelve a la pantalla cuando esté el puente de Google.
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
   var H = { tareas: [], kpi: '', plata: null, q: '', tipo: '', cli: '', who: null, fin: false, users: [], ab: {}, coms: {}, panel: {}, cerr: {} };
@@ -99,10 +99,13 @@
     var barra = t.overdue ? 'rd' : t.is_alert ? 'wa' : t.due === hoy ? 'bl' : '';
     var id = esc(t.id), ab = !!H.ab[t.id], fin = 'Finalizar';   // un solo nombre en tareas y alertas (14/12/2026)
     var acc = function (a, icon, tip, cls) { return '<button class="btn bg xs btn-ico' + (cls || '') + '" data-hoy="' + a + '" data-id="' + id + '" data-tip="' + tip + '" aria-label="' + tip + '">' + ico(icon) + '</button>'; };
+    // Tarea común: se finaliza con la casilla de la fila, sólo las propias (30/12/2026). Las alertas, con su botón
+    var hecho = t.is_alert && esMia(t) ? acc('hecho', 'check', fin, ' h-ok') : '';
+    var casilla = t.is_alert || t.closed ? '' : '<span class="hoy-tilde">' + (esMia(t) ? '<input type="checkbox" data-hoyfin="' + id + '" title="' + fin + '" aria-label="' + fin + ' «' + esc(t.title) + '»">' : '') + '</span>';
     var acciones = t.closed ? '' : ab
-      ? (esMia(t) ? acc('hecho', 'check', fin, ' h-ok') + acc('p-del', 'personas', 'Delegar') : '') + acc('p-pos', 'arena', 'Postergar')
-      : acc('manana', 'manana', 'Pasar a mañana') + (esMia(t) ? acc('hecho', 'check', fin, ' h-ok') : '');
-    var h = '<div class="hoy-item' + (ab ? ' ab' : '') + '"><div class="hoy-row" data-hoy="tog" data-id="' + id + '"><span class="hoy-bar ' + barra + '"></span>' +
+      ? hecho + (esMia(t) ? acc('p-del', 'personas', 'Delegar') : '') + acc('p-pos', 'arena', 'Postergar')
+      : acc('manana', 'manana', 'Pasar a mañana') + hecho;
+    var h = '<div class="hoy-item' + (ab ? ' ab' : '') + '"><div class="hoy-row" data-hoy="tog" data-id="' + id + '"><span class="hoy-bar ' + barra + '"></span>' + casilla +
       '<span class="chev">' + ico('derecha') + '</span>' +
       '<div class="hoy-main"><div class="hoy-t" data-hoy="ir" data-id="' + id + '" title="' + esc(t.title) + '">' + esc(t.title) + '</div>' +
         (sub ? '<div class="hoy-t2">' + esc(sub) + '</div>' : '') + '</div>' +
@@ -179,6 +182,18 @@
     return h;
   }
 
+  // Con un cliente elegido (30/12/2026): su próxima tarea y su próxima factura, de cualquier responsable. Sale de las tareas ya leídas
+  function delCliente(hoy) {
+    if (!H.cli) return '';
+    var L = H.tareas.filter(function (t) { return t.client_id === H.cli && !t.closed && t.due; }).sort(function (a, b) { return String(a.due).localeCompare(String(b.due)); });
+    var linea = function (rot, t) {
+      return '<div class="hoy-row"><span class="u-s11-mt hoy-prox">' + rot + '</span><div class="hoy-main">' + (t ? '<div class="hoy-t" data-hoy="ir" data-id="' + esc(t.id) + '" title="' + esc(t.title) + '">' + esc(t.title) + '</div>' +
+        '<div class="hoy-t2">' + esc(String(t.assignees || '').split(',').filter(Boolean).map(nombreDe).join(', ')) + '</div>' : '<span class="u-s11-mt">Sin fecha cargada</span>') + '</div>' +
+        (t ? '<span class="hoy-due m' + (t.overdue ? ' late' : t.due === hoy ? ' today' : '') + '">' + (t.overdue ? 'vencida ' : '') + corto(t.due) + '</span>' : '') + '</div>'; };
+    return '<div class="hoy-sec">' + linea('Próxima tarea', L.find(function (t) { return !t.is_alert; })) +
+      linea('Próxima factura', L.find(function (t) { return t.is_alert && (t.alert_type === 'Facturación' || /^facturaci[oó]n ·/i.test(t.title)); })) + '</div>';
+  }
+
   function pintar(el) {
     if (_montado !== 'hoy') return;               // se terminó de leer con otro módulo en pantalla
     var hoy = isoMas(0), sem = isoMas(7), me = yo();
@@ -212,7 +227,7 @@
     };
     var h = '<div class="hoy-head"><div><div class="hoy-h1">Buen día' + (nombre ? ', ' + esc(nombre.split(' ')[0]) : '') + '</div>' +
       '<div class="hoy-sub">' + esc(fecha.charAt(0).toUpperCase() + fecha.slice(1)) + ' · ' + ahora.length + ' para resolver</div></div>' +
-      '<div class="u-row8"><button class="btn bp sm" data-hoy="nueva">' + ico('tarea') + ' Nueva tarea</button></div></div>';
+      '<div class="u-row8">' + (venc.length ? '<button class="btn bg sm" data-hoy="revisar">Revisar vencidas</button>' : '') + '<button class="btn bp sm" data-hoy="nueva">' + ico('tarea') + ' Nueva tarea</button></div></div>';
     h += '<div class="kpi-grid hoy-kpis">' +
       k('venc', venc.length ? 'k-alerta' : 'k-neutro', 'Vencidas', venc.length, 'tareas atrasadas') +
       k('hoy', 'k-contratado', 'Para hoy', deHoy.length, 'vencen hoy') +
@@ -233,7 +248,8 @@
     };
     var sinLeer = (H.menc || []).filter(function (m) { return !m.leida; }).length;
     var lista = function (L, vacio) { return L.length ? L.map(function (t) { return fila(t, hoy); }).join('') : '<div class="hoy-vacio">' + vacio + '</div>'; };
-    h += '<div class="hoy"><div>' +
+    H.venc = venc;
+    h += delCliente(hoy) + '<div class="hoy"><div>' +
       (alertasAb.length ? sec('alertas', 'campana', 'Alertas', alertasAb.length, lista(alertasAb, ''), '', 'hoy-alertas') : '') +
       (H.kpi === 'alertas' ? '' :
         sec('ahora', 'alerta', 'Ahora', ahora.length, lista(ahora, 'Nada vencido ni para hoy.'), H.kpi ? '<button class="hoy-go" data-hoy="kpi" data-k="">ver todo</button>' : '') +
@@ -244,7 +260,6 @@
       '</div><div>' +
       sec('novedades', 'documento', 'Novedades', (H.nov || []).length, novedades(), '', '', !(H.nov || []).length) +
       sec('menciones', 'chat', 'Menciones', sinLeer, menciones(), '', '', !sinLeer) +
-      sec('agenda', 'reloj', 'Agenda de hoy', null, '<div class="hoy-vacio">La agenda de Google Calendar llega con el puente de Google.</div>') +
       sec('plata', 'plata', 'Plata', null,
         '<div class="hoy-plata" data-hoy="plata" data-s="cob"><span>Cobros vencidos</span><b class="m' + (P.venc ? ' u-c-rd' : '') + '">' + P.venc + '</b></div>' +
         '<div class="hoy-plata" data-hoy="plata" data-s="fact"><span>Abonos a facturar</span><b class="m">' + P.mens + '</b></div>' +
@@ -287,7 +302,9 @@
       var pos = ev.target.selectionStart; H.q = ev.target.value; pintar(el);
       var n = document.getElementById('hoy-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); }
     };
-    el.onchange = function (ev) {
+    el.onchange = async function (ev) {
+      var fid = ev.target.getAttribute && ev.target.getAttribute('data-hoyfin');
+      if (fid) { ev.target.disabled = true; if (!(await tareaTildar(buscar(fid), alGuardar))) pintar(el); return; }   // si falla, vuelve sin tildar
       var f = ev.target.getAttribute && ev.target.getAttribute('data-hoyf'); if (!f) return;
       H[f] = f === 'fin' ? ev.target.checked : ev.target.value; pintar(el);
     };
@@ -302,6 +319,7 @@
       }
       if (a === 'plata') return abrirEnAdmin('', { abrir: 'sec', sec: b.getAttribute('data-s') });
       if (a === 'nueva') return nuevaTarea({}, alGuardar);
+      if (a === 'revisar') return revisarVencidas(H.venc.slice(), alGuardar);
       if (a === 'men') {
         return verTarea(b.getAttribute('data-t'), { ir: 'comentar', onSave: alGuardar.onSave });
       }
