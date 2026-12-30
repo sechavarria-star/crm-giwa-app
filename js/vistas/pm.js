@@ -400,7 +400,7 @@
       db().from('historial_proyecto').select('evento,fecha,prevista,detalle,quien').eq('proyecto_id', id).order('fecha', { ascending: false }).order('id', { ascending: false }).limit(60),
       // Costos y pagos a proveedores del proyecto (04/12/2026)
       db().from('proyecto_costos').select('id,descripcion,proveedor,unidad,total_usd,total_ars').eq('proyecto_id', id).order('orden'),
-      db().from('gastos_internos').select('id,fecha,descripcion,monto_ars,vence,pagado,datos_fc,ref_pago,link_pago,proveedores(razon_social)').eq('proyecto_id', id).order('fecha')
+      db().from('gastos_internos').select('id,fecha,descripcion,monto_ars,vence,pagado,pagador,datos_fc,ref_pago,link_pago,proveedores(razon_social)').eq('proyecto_id', id).order('fecha')
     ]);
     var err = r.find(function (x) { return x.error; }); if (err) throw new Error(err.error.message);
     P.f = {
@@ -728,13 +728,16 @@
     var C = P.f.costos || [], G = P.f.pagos || [];
     if (!C.length && !G.length) return '';
     var monto = function (c) { return Number(c.total_usd) > 0 ? fmt(c.total_usd, 'USD') : fmt(c.total_ars); };
-    var pag = G.filter(function (g) { return g.pagado; }), totPag = sum(pag, function (g) { return Number(g.monto_ars) || 0; });
+    // Sin proveedor ni vencimiento, el gasto ya lo pagó un socio o la Cuenta GIWA (pagador vacío): se dice quién (30/12/2026)
+    var directo = function (g) { return !g.pagado && !g.vence && !g.proveedores; };
+    var pag = G.filter(function (g) { return g.pagado || directo(g); }), totPag = sum(pag, function (g) { return Number(g.monto_ars) || 0; });
     var h = (C.length ? '<div class="ui-li-sub">COSTOS</div>' + C.map(function (c) {
         return '<div class="ui-li"><span class="ui-f1">' + esc(c.descripcion || c.proveedor || '—') + (c.unidad ? '<div class="ui-li-sub">' + esc(c.unidad) + '</div>' : '') + '</span>' +
           '<span class="ui-num">' + monto(c) + '</span></div>'; }).join('') : '') +
       '<div class="ui-li-sub u-mt10">PAGOS A PROVEEDORES</div>' + (G.length ? G.map(function (g) {
         var prov = (g.proveedores && g.proveedores.razon_social) || g.descripcion || '—', fc = g.datos_fc && g.datos_fc.numero ? 'FC ' + g.datos_fc.numero : '';
         var est = g.pagado ? '<span class="ui-p-cobrado">Pagado el <span class="ui-num">' + ff(g.pagado) + '</span></span>'
+          : directo(g) ? '<span class="ui-p-cobrado">Pagado por ' + esc(g.pagador ? nombre(g.pagador) : 'Cuenta GIWA') + '</span>'
           : '<span class="ui-p-pendiente">A pagar' + (g.vence ? ', vence el <span class="ui-num">' + ff(g.vence) + '</span>' : '') + '</span>';
         // 04/12/2026: referencia de la transferencia y link al comprobante
         var comp = (g.ref_pago ? ' · ref. <span class="ui-num">' + esc(g.ref_pago) + '</span>' : '') +

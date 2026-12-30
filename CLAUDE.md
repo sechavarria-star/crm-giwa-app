@@ -168,6 +168,7 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
   en ese proyecto recién con el pago registrado). «Gastos del mes» del Dashboard es el total de los comunes. No hay prorrateo.
   El monotributo no es gasto común: queda cargado pero no se muestra ni suma (`usuarios.monotributo_giwa` en falso para todos).
 - «Quién pagó» es un socio o la Cuenta GIWA (`gastos_internos.pagador` vacío) y se elige siempre: `guardar_gasto` no lo completa.
+  En la ficha del proyecto, un gasto sin proveedor ni vencimiento figura «Pagado por …»; uno de proveedor, «Pagado el …» o «A pagar».
 
 **Proyectos**
 - Ficha del proyecto única, sin pestañas, con secciones plegables. Única excepción: el desarrollo abierto tiene 4 pestañas,
