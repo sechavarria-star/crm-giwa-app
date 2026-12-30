@@ -13,7 +13,7 @@
 
    Etapa 3a (06/11/2026): lista, ficha, responder, resolver y nuevo ticket.
    Dos pantallas (17/12/2026): Tickets (lo que hay para aprobar y los tickets agrupados por empresa) y
-   Mensual (por cada MMR: horas, reunión y reporte del mes; absorbe el Tablero y los Reportes).
+   Mensual (una línea por cliente: reunión, reporte opcional, horas y a facturar; absorbe el Tablero y los Reportes).
    La línea a facturar se crea sola al cerrar un ticket Facturable (trigger linea_al_cerrar).
    «Subir reporte» (soporte_guardar_reporte + soporte_publicar_reporte): cierra los tickets elegidos y deja su mail
    en Mails por enviar; el cliente lo ve recién cuando ese mail se aprueba.
@@ -141,8 +141,8 @@
   }
 
 
-  // ── Mensual: lo que hay que hacer cada mes por cada MMR vigente (17/12/2026) ──
-  // Una fila por MMR; la reunión es una por empresa. El reporte está hecho cuando se aprueba su mail.
+  // ── Mensual: qué se hizo con cada cliente en el mes ──
+  // La reunión es una por empresa. El reporte está hecho cuando se aprueba su mail.
   function reporteDe(m) {
     var L = S.d.rep.filter(function (r) { return r.empresa_id === m.empresa_id && r.periodo === S.per && r.tipo === MENSUAL && (!r.desarrollo_id || r.desarrollo_id === m.id || (m.mant_de || []).indexOf(r.desarrollo_id) >= 0); });
     return L.find(function (r) { return r.estado === 'Publicado'; }) || L[0] || null;
@@ -152,32 +152,44 @@
       : S.d.apr.reportes.indexOf(r.id) >= 0 ? '<a class="ui-st ui-p-pendiente" href="#/mails">' + uiIco('mail') + 'Mail por aprobar</a>' : '<span class="ui-st ui-p-neutro">Borrador</span>';
   }
   function adjRep(id) { return S.d.radj.filter(function (a) { return a.reporte_id === id; }).map(adjHtml).join(''); }
+  // Resumen (30/12/2026): una línea por cliente con reunión, reporte (opcional), horas y monto a facturar; el resto, en «Ver detalle».
+  // Van los clientes con MMR vigente y los que tienen horas cargadas en el mes.
   function htmlMensual() {
-    var G = [], M = S.d.mm.filter(function (m) { return !S.emp || m.empresa_id === S.emp; });
-    M.forEach(function (m) { var g = G.find(function (x) { return x.id === m.empresa_id; }); if (!g) G.push(g = { id: m.empresa_id, n: empNom(m.empresa_id), L: [] }); g.L.push(m); });
+    var G = [], M = S.d.mm.filter(function (m) { return !S.emp || m.empresa_id === S.emp; }), H = S.d.cm.filter(function (x) { return x.mes === S.per && (!S.emp || x.empresa_id === S.emp); });
+    var suma = function (L, k) { return L.reduce(function (a, x) { return a + N(x[k]); }, 0); };
+    var grupo = function (e) { var g = G.find(function (x) { return x.id === e; }); if (!g) G.push(g = { id: e, n: empNom(e), L: [], H: [] }); return g; };
+    M.forEach(function (m) { grupo(m.empresa_id).L.push(m); });
+    H.forEach(function (x) { if (N(x.mant) + N(x.fact) + N(x.gar) + N(x.a_facturar)) grupo(x.empresa_id).H.push(x); });
     G.sort(function (a, b) { return a.n.localeCompare(b.n); });
     var reuDe = function (e) { return S.d.reu.find(function (x) { return x.empresa_id === e && x.mes === S.per; }); };
-    var conRep = M.filter(function (m) { var r = reporteDe(m); return r && r.estado === 'Publicado'; }).length, conReu = G.filter(function (g) { return reuDe(g.id); }).length;
     var emps = S.d.emps.filter(function (e) { return e.id === S.emp || S.d.mm.some(function (m) { return m.empresa_id === e.id; }) || S.d.rep.some(function (r) { return r.empresa_id === e.id; }) || S.d.tk.some(function (t) { return t.empresa_id === e.id; }); });
     var h = '<div class="u-row8 u-mb8"><label class="fl u-m0" for="sop-per">Mes</label><input class="fc u-wauto" type="month" id="sop-per" value="' + esc(S.per) + '">' +
-      '<select class="fc u-wauto" id="sop-emp" aria-label="Empresa">' + opts(emps.map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Todas las empresas') + '</select></div>' +
-      '<div class="ui-kpis">' + uiKpi('Reuniones hechas', conReu + ' de ' + G.length, conReu === G.length && G.length ? 'p-cobrado' : 'p-pendiente', '', '', 'Una por empresa con MMR vigente') +
-        uiKpi('Reportes enviados', conRep + ' de ' + M.length, conRep === M.length && M.length ? 'p-cobrado' : 'p-pendiente', '', '', 'Uno por MMR vigente: cuenta cuando se aprueba su mail') + '</div>';
-    h += !M.length ? '<div class="empty">No hay MMR vigentes con este filtro.</div>' :
-      '<div class="card card-tabla u-p0 u-ovx"><table class="tbl sop-tbl"><thead><tr><th>Empresa</th><th>Reunión</th><th>Mantenimiento</th><th class="u-tr">Horas</th><th>Reporte</th><th></th></tr></thead><tbody>' + G.map(function (g) {
-        var ru = reuDe(g.id), rs = ' rowspan="' + g.L.length + '"';
-        return g.L.map(function (m, i) {
-          var c = S.d.cm.find(function (x) { return x.cuenta_id === m.id && x.mes === S.per; }) || {}, r = reporteDe(m), cupo = N(m.cupo_horas), us = N(c.mant);
-          return '<tr>' + (i ? '' : '<td' + rs + '>' + esc(g.n) + '</td><td' + rs + '><label class="u-row6"><input type="checkbox" data-sreu="' + esc(g.id) + '"' + (ru ? ' checked' : '') + ' aria-label="Reunión de ' + esc(g.n) + '"> ' +
-              (ru ? '<span data-tip="' + esc('La tildó ' + nombre(ru.usuario)) + '">Hecha <span class="m">' + esc(ff(ru.fecha)) + '</span></span>' : '<span class="u-c-mt">Pendiente</span>') + '</label></td>') +
-            '<td>' + esc(m.titulo) + '</td><td class="m u-tr u-nowrap">' + (us ? hs(us) : '0 h') + (cupo ? ' de ' + hs(cupo) : '') + (N(c.excedente) ? '<div class="ui-p-pendiente">+' + hs(c.excedente) + '</div>' : '') + '</td>' +
-            '<td>' + (r ? estRep(r) + '<div class="sop-adjs">' + adjRep(r.id) + '</div>' : '<span class="u-c-mt">Pendiente</span>') + '</td>' +
-            '<td class="u-tr">' + (r ? uiIb('editar', 'Abrir el reporte', 'edi', 'data-srep="' + esc(r.id) + '"') : uiBtn('Subir reporte', 'subir', 's', 'data-ssub="' + esc(m.id) + '"')) + '</td></tr>';
-        }).join('');
-      }).join('') + '</tbody></table></div>';
+      '<select class="fc u-wauto" id="sop-emp" aria-label="Empresa">' + opts(emps.map(function (e) { return [e.id, e.nombre]; }), S.emp, 'Todas las empresas') + '</select></div>';
+    // las del mantenimiento contra las contratadas; aparte, las que se facturan y las sin cargo
+    var horas = function (L, cupo) {
+      var us = suma(L, 'mant'), fa = suma(L, 'fact'), ga = suma(L, 'gar');
+      return (us ? hs(us) : '0 h') + (cupo ? ' de ' + hs(cupo) : '') + (fa ? '<div class="ui-p-pendiente">+' + hs(fa) + ' a facturar</div>' : '') + (ga ? '<div class="u-c-mt">+' + hs(ga) + ' sin cargo</div>' : '');
+    };
+    var plata = function (L) { var p = suma(L, 'a_facturar'); return p ? '<span class="ui-p-pendiente">' + fmt(p) + '</span>' : '—'; };
+    var conMM = G.filter(function (g) { return g.L.length; }), env = 0;
+    var filas = G.map(function (g) {
+      var ru = reuDe(g.id), R = [], falta = null;
+      g.L.forEach(function (m) { var r = reporteDe(m); if (!r) falta = falta || m; else if (R.indexOf(r) < 0) R.push(r); });
+      env += R.filter(function (r) { return r.estado === 'Publicado'; }).length;
+      return '<tr><td><span' + (g.L.length ? ' data-tip="' + esc(g.L.map(function (m) { return m.titulo; }).join(' · ')) + '"' : '') + '>' + esc(g.n) + '</span></td><td>' +
+        (g.L.length ? '<label class="u-row6"><input type="checkbox" data-sreu="' + esc(g.id) + '"' + (ru ? ' checked' : '') + ' aria-label="Reunión de ' + esc(g.n) + '"> ' +
+          (ru ? '<span data-tip="' + esc('La tildó ' + nombre(ru.usuario)) + '">Hecha <span class="m">' + esc(ff(ru.fecha)) + '</span></span>' : '<span class="u-c-mt">Pendiente</span>') + '</label>' : '<span class="u-c-mt">—</span>') + '</td><td>' +
+        R.map(function (r) { return '<div>' + estRep(r) + ' ' + uiIb('editar', 'Abrir el reporte', 'edi', 'data-srep="' + esc(r.id) + '"') + '<div class="sop-adjs">' + adjRep(r.id) + '</div></div>'; }).join('') +
+        (falta ? uiBtn('Subir', 'subir', 's', 'data-ssub="' + esc(falta.id) + '"') : R.length ? '' : '<span class="u-c-mt">—</span>') + '</td>' +
+        '<td class="m u-tr u-nowrap">' + horas(g.H, suma(g.L, 'cupo_horas')) + '</td><td class="m u-tr u-nowrap">' + plata(g.H) + '</td></tr>';
+    }).join('');
+    h += !G.length ? '<div class="empty">No hay MMR vigentes con este filtro.</div>' :
+      '<div class="card card-tabla u-p0 u-ovx"><table class="tbl sop-tbl"><thead><tr><th>Cliente</th><th>Reunión</th><th>Reporte</th><th class="u-tr">Horas</th><th class="u-tr">A facturar</th></tr></thead><tbody>' + filas + '</tbody>' +
+      '<tfoot><tr><td>Total</td><td><span class="m">' + conMM.filter(function (g) { return reuDe(g.id); }).length + '</span> de <span class="m">' + conMM.length + '</span></td><td><span class="m">' + env + '</span> ' + (env === 1 ? 'enviado' : 'enviados') + '</td>' +
+        '<td class="m u-tr u-nowrap">' + horas(H, suma(M, 'cupo_horas')) + '</td><td class="m u-tr u-nowrap">' + plata(H) + '</td></tr></tfoot></table></div>';
     var L = S.d.rep.filter(function (r) { return !S.emp || r.empresa_id === S.emp; });
-    return h + '<div class="u-mt10"></div>' + uiDesp({ ic: 'lineas', t: 'Horas y facturación de ' + nomMes(S.per), open: !!S.abre.horas, attrs: 'data-sgr="horas"' }, htmlHoras()) +
-      uiDesp({ ic: 'documento', t: 'Todos los reportes', n: L.length, open: !!S.abre.reps, attrs: 'data-sgr="reps"' }, htmlReportes(L));
+    return h + '<div class="u-mt10"></div>' + uiDesp({ ic: 'lineas', t: 'Ver detalle', open: !!S.abre.detalle, attrs: 'data-sgr="detalle"' },
+      htmlHoras() + '<div class="sec u-mt10">Todos los reportes</div>' + htmlReportes(L));
   }
   // Horas por período: el detalle que antes era el Tablero
   // Las horas y el monto de cada desarrollo vienen hechos de v_soporte_cuentas_mes; acá sólo se suman las filas
@@ -716,8 +728,8 @@
         'La respuesta y el cierre le llegan al cliente cuando aprobás el mail.'] },
       { t: 'Cerrar el mes de un cliente con MMR', p: [
         'En Mensual, tildá la reunión cuando la hicieron: es una por empresa.',
-        'Tocá «Subir reporte», adjuntá el PDF y elegí los tickets que cierra.',
-        'Aprobá el mail en Mails por enviar. Ahí el cliente lo ve y el reporte queda como Publicado.'] }
+        'Si ese mes hay reporte, tocá «Subir», adjuntá el PDF y elegí los tickets que cierra.',
+        'Si subiste un reporte, aprobá su mail en Mails por enviar. Ahí el cliente lo ve y el reporte queda como Publicado.'] }
     ],
     faq: [
       ['¿Dónde está lo que tengo que aprobar?', 'Arriba de Tickets, en «Para aprobar»: las horas de soporte por autorizar y los mails de Soporte sin enviar.'],
