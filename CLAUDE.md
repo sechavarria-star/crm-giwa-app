@@ -224,8 +224,9 @@ Lo reemplazado y su historia están en `GIWA CODE/GIWA - CRM/HISTORIAL.md` (Driv
 - Facturación: en Toca facturar, Sin alerta y Próximas se tildan líneas de una misma empresa y «Facturar juntas» abre Nueva factura con
   todas (un solo comprobante, una fila por desarrollo). Soporte por autorizar sigue de a una.
 - Un nombre por acción: Facturar · Actualizar IPC · Registrar pago · Transferir a socio · Pagar proveedor. El botón, la ventana y su confirmación dicen lo mismo.
-- «Transferí de más» (30/12/2026), en Para transferirle a tu socio: la diferencia queda como saldo a favor (`socio_saldos`) y la base la descuenta
-  sola al transferir (`socio_saldo_usos`); lo que sobra pasa a la próxima. Sólo hacia Diego. Se anula mientras no se haya usado. No toca cobros ni facturas.
+- «Transferí otro monto» (30/12/2026), en Para transferirle a tu socio: cuánto se transfirió, a qué cobros se imputa y cuánto queda a favor, en un paso
+  (`transferir_a_socio`). El saldo a favor (`socio_saldos`) se descuenta solo de lo próximo, también con «Transferir a socio». Sólo hacia Diego, sin pagos
+  parciales de un cobro. Se anula mientras no se haya usado. No toca importes ni facturas.
 - Facturación: «Total cobrado» suma sólo lo depositado o transferido; lo demás va en «Sin depósito».
 - Editar un cobro sin pagar: el mismo modal de Nueva factura, con una sola línea (`editar_cobro`). Uno pagado sólo se comenta.
 - Popups: el menú lateral y los botones Atrás y Adelante los cierran y navegan (`cerrarModales`); con cambios sin guardar, preguntan antes.
